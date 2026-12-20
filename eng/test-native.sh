@@ -13,7 +13,8 @@ git apply --directory="$dispatch" examples/AgentDispatch/table.patch
 inputs=(examples/Native examples/AgentPolicies/ToolPolicy.zcs examples/AgentPolicies/PatchReview.cs
         examples/ServiceKernels/Ranges.cs examples/ServiceKernels/Inventory.zcs examples/ControlFlow/Ramp.zcs
         examples/Buffers/Copy.zcs examples/Buffers/Redaction.zcs examples/AgentBufferReview/Reference.zcs
-        examples/NativeBuffers examples/AgentRules examples/AgentAccounting examples/AgentEnvelope/Policy
+        examples/NativeBuffers examples/AgentRules examples/AgentAccounting examples/AgentCommands/Policy
+        examples/AgentEnvelope/Policy
         examples/AgentEvents examples/AgentFrames/Policy examples/AgentHandoff examples/AgentReplay examples/AgentStream
         examples/AgentProofs examples/AgentPermissions examples/AgentQuotas examples/AgentLeases/Policy
         examples/AgentAllowance/Policy examples/AgentDecisions/Policy "$dispatch/Dispatch.zcs" examples/NativeTuples)

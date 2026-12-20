@@ -149,6 +149,14 @@ The [CIL check](verification.md#fixed-span-storage) first validates the embedded
 
 Tables support indexing, slicing, `foreach`, `CopyTo`, `TryCopyTo` and inlined helpers. Byte tables also support binary field reads. These rules apply to [UTF-8 literals](language.md#utf-8-literals), including concatenations. Code size grows with table length at each lookup. Use a span argument for large data sets. Mutable span literals and tables with runtime elements still need the managed path.
 
+### Span comparisons
+
+The [lowerer](../src/Compilers/Verification/Zephyr.Verification/Arm64/Arm64Lowerer.SpanComparisons.cs) checks the lengths before the first load. A short fixed byte pattern uses complete loads of eight, four, two or one byte. The [verified load planner](../src/Compilers/Verification/Zephyr.Verification/Verified/TableEncoding.zcs) has to stay inside the remaining interval. For example, the seven bytes in `REVIEW\n` need loads of four, two and one. Wider elements use their own width. A short slice of a table can also stop at its runtime length.
+
+For two variable-length views, the loop visits the selected windows from the end. A match decrements the count. A mismatch sets it to -1. Zero means every element matched. The [loop validator](../src/Compilers/Verification/Zephyr.Verification/Native/MethodVerifier.NativeBulk.cs) checks one arbitrary positive remaining count, arbitrary register contents for temporary values and arbitrary memory. It proves the corresponding element offsets, the transition and the exact back edge. The loop must issue no stores. For a table operand the validator derives the comparison from the decoded immediates and proves independence from scratch values. At exit the resulting predicate must agree with the C# method.
+
+The [mutation tests](../tests/Zephyr.Tests/NativeSpanComparisonTests.cs) reverse the mismatch condition, change the loop exit and replace an equality test with a length bound. The [C client](../examples/Native/check.c) checks the last accessible byte of a page. Runtime depends on the data. This comparison offers no timing guarantee.
+
 ### Overlapping span operations
 
 The [tool output example](../examples/AgentStream) uses `Clear`, `Fill`, `CopyTo` and `TryCopyTo`. The [lowerer](../src/Compilers/Verification/Zephyr.Verification/Arm64/Arm64Lowerer.Bulk.cs) expands these into scalar loops without calls to a runtime library. An empty operation skips memory access. `TryCopyTo` returns false before writing when the destination is short. `CopyTo` requires a proof that the destination fits. When copying between caller buffers, the code compares the effective start addresses, including slice offsets and element width. It visits the last element first when the destination starts above the source.

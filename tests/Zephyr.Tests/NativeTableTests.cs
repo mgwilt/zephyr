@@ -1,7 +1,5 @@
 using System;
-using System.Buffers.Binary;
 using System.Collections.Immutable;
-using System.Linq;
 using Zephyr.Native;
 using Zephyr.Verification;
 
@@ -53,7 +51,7 @@ public sealed class NativeTableTests() : NativeVerificationTest(NativeTarget.Lin
             """;
         foreach (NativeTarget target in new[] { NativeTarget.LinuxArm64, NativeTarget.LinuxX64 })
         {
-            Assert.NotEmpty(Body(source, target));
+            Assert.NotEmpty(EmitBody(source, target));
         }
     }
 
@@ -108,9 +106,7 @@ public sealed class NativeTableTests() : NativeVerificationTest(NativeTarget.Lin
     [InlineData(Mark)]
     public void Arm64RejectsAChangedPackedElementWithoutAPostcondition(string source)
     {
-        byte[] body = Body(source, NativeTarget.LinuxArm64);
-        ImmutableArray<uint> words = [.. Enumerable.Range(0, body.Length / 4).Select(i =>
-            BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(i * 4)))];
+        ImmutableArray<uint> words = Arm64Words(source);
         int offset = Array.FindIndex(Arm64Instruction.DecodeBody(words.AsSpan(), allowLoop: true), op =>
             op.Operation == Arm64Operation.MoveZero && op.Immediate == 0x5A31);
         Assert.True(offset >= 0);
@@ -128,7 +124,7 @@ public sealed class NativeTableTests() : NativeVerificationTest(NativeTarget.Lin
     [InlineData(Mark)]
     public void X64RejectsAChangedPackedElementWithoutAPostcondition(string source)
     {
-        byte[] body = Body(source, NativeTarget.LinuxX64);
+        byte[] body = EmitBody(source, NativeTarget.LinuxX64);
         // A spill can contain an earlier copy of the same immediate. Mutate
         // the final load feeding the shift, including in a counted copy.
         int offset = body.AsSpan().LastIndexOf(new byte[] { 0x31, 0x5A, 0xBA, 0 });
@@ -218,11 +214,4 @@ public sealed class NativeTableTests() : NativeVerificationTest(NativeTarget.Lin
                 return System.Buffers.Binary.BinaryPrimitives.ReadInt64BigEndian(header.Slice(position, 8));
             }
             """, true, new() { NativeTarget = target });
-
-    private static byte[] Body(string method, NativeTarget target)
-    {
-        VerificationResult result = Pass(method, true, new() { NativeTarget = target });
-        NativeSymbol symbol = Assert.Single(result.NativeObject!.Symbols);
-        return result.NativeObject.Image.AsSpan(symbol.Offset, symbol.Size).ToArray();
-    }
 }

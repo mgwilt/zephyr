@@ -90,6 +90,25 @@ public sealed class SelfVerificationTests : CliFixture
     }
 
     [Fact]
+    public async Task RejectsLoadingEightBytesFromASevenByteTail()
+    {
+        string reviewed = CopyVerifierSources();
+        string candidate = FilePath("TableEncoding.zcs");
+        File.WriteAllText(candidate, File.ReadAllText(candidate).Replace("available >= 8", "available >= 7",
+            StringComparison.Ordinal));
+
+        Execution broken = await Run(1, "verify", FilePath("."), "--all", "--lock", reviewed, "--format", "agent");
+        JsonElement failure = Assert.Single(broken.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2001", failure.GetProperty("code").GetString());
+        Assert.Contains("TableEncoding.NextBlock", failure.GetProperty("method").GetString());
+        JsonElement witness = failure.GetProperty("counterexample");
+        Assert.Equal("8", witness.GetProperty("maximum").GetString());
+        int length = int.Parse(witness.GetProperty("length").GetString()!, System.Globalization.CultureInfo.InvariantCulture);
+        int offset = int.Parse(witness.GetProperty("offset").GetString()!, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(7, length - offset);
+    }
+
+    [Fact]
     public async Task ATargetWithEqualRankCannotBeAcceptedAsAForwardEdge()
     {
         string reviewed = CopyVerifierSources();

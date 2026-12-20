@@ -504,6 +504,11 @@ internal sealed partial class MethodVerifier
     {
         BitVecExpr index = Z.MkBVConst(FreshName("index"), 32);
         BoolExpr range = Z.MkAnd(Z.MkBVSGE(index, start), _prover.BeforeEnd(index, end));
-        return Z.MkForall([index], Z.MkImplies(range, predicate(index)));
+        // First abstract a fresh constant so a nested predicate cannot
+        // capture the outer index. The body now uses de Bruijn indices.
+        // Give the bound variable a stable display name so identical
+        // predicates from source, CIL and native code share a term on replay.
+        Quantifier bound = Z.MkForall([index], Z.MkImplies(range, predicate(index)));
+        return Z.MkForall([index.Sort], [Z.MkSymbol("proof.range")], bound.Body);
     }
 }

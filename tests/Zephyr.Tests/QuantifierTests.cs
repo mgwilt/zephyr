@@ -41,6 +41,18 @@ public sealed class QuantifierTests : VerificationTest
     }
 
     [Fact]
+    public void NestedRangeBindersKeepTheirOwnIndices()
+    {
+        const string code = """
+            static verified void Check()
+                ensures ForAll(0, 2, i => Exists(0, 2, j => i != j));
+            { }
+            """;
+        Pass(code, dialect: true);
+        Fail("ZPH2001", code.Replace("Exists(0, 2, j => i != j)", "ForAll(0, 2, j => i == j)"), dialect: true);
+    }
+
+    [Fact]
     public void NestedNegativePredicatesPreserveLogicalPolarity()
     {
         const string rule = """
@@ -67,6 +79,28 @@ public sealed class QuantifierTests : VerificationTest
         Assert.Contains("proof.predicate", check.Query);
         Assert.DoesNotContain("forall", check.Query);
         Fail("ZPH2001", rule.Replace("i >= 0 && i <= 10", "i > 0 && i <= 10"), dialect: true);
+    }
+
+    [Theory]
+    [InlineData(NativeTarget.LinuxArm64)]
+    [InlineData(NativeTarget.LinuxX64)]
+    public void TranslationPreservesTheSharedInvariantAtLoopCuts(NativeTarget target)
+    {
+        var result = Pass("""
+            [Total, NoAlloc]
+            static verified void Clear(Span<byte> values)
+                modifies values;
+                ensures AllEqual(values, (byte)0);
+            {
+                for (int i = 0; i < values.Length; i++)
+                {
+                    values[i] = 0;
+                }
+            }
+            """, dialect: true, new() { NativeTarget = target, IncludeQueries = true });
+        var checks = result.Methods.Single().Obligations.Where(o => o.Kind is "ZPH4002" or "ZPH5002");
+        Assert.Contains(checks, o => o.Query!.Contains("forall", StringComparison.Ordinal));
+        Assert.All(checks, o => Assert.DoesNotContain("proof.predicate.", o.Query));
     }
 
     [Theory]

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Operations;
 
 namespace Zephyr.Verification;
@@ -64,6 +65,8 @@ internal sealed partial class ManagedBindings
                     return $"arg{reference.Parameter.Ordinal}";
                 case IParenthesizedOperation parentheses:
                     return Render(parentheses.Operand);
+                case IUtf8StringOperation literal:
+                    return SyntaxFactory.Literal(literal.Value).Text + "u8";
                 case IFieldReferenceOperation { Instance: { Type: { IsTupleType: true } } receiver } field:
                     return $"({Render(receiver)}).Item{MethodVerifier.TupleFieldIndex(field) + 1}";
                 case IPropertyReferenceOperation { Instance: { } record } member
@@ -140,6 +143,11 @@ internal sealed partial class ManagedBindings
                         if (BinaryPrimitive.Resolve(target) is { Operation: BinaryOperation.Read or BinaryOperation.Reverse })
                         {
                             return $"global::System.Buffers.Binary.BinaryPrimitives.{target.Name}({list})";
+                        }
+
+                        if (SpanComparison.Resolve(target) is { } comparison)
+                        {
+                            return $"global::System.MemoryExtensions.{comparison.Name}<{Display(target.TypeArguments[0])}>({list})";
                         }
 
                         if (target.ContainingType.ToDisplayString() == "System.Math" &&

@@ -201,9 +201,13 @@ internal sealed partial class MethodVerifier
         return Value.View(hasScalar ? result : result with { EmptyIdentity = Z.MkBVConst(FreshName("empty"), 64) });
     }
 
-    private Value Utf8Literal(IOperation expression, State state)
+    private Value Utf8Literal(IOperation expression, State state, bool specification)
     {
-        CheckLiteralLocation(expression);
+        if (!specification)
+        {
+            CheckLiteralLocation(expression);
+        }
+
         // Roslyn exposes the decoded text of each token. Concatenation is
         // defined only for literal operands and produces a single span.
         var bytes = new List<byte>();
@@ -238,8 +242,27 @@ internal sealed partial class MethodVerifier
         }
 
         var element = new Word(8, false);
+        BitVecExpr length = Z.MkBV(bytes.Count, 32);
+        if (specification)
+        {
+            // An erased expression has no corresponding allocation in CIL.
+            // Keep its bytes in a snapshot, without changing memory or
+            // consuming a stack slot. As for an executable literal, do not
+            // assume its observable address is unique.
+            ArrayExpr contents = Z.MkConstArray(Z.MkBitVecSort(64), Z.MkBV(0, 8));
+            for (int i = 0; i < bytes.Count; i++)
+            {
+                _cancellation.ThrowIfCancellationRequested();
+                contents = Z.MkStore(contents, Z.MkBV(i, 64), Z.MkBV(bytes[i], 8));
+            }
+
+            BitVecExpr address = Z.MkZeroExt(2, Z.MkBVConst(FreshName("literal.base"), 62));
+            return Value.View(new BufferView(element, Z.MkBV(0, 64), length, Z.MkTrue(), false, contents,
+                LiteralBase: address, LiteralCount: bytes.Count));
+        }
+
         Location location = expression.Syntax.GetLocation();
-        BufferView view = StackBuffer(state, element, Z.MkBV(bytes.Count, 32), location);
+        BufferView view = StackBuffer(state, element, length, location);
         for (int i = 0; i < bytes.Count; i++)
         {
             _cancellation.ThrowIfCancellationRequested();
@@ -298,7 +321,8 @@ internal sealed partial class MethodVerifier
             _literalAddresses.Add(slot, address);
         }
 
-        BufferView literal = view with { LiteralBase = address };
+        int? count = view.Length.Simplify() is BitVecNum { UInt64: <= int.MaxValue } size ? size.Int : null;
+        BufferView literal = view with { LiteralBase = address, LiteralCount = count };
         state.Allocations[state.Allocations.IndexOf(view)] = literal;
         return literal;
     }

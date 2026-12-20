@@ -95,7 +95,12 @@ internal sealed partial class Prover : IDisposable
         bool instantiated = code is not ("ZPH4002" or "ZPH4003" or "ZPH5002") &&
             TryInstantiate(path, property, out reduced, out goal);
         bool composed = false;
-        if (goal == null && code is "ZPH2009" or "ZPH2001" or "ZPH2008" or "ZPH3004" &&
+        // Joint expansion keeps a distinct failure witness on each side
+        // of a comparison. At source loop cuts translation needs the shared
+        // induction hypothesis intact. Weakening it can exhaust the solver
+        // budget and make the choice of archived formula timing-dependent.
+        bool expandTranslation = _loopIndices.Count == 0 && code is "ZPH4002" or "ZPH4003" or "ZPH5002" or "ZPH5008";
+        if (goal == null && (expandTranslation || code is "ZPH2009" or "ZPH2001" or "ZPH2008" or "ZPH3004") &&
             TryExpandPredicates(path, property, out BoolExpr expanded))
         {
             if (Check(expanded, code, message, location, out _, speculative: true) == Status.UNSATISFIABLE)

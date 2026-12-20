@@ -12,6 +12,7 @@ public sealed class ExampleTests : CliFixture
     [InlineData("AgentPolicies", 9, true)]
     [InlineData("AgentAccounting", 5, true)]
     [InlineData("AgentAllowance/Policy", 7, true)]
+    [InlineData("AgentCommands/Policy", 3, true)]
     [InlineData("AgentContext/Policy", 2, true)]
     [InlineData("AgentDecisions/Policy", 4, true)]
     [InlineData("AgentDispatch/Policy", 5, true)]
@@ -43,6 +44,49 @@ public sealed class ExampleTests : CliFixture
         Assert.Equal(count, run.Json.GetProperty("methods").GetArrayLength());
         Assert.True(run.Json.GetProperty("success").GetBoolean());
         Assert.Equal(il ? "csharp+cil" : "csharp", run.Json.GetProperty("target").GetString());
+    }
+
+    [Fact]
+    public async Task AnAgentCannotWidenAnExactCommandToAPrefix()
+    {
+        string original = File.ReadAllText(Example("AgentCommands/Policy/Protocol.zcs"));
+        string candidate = FilePath("Protocol.zcs");
+        string review = Example("AgentCommands/contracts.lock.json");
+        string[] checks = ["--all", "--il", "--checked", "--lock", review, "--format", "agent"];
+        File.WriteAllText(candidate, original.Replace("if (name.SequenceEqual(\"read\"u8))",
+            "if (name.StartsWith(\"read\"u8))", StringComparison.Ordinal));
+        Execution widened = await Run(1, ["verify", candidate, .. checks]);
+        JsonElement failure = widened.Json.GetProperty("diagnostics")[0];
+        Assert.Equal("ZPH2001", failure.GetProperty("code").GetString());
+        JsonElement witness = failure.GetProperty("counterexample");
+        Assert.True(int.Parse(witness.GetProperty("name.Length").GetString()!,
+            System.Globalization.CultureInfo.InvariantCulture) > 4);
+        foreach ((int index, byte value) in "read"u8.ToArray().Index())
+        {
+            Assert.Equal(value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                witness.GetProperty($"name[{index}]").GetString());
+        }
+
+        File.WriteAllText(candidate, original.Replace("name.SequenceEqual(\"read\"u8)",
+            "name.StartsWith(\"read\"u8)", StringComparison.Ordinal));
+        Execution caller = await Run(1, "verify", candidate, "--all", "--il", "--checked", "--format", "agent");
+        JsonElement downstream = caller.Json.GetProperty("diagnostics")[0];
+        Assert.Equal("ZPH2001", downstream.GetProperty("code").GetString());
+        Assert.Contains("Protocol.Parse", downstream.GetProperty("method").GetString());
+
+        File.WriteAllText(candidate, original.Replace(".SequenceEqual(\"read\"u8)",
+            ".StartsWith(\"read\"u8)", StringComparison.Ordinal));
+        await Run(0, "verify", candidate, "--all", "--il", "--checked");
+        Execution weakened = await Run(1, ["verify", candidate, .. checks]);
+        Assert.Equal("ZPH3001", weakened.Json.GetProperty("diagnostics")[0].GetProperty("code").GetString());
+
+        File.WriteAllText(candidate, original);
+        string[] arguments = [candidate, "--all", "--checked", "--lock", review, "--target", "linux-x64",
+            "--bindings", FilePath("Protocol.g.cs"), "--evidence", FilePath("calls.json"),
+            "--certificate", FilePath("calls.cert.json")];
+        string binary = FilePath("calls.o");
+        await Run(0, ["native", .. arguments, "-o", binary]);
+        await Run(0, ["replay", .. arguments, "--binary", binary]);
     }
 
     [Fact]

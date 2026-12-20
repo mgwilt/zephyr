@@ -37,6 +37,17 @@ internal sealed class Arithmetic(Prover prover)
 
         if (input.SortSize > width)
         {
+            // A 32-bit write zeroes the high half of a native register.
+            // Reading its low half recovers the exact original expression.
+            // Keep additions visible to the certificate checker's modular
+            // cancellation rule. Never move a resize through arithmetic.
+            if (input.IsApp && input.FuncDecl.DeclKind is Z3_decl_kind.Z3_OP_ZERO_EXT or
+                Z3_decl_kind.Z3_OP_SIGN_EXT or Z3_decl_kind.Z3_OP_CONCAT &&
+                input.Args[^1] is BitVecExpr low && low.SortSize == width)
+            {
+                return low;
+            }
+
             return Z.MkExtract(width - 1, 0, input);
         }
 

@@ -97,6 +97,14 @@ internal sealed partial class MethodVerifier
             return;
         }
 
+        if (image.ResolveSpanComparison(index) is { } comparison)
+        {
+            Value pattern = popValue(comparison.Pattern);
+            BufferView input = RequireReference(pop(), comparison.Input, state).View!;
+            stack.Add(PushValue(CompareSpan(comparison.Name, input, pattern, state, location, specification: false)));
+            return;
+        }
+
         if (image.ResolveArraySpan(index) is { } arraySpan)
         {
             ExecuteArraySpan(arraySpan, frame, pop, popValue);

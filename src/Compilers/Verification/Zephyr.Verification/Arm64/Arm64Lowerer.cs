@@ -481,6 +481,10 @@ internal sealed partial class Arm64Lowerer
                 {
                     BinaryPrimitiveCall(primitive);
                 }
+                else if (_image.ResolveSpanComparison(index) is { } comparison)
+                {
+                    SpanComparisonCall(comparison);
+                }
                 else if (_image.DirectCall(index) is { } callee)
                 {
                     InlineCall(callee);

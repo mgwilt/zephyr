@@ -357,9 +357,11 @@ internal sealed partial class MethodVerifier
 
                 break;
             case Ldsflda or Ldtoken:
-                if (frame.Guard)
+                // Guards may take the address of checked, read-only UTF-8
+                // data. An initializer handle must stay in the kernel.
+                if (frame.Guard && op == Ldtoken)
                 {
-                    throw Invalid("Expected a compiler data handle or stack initializer address");
+                    throw Invalid("An entry guard cannot initialize an array");
                 }
 
                 CilKind dataKind = op == Ldtoken ? CilKind.DataHandle : CilKind.DataAddress;
@@ -429,7 +431,7 @@ internal sealed partial class MethodVerifier
                 break;
             case Newobj or Call when image.ResolveSpan(index) is
             { Name: ".ctor", Count: 2, Owner.Kind: CilKind.ReadOnlySpan } literal:
-                if (frame.Guard || CilWord(literal.Owner.Element).Width != 8 ||
+                if (CilWord(literal.Owner.Element).Width != 8 ||
                     PopSlot().Bits is not { SortSize: 32 } count ||
                     PopSlot() is not { Type.Kind: CilKind.DataAddress, StaticData: { } data })
                 {

@@ -20,7 +20,7 @@ internal sealed partial class MethodVerifier
         Arm64Instruction[] instructions;
         try
         {
-            instructions = Arm64Instruction.DecodeBody(words.AsSpan(), allowLoop: _sourceLoops.Count != 0 || _hasBulkWrite);
+            instructions = Arm64Instruction.DecodeBody(words.AsSpan(), allowLoop: _sourceLoops.Count != 0 || _hasBulkWrite || _hasSpanComparison);
         }
         catch (InvalidDataException error)
         {
@@ -63,7 +63,7 @@ internal sealed partial class MethodVerifier
 
         BitVecExpr Register(int index) => index == 31 ? Z.MkBV(0, 64) : machine.Registers[index];
         BufferView view = parameter.View;
-        BitVecExpr offset = Z.MkExtract(31, 0, Register(instruction.Right));
+        BitVecExpr offset = _numbers.Resize(Register(instruction.Right), false, 32);
         // UXTW uses only the low 32 bits. S selects the scale.
         BitVecExpr displacement = Z.MkBVSHL(Z.MkZeroExt(32, offset),
             Z.MkBV(instruction.ByteIndex ? 0u : instruction.Bits >> 30, 64));

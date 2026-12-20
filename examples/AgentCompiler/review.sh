@@ -81,6 +81,8 @@ cp "$source_dir/OperandReader.zcs" "$work/decoder/"
 
 sed 's/bytes\[i\] << (8 \* i)/bytes[i] << (7 * i)/' "$source_dir/TableEncoding.zcs" > "$work/decoder/TableEncoding.zcs"
 expect_failure ZPH2009 table-shift "$work/decoder"
+sed 's/available >= 8/available >= 7/' "$source_dir/TableEncoding.zcs" > "$work/decoder/TableEncoding.zcs"
+expect_failure ZPH2001 table-overread "$work/decoder"
 cp "$source_dir/TableEncoding.zcs" "$work/decoder/"
 
 # Relaxing the comparison permits a branch to its own instruction.

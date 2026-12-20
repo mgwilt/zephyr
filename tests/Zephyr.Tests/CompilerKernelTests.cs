@@ -86,6 +86,34 @@ public sealed class CompilerKernelTests
     }
 
     [Fact]
+    public void ComparisonBlocksCoverOnlyTheRequestedRange()
+    {
+        foreach (int maximum in new[] { 1, 2, 4, 8 })
+        {
+            for (int remaining = 1; remaining <= 257; remaining++)
+            {
+                foreach (int length in new[] { remaining, 1024, int.MaxValue })
+                {
+                    int offset = length - remaining;
+                    while (offset < length)
+                    {
+                        (int size, int next) = TableEncoding.NextBlock(length, offset, maximum);
+                        int expected = maximum;
+                        while (expected > length - offset)
+                        {
+                            expected /= 2;
+                        }
+
+                        Assert.Equal(expected, size);
+                        Assert.Equal(checked(offset + size), next);
+                        offset = next;
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void PackedTablesTruncateAtEveryByteAndZeroPadTheRemainingLanes()
     {
         Span<byte> bytes = stackalloc byte[10];

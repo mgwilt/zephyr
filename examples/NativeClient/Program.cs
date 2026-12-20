@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using static Zephyr.Generated.NativeMethods;
+using CommandRoute = Zephyr.Generated.NativeEnums.AgentCommands_Route;
 using Lease = Zephyr.Generated.NativeRecords.AgentLeases_Lease;
 using Permission = Zephyr.Generated.NativeEnums.AgentDispatch_Permission;
 using Phase = Zephyr.Generated.NativeEnums.AgentLeases_Phase;
@@ -32,6 +33,16 @@ internal static class Program
         }
 
         CheckReconnectedStream();
+
+        Check(AgentCommands_Protocol_Classify("read"u8) == CommandRoute.Read);
+        Check(AgentCommands_Protocol_Classify("read.more"u8) == CommandRoute.Reject);
+        Check(AgentCommands_Protocol_Parse("call apply_patch\r\n"u8) == CommandRoute.Review);
+        Check(AgentCommands_Protocol_Parse("call read\0\r\n"u8) == CommandRoute.Reject);
+        Reject(() => AgentCommands_Protocol_Parse("call read\n"u8));
+        Reject(() => AgentCommands_Protocol_Parse("CALL read\r\n"u8));
+        Reject(() => AgentCommands_Protocol_Parse([]));
+        Check(AgentCommands_Protocol_SameProposal("new"u8, "new"u8));
+        Check(!AgentCommands_Protocol_SameProposal("new"u8, "new!"u8));
 
         Check(AgentFrames_Commands_Classify([1, 1, 7, 10]) == Route.Read);
         Check(AgentFrames_Commands_Classify([1, 2, 3, 7, 10, 8, 10]) == Route.Review);

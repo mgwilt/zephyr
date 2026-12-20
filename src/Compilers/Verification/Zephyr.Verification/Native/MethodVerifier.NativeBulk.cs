@@ -44,7 +44,7 @@ internal sealed partial class MethodVerifier
 
     private bool IsBulkLoop(NativeControl[] code, int start, int branch, List<(int Pc, int Target)> edges)
     {
-        if (!_hasBulkWrite || code[branch].Condition == null ||
+        if (!_hasBulkWrite && !_hasSpanComparison || code[branch].Condition == null ||
             edges.Any(e => e.Target > start && e.Target <= branch))
         {
             return false;
@@ -69,7 +69,7 @@ internal sealed partial class MethodVerifier
         Action<Machine, int> execute, Func<Machine, int, BoolExpr> test)
     {
         if (machine.VectorAccesses != null || machine.Search != null || machine.Reduced != null ||
-            _nativeBuffers.Count == 0)
+            _nativeBuffers.Count == 0 && !_hasSpanComparison)
         {
             throw NativeFailure("A bulk loop needs scalar registers and span storage.");
         }
@@ -84,8 +84,9 @@ internal sealed partial class MethodVerifier
         Prove(machine.State, Z.MkBVSGT(count, zero), "the iteration count is positive");
         State iteration = machine.State.Fork(Z.MkAnd(Z.MkBVUGT(remaining, zero), Z.MkBVULE(remaining, count)));
         var step = new Machine(iteration, [.. machine.Registers]) { Transfers = [] };
-        Word element = _nativeBuffers.Values.First().View.Element;
-        ArrayExpr original = machine.State.Memory[element];
+        // A pair of table slices can compare without accessing caller memory.
+        Word element = _nativeBuffers.Count == 0 ? Word.Int32 : _nativeBuffers.Values.First().View.Element;
+        ArrayExpr original = _nativeBuffers.Count == 0 ? FreshMemory(element) : machine.State.Memory[element];
         ArrayExpr arbitrary = FreshMemory(element);
         step.State.Memory[element] = arbitrary;
         var unknown = new List<Expr> { arbitrary };
@@ -124,27 +125,40 @@ internal sealed partial class MethodVerifier
 
         BitVecExpr next = Z.MkBVSub(remaining, one);
         BoolExpr again = test(step, code[branch].Condition!.Value);
-        Prove(step.State, Z.MkAnd(Z.MkEq(Z.MkExtract(31, 0, step.Registers[cursor]), next),
-            Z.MkEq(again, Z.MkBVUGT(remaining, one))), "the counter decreases by one and exits exactly at zero");
-
-        if (step.Transfers is not ([{ Store: true }] or [{ Store: false }, { Store: true }]))
+        bool comparison = _hasSpanComparison &&
+            step.Transfers is [] or [{ Store: false }] or [{ Store: false }, { Store: false }];
+        if (!comparison && step.Transfers is not ([{ Store: true }] or [{ Store: false }, { Store: true }]))
         {
-            throw NativeFailure("Expected one store, optionally preceded by one load per bulk iteration.");
+            throw NativeFailure("Expected a transfer or a read-only span comparison.");
         }
 
-        // Infer the direction and offsets from the decoded store. These are
-        // only candidates. Substitute entry values to remove all fresh step
-        // symbols and prove the formula again for an arbitrary iteration.
-        ElementTransfer store = step.Transfers[^1];
-        BitVecExpr offset = store.Offset;
-        Expr atZero = offset.Substitute(remaining, zero);
-        bool descending = Z.MkBVAdd((BitVecExpr)atZero, remaining).Simplify().Equals(offset.Simplify());
+        // Infer offsets and direction from decoded accesses. These are
+        // only candidates. Substitute entry values to remove all fresh
+        // step symbols and prove the result for an arbitrary iteration.
+        bool descending = comparison;
+        if (!comparison)
+        {
+            BitVecExpr offset = step.Transfers[^1].Offset;
+            Expr atZero = offset.Substitute(remaining, zero);
+            descending = Z.MkBVAdd((BitVecExpr)atZero, remaining).Simplify().Equals(offset.Simplify());
+        }
+
         BitVecExpr index = descending ? next : Z.MkBVSub(count, remaining);
-        Prove(step.State, Z.MkBVULT(index, count), "the current element is inside the transfer");
+        Prove(step.State, Z.MkBVULT(index, count), "the current element is inside the span operation");
         unknown.Add(remaining);
         initial.Add(descending ? one : count);
         Expr[] variables = [.. unknown];
         Expr[] values = [.. initial];
+        BitVecExpr updated = Z.MkExtract(31, 0, step.Registers[cursor]);
+        if (comparison)
+        {
+            CheckComparison();
+            return;
+        }
+
+        Prove(step.State, Z.MkAnd(Z.MkEq(updated, next), Z.MkEq(again, Z.MkBVUGT(remaining, one))),
+            "the counter decreases by one and exits exactly at zero");
+        ElementTransfer store = step.Transfers[^1];
         BufferView destination = CheckView(store);
         RequireWritable(machine.State, destination, _method.Location);
         ArrayExpr replacement;
@@ -203,17 +217,63 @@ internal sealed partial class MethodVerifier
         // memory. The ordinary source correspondence check still compares
         // the entire resulting store and the observable return value.
         ReplaceRegion(machine.State, destination, replacement);
-        for (int slot = 0; slot < machine.Registers.Length; slot++)
+        ExitLoop();
+
+        // A comparison has no writes. Each step must either decrement
+        // the positive counter on a match or leave -1 on a mismatch. Thus
+        // the only exit with zero has matched every position in the range.
+        void CheckComparison()
         {
-            if ((writes & Slot(slot)) != 0)
+            BitVecExpr mismatch = Z.MkBV(uint.MaxValue, 32);
+            BoolExpr match;
+            BoolExpr complete;
+            if (step.Transfers is [var left, var right])
             {
-                machine.Registers[slot] = Z.MkBVConst(FreshName("bulk.exit"), 64);
+                BufferView first = CheckView(left);
+                BufferView second = CheckView(right);
+                match = Z.MkEq(left.Value, right.Value);
+                complete = EveryIndex(zero, count, i =>
+                    Z.MkEq(Read(machine.State, first, i), Read(machine.State, second, i)));
+                _prover.TrackPredicate(complete, machine.State, [first, second]);
             }
+            else
+            {
+                // One or both operands come from packed immediates. Infer
+                // the test from the actual step, retaining the counter and
+                // arbitrary memory but eliminating all scratch variables.
+                // The recurrence below must hold for *any* scratch values.
+                if (step.Transfers is [var load])
+                {
+                    CheckView(load);
+                }
+
+                match = (BoolExpr)Z.MkEq(updated, next).Substitute(variables[1..^1], values[1..^1]);
+                complete = EveryIndex(zero, count, i => (BoolExpr)match.Substitute(
+                    [arbitrary, remaining], [original, Z.MkBVAdd(i, one)]));
+            }
+
+            Prove(step.State, Z.MkAnd(Z.MkEq(updated, Z.MkITE(match, next, mismatch)),
+                Z.MkEq(again, Z.MkAnd(match, Z.MkBVUGT(remaining, one)))),
+                "the comparison continues exactly on a match with more elements");
+            ExitLoop();
+            machine.Registers[cursor] = Z.MkConcat(Z.MkExtract(63, 32, machine.Registers[cursor]),
+                (BitVecExpr)Z.MkITE(complete, zero, mismatch));
         }
 
-        machine.Comparison = null;
-        machine.HasScalarAccess = true;
-        machine.Pc = branch + 1;
+        void ExitLoop()
+        {
+            for (int slot = 0; slot < machine.Registers.Length; slot++)
+            {
+                if ((writes & Slot(slot)) != 0)
+                {
+                    machine.Registers[slot] = Z.MkBVConst(FreshName("bulk.exit"), 64);
+                }
+            }
+
+            machine.Comparison = null;
+            machine.HasScalarAccess = true;
+            machine.Pc = branch + 1;
+        }
 
         BufferView CheckView(ElementTransfer transfer)
         {

@@ -24,6 +24,7 @@
     <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentCertificates/$(Configuration.ToLowerInvariant())/AgentCertificates.dll" />
     <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentHost/$(Configuration.ToLowerInvariant())/AgentHost.dll" />
     <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentAllowance/$(Configuration.ToLowerInvariant())/AgentAllowance.dll" />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentCommands/$(Configuration.ToLowerInvariant())/AgentCommands.dll" />
     <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentContext/$(Configuration.ToLowerInvariant())/AgentContext.dll" />
     <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentDecisions/$(Configuration.ToLowerInvariant())/AgentDecisions.dll" />
     <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentDispatch/$(Configuration.ToLowerInvariant())/AgentDispatch.dll" />

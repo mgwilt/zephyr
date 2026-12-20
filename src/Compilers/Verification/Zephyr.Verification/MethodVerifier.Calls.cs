@@ -98,6 +98,9 @@ internal sealed partial class MethodVerifier
                 case "System.MemoryExtensions" when _prover.Layer == "binding" && method.Name == "Overlaps" &&
                     arguments is [{ Buffer: { } first }, { Buffer: { } second }] && first.Element == second.Element:
                     return Value.Boolean(Z.MkNot(Disjoint(first, second)));
+                case "System.MemoryExtensions" when SpanComparison.Resolve(method) is { } comparison:
+                    return CompareSpan(comparison.Name, GetBuffer(arguments[0], call), arguments[1], state,
+                        call.Syntax.GetLocation(), specification: frame != null);
                 case "System.MemoryExtensions" when ArraySpan.Resolve(method) is { } slice &&
                     arguments[0].Buffer is { IsArray: true } array:
                     return ArrayView(array, slice.Start == null ? _numbers.Constant(0, Word.Int32) : arguments[1],
@@ -348,25 +351,7 @@ internal sealed partial class MethodVerifier
             case "Disjoint":
                 return Value.Boolean(Disjoint(first, GetBuffer(args[1], call)));
             case "PrefixEquals":
-                BufferView prefix = GetBuffer(args[1], call);
-                RequireInitialized(state, first with { Length = prefix.Length }, call.Syntax.GetLocation());
-                RequireInitialized(state, prefix, call.Syntax.GetLocation());
-                // Match ordinary element reads, including the addition of
-                // a slice offset in Int32 before widening. For a bulk update
-                // instead expose both slice bases to cancel the displacement
-                // in CopyTo. The length test guarantees either addressing
-                // form is equivalent at every index that can affect the result.
-                bool bulk = (first.Snapshot ?? state.Memory[first.Element]) is Lambda ||
-                    (prefix.Snapshot ?? state.Memory[prefix.Element]) is Lambda;
-                Expr At(BufferView view, BitVecExpr i) => bulk
-                    ? Z.MkSelect(view.Snapshot ?? state.Memory[view.Element], Z.MkBVAdd(view.Address, Z.MkZeroExt(32, i)))
-                    : Read(state, view, i);
-                BoolExpr equal = EveryIndex(zero, prefix.Length, i => Z.MkEq(At(first, i), At(prefix, i)));
-                _prover.TrackPredicate(equal, state, [first, prefix]);
-                BoolExpr fits = bulk
-                    ? Z.MkOr(Z.MkEq(prefix.Length, first.Length), Z.MkBVULT(prefix.Length, first.Length))
-                    : Z.MkBVULE(prefix.Length, first.Length);
-                return Value.Boolean(Z.MkAnd(fits, equal));
+                return CompareSpan("StartsWith", first, args[1], state, call.Syntax.GetLocation(), specification: true);
             case "AllEqual":
                 RequireInitialized(state, first, call.Syntax.GetLocation());
                 BoolExpr uniform = EveryIndex(zero, first.Length, i => Z.MkEq(Read(state, first, i), args[1].Bits));

@@ -498,7 +498,7 @@ Review the [dispatcher patch](../examples/AgentDispatch/README.md#replace-branch
 
 ### UTF-8 literals
 
-The C# `u8` suffix produces a `ReadOnlySpan<byte>`. Use it in executable code for protocol bytes and fixed text. Initialize the literal outside loops. A literal and a concatenation of literals both work with `[NoAlloc]`.
+The C# `u8` suffix produces a `ReadOnlySpan<byte>`. Use it in code and contracts for protocol bytes and fixed text. Put executable literal initializers outside loops. A literal and a concatenation of literals both work with `[NoAlloc]`.
 
 ```csharp
 [Total, Pure, NoAlloc]
@@ -516,6 +516,24 @@ static verified int MessageLength()
 Zephyr encodes the [text bound by Roslyn](https://learn.microsoft.com/en-us/dotnet/api/microsoft.codeanalysis.operations.iutf8stringoperation) and compares the program's behavior with the compiled data. C# puts [one zero beyond the literal](https://github.com/dotnet/csharplang/blob/main/proposals/csharp-11.0/utf8-string-literals.md). The explicit `\0` is part of `word`. Reading `word[3]` fails the bounds proof. Slices and offsets count bytes. The contract must specify any requirements about character boundaries.
 
 In [AgentStream](../examples/AgentStream/ToolOutput.zcs), `AppendReview` uses `TryCopyTo` on a UTF-8 marker. The postcondition spells out the expected bytes so that changing the marker alone fails verification. The same code runs in managed and [native](native.md#constant-tables) kernels.
+
+### Span comparisons
+
+The comparer-free [`SequenceEqual`](https://learn.microsoft.com/en-us/dotnet/api/system.memoryextensions.sequenceequal?view=net-10.0), [`StartsWith`](https://learn.microsoft.com/en-us/dotnet/api/system.memoryextensions.startswith?view=net-10.0) and [`EndsWith`](https://learn.microsoft.com/en-us/dotnet/api/system.memoryextensions.endswith?view=net-10.0) methods work in code, contracts and checked entry guards. Use `Span<T>` or `ReadOnlySpan<T>` of the same built-in signed or unsigned integer type or `char`. Supply a read-only pattern, or a single element for the prefix and suffix tests.
+
+```csharp
+[Total, Pure, NoAlloc]
+static verified bool IsRead(ReadOnlySpan<byte> name)
+    ensures result == name.SequenceEqual("read"u8);
+    => name.Length == 4 && name.StartsWith("read"u8);
+```
+
+* Equality requires identical lengths. An empty pattern matches the beginning and end of every span but equals only another empty span. A single element never matches an empty span.
+* A failed length test reads no elements. When a comparison can proceed, the whole window and the pattern must be initialized and readable, even if their first elements differ. The two views can overlap.
+* Comparison uses element values. There is no decoding, Unicode normalization, case folding or implicit truncation at zero. A `char` is a UTF-16 code unit. The verifier declines custom comparers and `StringComparison` overloads.
+* `PrefixEquals` stays available as an erased predicate, including for `old(source)`. Use `StartsWith` when the test must run.
+
+[AgentCommands](../examples/AgentCommands) shows why a prefix alone cannot identify a tool and how to compare a complete reviewed proposal with its pending version. See [native comparisons](native.md#span-comparisons) for machine-code checks.
 
 ### Moves and scoped borrows
 

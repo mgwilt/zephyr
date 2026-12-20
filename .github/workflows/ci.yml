@@ -47,10 +47,11 @@ jobs:
       - name: Check formatting
         if: matrix.os == 'ubuntu-latest'
         run: dotnet format Zephyr.slnx --verify-no-changes --no-restore
-      - name: Review compiler and dispatch patches
+      - name: Review compiler, command and dispatch patches
         if: matrix.os == 'ubuntu-latest'
         run: |
           ./examples/AgentCompiler/review.sh
+          ./examples/AgentCommands/review.sh
           ./examples/AgentDispatch/review.sh
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         if: matrix.os == 'ubuntu-latest'

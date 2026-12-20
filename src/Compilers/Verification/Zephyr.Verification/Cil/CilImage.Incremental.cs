@@ -143,6 +143,13 @@ internal sealed partial class CilImage
             WriteType(writer, member.Owner);
             writer.Write(member.Name);
         }
+        else if (ResolveSpanComparison(token) is { } comparison)
+        {
+            writer.Write("span-comparison");
+            writer.Write(comparison.Name);
+            WriteType(writer, comparison.Input);
+            WriteType(writer, comparison.Pattern);
+        }
         else if (ResolveArraySpan(token) is { } arraySpan)
         {
             writer.Write("array-span");

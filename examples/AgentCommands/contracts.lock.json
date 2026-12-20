@@ -1,0 +1,50 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentCommands.Protocol.Classify(System.ReadOnlySpan<byte>)",
+      "signature": "public static AgentCommands.Route AgentCommands.Protocol.Classify(System.ReadOnlySpan<byte> name)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "enum AgentCommands.Route : byte { Read = 1, Reject = 0, Review = 2 }",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<Route>() == Route.Read) == name.SequenceEqual(\"read\"u8))",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<Route>() == Route.Review) == name.SequenceEqual(\"apply_patch\"u8))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<Route>() == Route.Reject || global::Zephyr.Contract.Result<Route>() == Route.Read || global::Zephyr.Contract.Result<Route>() == Route.Review)"
+      ],
+      "contractHash": "13a28aa222b7c913c52d6511ce9b6f401689a84edd24e63debd4a4cb94e73dda"
+    },
+    {
+      "method": "AgentCommands.Protocol.Parse(System.ReadOnlySpan<byte>)",
+      "signature": "private static AgentCommands.Route AgentCommands.Protocol.Parse(System.ReadOnlySpan<byte> line)",
+      "contracts": [
+        "CheckedEntryPoint",
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "enum AgentCommands.Route : byte { Read = 1, Reject = 0, Review = 2 }",
+        "global::Zephyr.Contract.Requires(line.Length >= 7)",
+        "global::Zephyr.Contract.Requires(line.StartsWith(\"call \"u8) && line.EndsWith(\"\\r\\n\"u8))",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<Route>() == Route.Read) == line[5..^2].SequenceEqual(\"read\"u8))",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<Route>() == Route.Review) == line[5..^2].SequenceEqual(\"apply_patch\"u8))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<Route>() == Route.Reject || global::Zephyr.Contract.Result<Route>() == Route.Read || global::Zephyr.Contract.Result<Route>() == Route.Review)"
+      ],
+      "contractHash": "3890533dcab32faade60fd433b210123e4ef3e855a5499d865b35b0f1eb22e59"
+    },
+    {
+      "method": "AgentCommands.Protocol.SameProposal(System.ReadOnlySpan<byte>, System.ReadOnlySpan<byte>)",
+      "signature": "public static bool AgentCommands.Protocol.SameProposal(System.ReadOnlySpan<byte> reviewed, System.ReadOnlySpan<byte> pending)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == (reviewed.Length != 0 && pending.Length == reviewed.Length && PrefixEquals(pending, reviewed)))"
+      ],
+      "contractHash": "5b9f85df67ba971c3fd61299606790ad0945459c3b811b7231b331619de6999e"
+    }
+  ]
+}

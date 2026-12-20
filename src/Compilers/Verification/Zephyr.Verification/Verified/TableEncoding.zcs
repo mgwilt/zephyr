@@ -25,4 +25,20 @@ internal static class TableEncoding
 
         return word;
     }
+
+    // Choose the largest complete load the target permits. A byte span
+    // can use an unaligned word. Other spans cap the load at one element.
+    [Total, Pure, NoAlloc]
+    internal static verified (int Size, int Next) NextBlock(int length, int offset, int maximum)
+        requires offset >= 0 && offset < length;
+        requires maximum == 1 || maximum == 2 || maximum == 4 || maximum == 8;
+        ensures result.Next > offset && result.Next <= length;
+        ensures result.Size == result.Next - offset && result.Size <= maximum;
+        ensures result.Size == 1 || result.Size == 2 || result.Size == 4 || result.Size == 8;
+        ensures result.Size == maximum || result.Size > length - result.Next;
+    {
+        int available = Math.Min(length - offset, maximum);
+        int size = available >= 8 ? 8 : available >= 4 ? 4 : available >= 2 ? 2 : 1;
+        return (size, offset + size);
+    }
 }

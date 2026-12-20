@@ -1,0 +1,45 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentCommands;
+
+public enum Route : byte
+{
+    Reject,
+    Read,
+    Review
+}
+
+public static partial class Protocol
+{
+    // The transport passes bytes. No trimming, case folding or NUL termination.
+    [Total, NoAlloc, Pure]
+    public static verified Route Classify(ReadOnlySpan<byte> name)
+        ensures (result == Route.Read) == name.SequenceEqual("read"u8);
+        ensures (result == Route.Review) == name.SequenceEqual("apply_patch"u8);
+        ensures result == Route.Reject || result == Route.Read || result == Route.Review;
+    {
+        if (name.SequenceEqual("read"u8)) return Route.Read;
+        if (name.SequenceEqual("apply_patch"u8)) return Route.Review;
+        return Route.Reject;
+    }
+
+    // An invalid envelope must fail in the checked entry point. An unknown
+    // name inside a valid envelope is an ordinary rejection.
+    [Total, NoAlloc, Pure, CheckedEntryPoint]
+    private static verified Route Parse(ReadOnlySpan<byte> line)
+        requires line.Length >= 7;
+        requires line.StartsWith("call "u8) && line.EndsWith("\r\n"u8);
+        ensures (result == Route.Read) == line[5..^2].SequenceEqual("read"u8);
+        ensures (result == Route.Review) == line[5..^2].SequenceEqual("apply_patch"u8);
+        ensures result == Route.Reject || result == Route.Read || result == Route.Review;
+        => Classify(line[5..^2]);
+
+    // Only compare a complete reviewed proposal with the complete pending
+    // one. The host authenticates reviewers and checks revision and scope.
+    [Total, NoAlloc, Pure]
+    public static verified bool SameProposal(ReadOnlySpan<byte> reviewed, ReadOnlySpan<byte> pending)
+        ensures result == (reviewed.Length != 0 && pending.Length == reviewed.Length && PrefixEquals(pending, reviewed));
+        => !reviewed.IsEmpty && pending.SequenceEqual(reviewed);
+}

@@ -1,5 +1,7 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -11,6 +13,20 @@ namespace Zephyr.Tests;
 
 public abstract class NativeVerificationTest(NativeTarget target) : VerificationTest
 {
+    private protected static ImmutableArray<uint> Arm64Words(string method)
+    {
+        byte[] body = EmitBody(method, NativeTarget.LinuxArm64);
+        return [.. Enumerable.Range(0, body.Length / 4).Select(i =>
+            BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(i * 4)))];
+    }
+
+    private protected static byte[] EmitBody(string method, NativeTarget target)
+    {
+        VerificationResult result = Pass(method, true, new() { NativeTarget = target });
+        NativeSymbol symbol = Assert.Single(result.NativeObject!.Symbols);
+        return result.NativeObject.Image.AsSpan(symbol.Offset, symbol.Size).ToArray();
+    }
+
     private protected void WithVerifiedSource(string code, Action<MethodVerifier> test)
     {
         SourceDocument source = SourceDocument.Parse("kernel.zcs", code);

@@ -20,7 +20,7 @@ internal sealed partial class MethodVerifier
         X64Instruction[] code;
         try
         {
-            code = X64Instruction.Decode(bytes.AsSpan(), allowLoop: _sourceLoops.Count != 0 || _hasBulkWrite);
+            code = X64Instruction.Decode(bytes.AsSpan(), allowLoop: _sourceLoops.Count != 0 || _hasBulkWrite || _hasSpanComparison);
         }
         catch (InvalidDataException error)
         {
@@ -216,7 +216,7 @@ internal sealed partial class MethodVerifier
 
             // The scaled address uses all 64 bits of rcx, unlike the managed
             // index. Prove zero extension before using its low half.
-            BitVecExpr offset = Z.MkExtract(31, 0, index);
+            BitVecExpr offset = _numbers.Resize(index, false, 32);
             _prover.Prove(machine.State, Z.MkEq(index, Z.MkZeroExt(32, offset)), "ZPH5002",
                 $"The x64 index at byte offset {op.Offset} can have nonzero high bits.", _method.Location);
             BitVecExpr displacement = op.ByteIndex ? index : Z.MkBVMul(index, Z.MkBV(op.ElementWidth / 8, 64));

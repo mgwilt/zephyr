@@ -13,6 +13,41 @@ internal sealed partial class Arm64Lowerer
     private readonly Dictionary<int, StackSlot> _spanLocals = [];
     private readonly Dictionary<int, StackSlot> _spanAddresses = [];
 
+    private readonly record struct NativeSpan(int Pointer, int Offset, int Length, LiteralTable? Table = null)
+    {
+        public bool WholeTable => Table != null && Offset == Zero;
+    }
+
+    // Slices already have an offset and length on the evaluation stack.
+    // Only an unsliced table needs a new register for its length.
+    private NativeSpan PopSpan(CilType type, int lengthRegister)
+    {
+        StackSlot span = Take();
+        if (SpanType(span) != type)
+        {
+            throw Unsupported("Expected a span with the same element type.");
+        }
+
+        if (span.Table is { } table)
+        {
+            if (type.Kind != CilKind.ReadOnlySpan || lengthRegister >= Scratch)
+            {
+                throw Unsupported("A constant table needs a read-only view and a free length register.");
+            }
+
+            if (span.Descriptor)
+            {
+                return new(-1, NextSlot, NextSlot + 1, table);
+            }
+
+            _code.Constant(false, lengthRegister, (uint)table.Count);
+            return new(-1, Zero, lengthRegister, table);
+        }
+
+        int pointer = _registers[span.Parameter];
+        return span.Descriptor ? new(pointer, NextSlot, NextSlot + 1) : new(pointer, Zero, pointer + 1);
+    }
+
     private void PushSpanParameter(int parameter)
     {
         int descriptor = _descriptors[parameter];

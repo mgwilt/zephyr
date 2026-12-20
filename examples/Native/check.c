@@ -370,6 +370,45 @@ static void check_owner_moves(uint8_t *page, size_t size)
     }
 }
 
+static void check_tool_names(uint8_t *end)
+{
+    // Exact matches end immediately before the guard page. The C caller
+    // supplies a valid envelope to Parse even for an unknown command.
+    assert(zephyr_AgentCommands_Protocol_Classify(NULL, 0) == 0);
+    assert(!zephyr_AgentCommands_Protocol_SameProposal(NULL, 0, NULL, 0));
+    const char *names[] = {"read", "apply_patch"};
+    for (int32_t which = 0; which < 2; which++)
+    {
+        int32_t size = (int32_t)strlen(names[which]);
+        for (int32_t n = 0; n <= size + 1; n++)
+        {
+            uint8_t *name = end - n;
+            if (n > 0) memcpy(name, names[which], (size_t)n);
+            int32_t route = n == size ? which + 1 : 0;
+            assert(zephyr_AgentCommands_Protocol_Classify(name, n) == route);
+            uint8_t *line = end - n - 7;
+            memcpy(line, "call ", 5);
+            memcpy(line + 5, names[which], (size_t)n);
+            memcpy(end - 2, "\r\n", 2);
+            assert(zephyr_AgentCommands_Protocol_Parse(line, n + 7) == route);
+        }
+
+        uint8_t *name = end - size;
+        memcpy(name, names[which], (size_t)size);
+        for (int32_t i = 0; i < size; i++)
+        {
+            uint8_t original = name[i];
+            for (int value = 0; value <= UINT8_MAX; value++)
+            {
+                name[i] = (uint8_t)value;
+                int32_t expected = value == original ? which + 1 : 0;
+                assert(zephyr_AgentCommands_Protocol_Classify(name, size) == expected);
+            }
+            name[i] = original;
+        }
+    }
+}
+
 static void check_commands(uint8_t *end)
 {
     // The byte after the message is inaccessible. In particular, a match
@@ -410,6 +449,7 @@ static void check_guard_pages(void)
     assert(mprotect(base + page, page, PROT_READ | PROT_WRITE) == 0);
     assert(mprotect(base + 3 * page, page, PROT_READ | PROT_WRITE) == 0);
     check_commands(base + 4 * page);
+    check_tool_names(base + 4 * page);
     memset(base + page, '\n', page);
     assert(mprotect(base + page, page, PROT_READ) == 0);
     for (int32_t length = 0; length <= 273; length++)
@@ -435,6 +475,18 @@ static void check_guard_pages(void)
         assert(zephyr_AgentEvents_Framing_Completed(input, length) == length);
         zephyr_Buffers_Copy_CopyPrefix(input, length, output, length);
         assert(length == 0 || memcmp(input, output, (size_t)length) == 0);
+        assert(zephyr_AgentCommands_Protocol_SameProposal(input, length, output, length) == (length > 0));
+        if (length > 0)
+        {
+            assert(!zephyr_AgentCommands_Protocol_SameProposal(input, length, output + 1, length - 1));
+            assert(!zephyr_AgentCommands_Protocol_SameProposal(input + 1, length - 1, output, length));
+            for (int32_t i = 0; i < length; i++)
+            {
+                output[i] ^= 1;
+                assert(!zephyr_AgentCommands_Protocol_SameProposal(input, length, output, length));
+                output[i] ^= 1;
+            }
+        }
         assert(zephyr_AgentBufferReview_Transcript_Mask(output, length, length) == length);
         zephyr_Buffers_Redaction_Clear(output, length, length);
         assert(zephyr_AgentStream_ToolOutput_TryAppend(output, length, 0, input, length) == length);

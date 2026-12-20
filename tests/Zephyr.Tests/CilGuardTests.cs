@@ -75,6 +75,44 @@ public sealed class CilGuardTests
     }
 
     [Fact]
+    public void RejectsAPrefixGuardForAnExactCommandName()
+    {
+        const string Code = """
+            using System;
+            using Zephyr;
+            public static partial class Budget
+            {
+                [CheckedEntryPoint, Total, Pure, NoAlloc]
+                private static verified int Read(ReadOnlySpan<byte> name)
+                    requires name.SequenceEqual("read"u8);
+                    ensures result == 4;
+                    => name.Length;
+            }
+            """;
+        const string Wrapper = """
+            public static int ReadChecked(System.ReadOnlySpan<byte> name)
+            {
+                if (!System.MemoryExtensions.SequenceEqual<byte>(name, "read"u8))
+                    throw new System.ArgumentException("Rejected");
+                return Read(name);
+            }
+            """;
+        Assert.True(Check(Wrapper, Code).Success);
+        foreach (string candidate in new[]
+        {
+            Wrapper.Replace("SequenceEqual", "StartsWith"),
+            Wrapper.Replace("\"read\"u8", "\"read\\0\"u8")
+        })
+        {
+            var result = Check(candidate, Code);
+            var diagnostic = Assert.Single(result.Diagnostics);
+            Assert.Equal("ZPH4003", diagnostic.Code);
+            Assert.NotNull(diagnostic.Counterexample);
+            Assert.Empty(result.VerifiedImage);
+        }
+    }
+
+    [Fact]
     public void GuardCannotCycleEvenForRejectedInputs()
     {
         var result = Check(Guard.Replace("throw new System.ArgumentException(\"Rejected\");", "while (true) { }"));

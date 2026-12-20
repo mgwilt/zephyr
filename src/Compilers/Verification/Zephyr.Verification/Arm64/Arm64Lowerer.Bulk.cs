@@ -4,8 +4,6 @@ namespace Zephyr.Verification;
 
 internal sealed partial class Arm64Lowerer
 {
-    private readonly record struct NativeSpan(int Pointer, int Offset, int Length, LiteralTable? Table = null);
-
     // The descriptor lives on the CIL evaluation stack. Read both arguments
     // before reusing either slot for the TryCopyTo result.
     private void BulkSpanCall(SpanMember member)
@@ -15,8 +13,8 @@ internal sealed partial class Arm64Lowerer
         bool copy = member.Name is "CopyTo" or "TryCopyTo";
         bool conditional = member.Name == "TryCopyTo";
         int value = member.Name == "Fill" ? PopSlot(out _) : Zero;
-        NativeSpan destination = PopSpan(CilKind.Span);
-        NativeSpan source = copy ? PopSpan(member.Owner.Kind) : default;
+        NativeSpan destination = PopSpan(member.Owner with { Kind = CilKind.Span }, temporary + 6);
+        NativeSpan source = copy ? PopSpan(member.Owner, temporary + 6) : default;
         if (source.Table is { Count: 0 })
         {
             if (conditional)
@@ -76,34 +74,6 @@ internal sealed partial class Arm64Lowerer
             _code.Label(failed);
             _code.Move(false, result, Zero);
             _code.Label(done);
-        }
-
-        NativeSpan PopSpan(CilKind kind)
-        {
-            StackSlot span = Take();
-            if (SpanType(span) != (member.Owner with { Kind = kind }))
-            {
-                throw Unsupported("Expected a span with the same element type.");
-            }
-
-            if (span.Table is { } table)
-            {
-                if (kind != CilKind.ReadOnlySpan || temporary + 6 >= Scratch)
-                {
-                    throw Unsupported("A table copy needs a read-only source and seven temporary slots.");
-                }
-
-                if (span.Descriptor)
-                {
-                    return new(-1, NextSlot, NextSlot + 1, table);
-                }
-
-                _code.Constant(false, temporary + 6, (uint)table.Count);
-                return new(-1, Zero, temporary + 6, table);
-            }
-
-            int pointer = _registers[span.Parameter];
-            return span.Descriptor ? new(pointer, NextSlot, NextSlot + 1) : new(pointer, Zero, pointer + 1);
         }
 
         int Start(NativeSpan span, int target)

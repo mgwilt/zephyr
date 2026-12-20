@@ -157,7 +157,7 @@ internal sealed partial class Prover
             return false;
         }
 
-        var seen = new HashSet<BoolExpr>();
+        var seen = new HashSet<Expr>();
         var predicates = new List<Quantifier>();
         Collect(property);
         if (predicates.Count == 0)
@@ -259,9 +259,12 @@ internal sealed partial class Prover
 
         void Collect(BoolExpr formula)
         {
-            var pending = new Stack<BoolExpr>();
+            // A CIL Boolean travels through a 0/1 bit vector. Its predicate
+            // can sit below an extract, a conversion and an ITE. Follow
+            // ordinary applications of every sort, but never cross a binder.
+            var pending = new Stack<Expr>();
             pending.Push(formula);
-            while (predicates.Count <= MaxPredicates && pending.TryPop(out BoolExpr? term))
+            while (predicates.Count <= MaxPredicates && pending.TryPop(out Expr? term))
             {
                 if (!seen.Add(term))
                 {
@@ -274,7 +277,7 @@ internal sealed partial class Prover
                 }
                 else if (term.IsApp)
                 {
-                    foreach (BoolExpr child in term.Args.OfType<BoolExpr>())
+                    foreach (Expr child in term.Args)
                     {
                         pending.Push(child);
                     }

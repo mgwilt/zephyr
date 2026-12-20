@@ -1,5 +1,4 @@
 using System;
-using System.Buffers.Binary;
 using System.Collections.Immutable;
 using System.Linq;
 using Zephyr.Native;
@@ -208,7 +207,7 @@ public sealed class NativeBulkTests() : NativeVerificationTest(NativeTarget.Linu
     [Fact]
     public void X64RejectsTheWrongTraversalOrderAndAReversedBackEdge()
     {
-        byte[] bytes = Body(Copy, NativeTarget.LinuxX64);
+        byte[] bytes = EmitBody(Copy, NativeTarget.LinuxX64);
         X64Instruction[] code = X64Instruction.Decode(bytes, allowLoop: true);
         X64Instruction direction = Assert.Single(code, op => op.Operation == X64Operation.BranchIf && op.Condition == 7);
         X64Instruction back = code.First(op => op.Operation == X64Operation.BranchIf && op.Condition == 5);
@@ -224,19 +223,5 @@ public sealed class NativeBulkTests() : NativeVerificationTest(NativeTarget.Linu
                 Assert.Equal("ZPH5002", error.Code);
             });
         }
-    }
-
-    private static ImmutableArray<uint> Arm64Words(string method)
-    {
-        byte[] body = Body(method, NativeTarget.LinuxArm64);
-        return [.. Enumerable.Range(0, body.Length / 4).Select(i =>
-            BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(i * 4)))];
-    }
-
-    private static byte[] Body(string method, NativeTarget target)
-    {
-        VerificationResult result = Pass(method, true, new() { NativeTarget = target });
-        NativeSymbol symbol = Assert.Single(result.NativeObject!.Symbols);
-        return result.NativeObject.Image.AsSpan(symbol.Offset, symbol.Size).ToArray();
     }
 }

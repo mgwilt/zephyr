@@ -162,6 +162,23 @@
       "contractHash": "51af9dcba152cd007b85d689682e3d333ae5656c1ea22ebfa0b1a26e8494d37b"
     },
     {
+      "method": "Zephyr.Verification.TableEncoding.NextBlock(int, int, int)",
+      "signature": "internal static (int Size, int Next) Zephyr.Verification.TableEncoding.NextBlock(int length, int offset, int maximum)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(offset >= 0 && offset < length)",
+        "global::Zephyr.Contract.Requires(maximum == 1 || maximum == 2 || maximum == 4 || maximum == 8)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int Size, int Next)>().Next > offset && global::Zephyr.Contract.Result<(int Size, int Next)>().Next <= length)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int Size, int Next)>().Size == global::Zephyr.Contract.Result<(int Size, int Next)>().Next - offset && global::Zephyr.Contract.Result<(int Size, int Next)>().Size <= maximum)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int Size, int Next)>().Size == 1 || global::Zephyr.Contract.Result<(int Size, int Next)>().Size == 2 || global::Zephyr.Contract.Result<(int Size, int Next)>().Size == 4 || global::Zephyr.Contract.Result<(int Size, int Next)>().Size == 8)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int Size, int Next)>().Size == maximum || global::Zephyr.Contract.Result<(int Size, int Next)>().Size > length - global::Zephyr.Contract.Result<(int Size, int Next)>().Next)"
+      ],
+      "contractHash": "02c904c1ac0d9434c51756e44d9182c3c0326b7354b6af82450d558194eec3fe"
+    },
+    {
       "method": "Zephyr.Verification.TableEncoding.Pack(System.ReadOnlySpan<byte>)",
       "signature": "internal static ulong Zephyr.Verification.TableEncoding.Pack(System.ReadOnlySpan<byte> bytes)",
       "contracts": [
