@@ -7,16 +7,17 @@ namespace Zephyr.Verification;
 
 internal sealed partial class Arm64Lowerer
 {
-    // All stores to a slot must designate the same parameter. In a method
+    // All stores to a slot must designate the same parameter or table. In a method
     // without slicing this is the complete descriptor, including foreach
     // captures. Otherwise retain an element offset and length in two registers.
-    private readonly Dictionary<int, int> _spanLocals = [];
+    private readonly Dictionary<int, StackSlot> _spanLocals = [];
     private readonly Dictionary<int, StackSlot> _spanAddresses = [];
 
     private void PushSpanParameter(int parameter)
     {
         int descriptor = _descriptors[parameter];
-        int top = Push(new StackSlot(false, parameter, Kind: _parameters[parameter].Kind, Descriptor: descriptor >= 0));
+        int top = Push(new StackSlot(false, parameter, Kind: _parameters[parameter].Kind,
+            Descriptor: descriptor >= 0, Table: _tables[parameter]));
         if (descriptor >= 0)
         {
             _code.Move(false, top, descriptor);
@@ -32,8 +33,7 @@ internal sealed partial class Arm64Lowerer
         if (store)
         {
             StackSlot source = Take();
-            if (source.Parameter < 0 || source.Element ||
-                new CilType(_parameters[source.Parameter].Element, source.Kind).Address != _locals[slot] ||
+            if (SpanType(source) is not { } type || type.Address != _locals[slot] ||
                 _spanAddresses.TryGetValue(slot, out StackSlot previous) && previous != source)
             {
                 throw Unsupported("A managed span address needs one stable target.");
@@ -55,19 +55,29 @@ internal sealed partial class Arm64Lowerer
         }
     }
 
+    private CilType? SpanType(StackSlot span)
+    {
+        if (span.Element || span.Kind is not (CilKind.Span or CilKind.ReadOnlySpan))
+        {
+            return null;
+        }
+
+        return span.Table?.Type ?? (span.Parameter < 0 ? null : _parameters[span.Parameter] with { Kind = span.Kind });
+    }
+
     private void SpanLocal(int slot, bool store, bool address)
     {
         if (store)
         {
             StackSlot source = Take();
-            if (source.Element || source.Parameter < 0 || source.Kind != _locals[slot].Kind ||
-                _parameters[source.Parameter].Element != _locals[slot].Element ||
-                _spanLocals.TryGetValue(slot, out int prior) && prior != source.Parameter)
+            StackSlot binding = source with { Descriptor = _slices, LocalAddress = -1 };
+            if (SpanType(source) != _locals[slot] ||
+                _spanLocals.TryGetValue(slot, out StackSlot prior) && prior != binding)
             {
-                throw Unsupported("A span local must alias a single parameter of the same type.");
+                throw Unsupported("A span local must keep one backing parameter or constant table of the same type.");
             }
 
-            _spanLocals[slot] = source.Parameter;
+            _spanLocals[slot] = binding;
             if (_slices)
             {
                 int target = _localRegisters[slot];
@@ -79,20 +89,33 @@ internal sealed partial class Arm64Lowerer
                 else
                 {
                     _code.Constant(false, target, 0);
-                    _code.Move(false, target + 1, _registers[source.Parameter] + 1);
+                    if (source.Table != null)
+                    {
+                        _code.Constant(false, target + 1, (uint)source.Table.Count);
+                    }
+                    else
+                    {
+                        _code.Move(false, target + 1, _registers[source.Parameter] + 1);
+                    }
                 }
             }
 
             return;
         }
 
-        if (!_spanLocals.TryGetValue(slot, out int parameter))
+        if (!_spanLocals.TryGetValue(slot, out StackSlot local))
         {
-            throw Unsupported("Expected a span local bound to a parameter before use.");
+            if (address && _locals[slot].Kind == CilKind.ReadOnlySpan)
+            {
+                // A byte literal constructor initializes the local in place.
+                Push(new StackSlot(false, Kind: CilKind.ReadOnlySpanAddress, LocalAddress: slot));
+                return;
+            }
+
+            throw Unsupported("Expected a span local with a known backing store.");
         }
 
-        int top = Push(new StackSlot(false, parameter, Kind: _locals[slot].Kind, Descriptor: _slices,
-            LocalAddress: address ? slot : -1));
+        int top = Push(local with { LocalAddress = address ? slot : -1 });
         if (_slices)
         {
             _code.Move(false, top, _localRegisters[slot]);
@@ -113,14 +136,19 @@ internal sealed partial class Arm64Lowerer
         int count = member.Name == "Slice" && member.Count == 2 ? PopSlot(out _) : -1;
         int index = member.Name is "get_Item" or "Slice" ? PopSlot(out _) : -1;
         StackSlot span = Take();
-        if (span.Parameter < 0 || span.Element || span.Kind != member.Owner.Kind ||
-            _parameters[span.Parameter].Element != member.Owner.Element)
+        if (SpanType(span) != member.Owner)
         {
-            throw Unsupported("Expected a span bound to an input parameter.");
+            throw Unsupported("Expected a compatible span parameter or constant table.");
         }
 
         int first = NextSlot;
-        int length = span.Descriptor ? first + 1 : _registers[span.Parameter] + 1;
+        int length = span.Descriptor ? first + 1 : span.Table != null ? Scratch : _registers[span.Parameter] + 1;
+        if (length == Scratch && (member.Name is "get_Length" or "get_IsEmpty" ||
+            member.Name == "Slice" && count < 0))
+        {
+            _code.Constant(false, length, (uint)span.Table!.Count);
+        }
+
         switch (member.Name)
         {
             case "op_Implicit" when member.Result.Kind == CilKind.ReadOnlySpan:
@@ -170,7 +198,7 @@ internal sealed partial class Arm64Lowerer
         bool store = op is >= Stind_i1 and <= Stind_i8;
         int data = store ? PopSlot(out _) : -1;
         StackSlot reference = Take();
-        if (!reference.Element || reference.Parameter < 0 ||
+        if (!reference.Element || reference.Parameter < 0 && reference.Table == null ||
             store && reference.Kind == CilKind.ReadOnlySpan)
         {
             throw Unsupported("Expected a compatible span element reference.");
@@ -190,6 +218,14 @@ internal sealed partial class Arm64Lowerer
             data = Push(width == 64);
         }
 
-        _code.Access(store, width, op is Ldind_i1 or Ldind_i2, data, _registers[reference.Parameter], index);
+        bool signed = op is Ldind_i1 or Ldind_i2;
+        if (reference.Table != null)
+        {
+            ReadTable(reference.Table, width, signed, index, data);
+        }
+        else
+        {
+            _code.Access(store, width, signed, data, _registers[reference.Parameter], index);
+        }
     }
 }

@@ -91,6 +91,11 @@ internal static class Program
 
         Check(Native_Admission_Reserve(int.MaxValue, int.MaxValue - 3, 100) == 3);
         Check(Native_Admission_BatchCount(uint.MaxValue, 2) == 2147483648u);
+        for (int attempt = 0; attempt <= byte.MaxValue; attempt++)
+        {
+            Check(Native_Admission_RetryDelayMs((byte)attempt) == (attempt >= 10 ? 60000 : 100 << attempt));
+        }
+
         Reject(() => Native_Admission_BatchCount(42, 0));
 
         // The generated methods keep the original tuple names. The import

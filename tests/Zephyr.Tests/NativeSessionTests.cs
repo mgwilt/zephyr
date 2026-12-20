@@ -29,6 +29,42 @@ public sealed class NativeSessionTests
         ZephyrCompilation.Create([SourceDocument.Parse("decisions.zcs", body)]);
 
     [Theory]
+    [InlineData(NativeTarget.LinuxArm64)]
+    [InlineData(NativeTarget.LinuxX64)]
+    public void ChangingTableDataInvalidatesInlinedCallers(NativeTarget target)
+    {
+        const string Tables = """
+            using System;
+            using Zephyr;
+            static class Policy
+            {
+                [Total, Pure, NoAlloc]
+                static verified byte Invoke(byte command) => Lookup(command & 3);
+                [Total, Pure, NoAlloc]
+                static verified byte Lookup(int index) requires index >= 0 && index < 4;
+                {
+                    ReadOnlySpan<byte> policy = [0, 1, 2, 0];
+                    return policy[index];
+                }
+                [Total, Pure, NoAlloc]
+                static verified bool Enabled(int mode) => mode >= 0;
+            }
+            """;
+        var options = new VerificationOptions { NativeTarget = target };
+        var session = new VerificationSession();
+        var first = session.Verify(Compile(Tables), options);
+        Assert.True(first.Success, string.Join("\n", first.Diagnostics));
+        ZephyrCompilation updated = Compile(Tables.Replace("[0, 1, 2, 0]", "[0, 1, 1, 0]"));
+        VerificationResult next = session.Verify(updated, options, ContractLock.Create(first));
+        Assert.True(next.Success, string.Join("\n", next.Diagnostics));
+        Assert.Equal([false, false, true], next.Methods.Select(method => method.Reused));
+        Assert.NotEqual(first.NativeObject!.Sha256, next.NativeObject!.Sha256);
+        Assert.NotEqual(first.Methods[0].Arm64Sha256 ?? first.Methods[0].X64Sha256,
+            next.Methods[0].Arm64Sha256 ?? next.Methods[0].X64Sha256);
+        Assert.Equal(new ZephyrVerifier().Verify(updated, options).NativeObject!.Sha256, next.NativeObject.Sha256);
+    }
+
+    [Theory]
     [InlineData(NativeTarget.LinuxX64)]
     [InlineData(NativeTarget.LinuxArm64)]
     [InlineData(NativeTarget.MacOSArm64)]

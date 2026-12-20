@@ -1,3 +1,4 @@
+using System;
 using Zephyr;
 
 namespace Native;
@@ -39,4 +40,14 @@ public static class Admission
         ensures result <= items;
         ensures result == (items == 0 ? 0 : 1 + (items - 1) / batchSize);
         => items == 0 ? 0 : 1 + ((items - 1) / batchSize);
+
+    // Back off after a transient tool failure. Saturate before indexing so
+    // the host can pass the entire retry counter, including its maximum.
+    [Total, NoAlloc, Pure]
+    public static verified ushort RetryDelayMs(byte attempt)
+        ensures result == (attempt >= 10 ? 60000 : 100 << attempt);
+    {
+        ReadOnlySpan<ushort> delay = [100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600, 51200, 60000];
+        return delay[Math.Min((int)attempt, delay.Length - 1)];
+    }
 }

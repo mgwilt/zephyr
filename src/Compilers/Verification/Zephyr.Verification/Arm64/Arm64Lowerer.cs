@@ -30,6 +30,7 @@ internal sealed partial class Arm64Lowerer
     private readonly CilType _result;
     private readonly int[] _registers;
     private readonly int[] _descriptors;
+    private readonly LiteralTable?[] _tables;
     private readonly int _parameterSlots;
     private readonly ImmutableArray<CilType> _locals;
     private readonly int[] _localRegisters;
@@ -41,17 +42,20 @@ internal sealed partial class Arm64Lowerer
 
     private readonly record struct StackSlot(bool Wide, int Parameter = -1, bool Element = false,
         CilKind Kind = CilKind.Scalar, bool Descriptor = false, int LocalAddress = -1,
-        CilTupleShape Tuple = default, int TupleAddress = -1, int Field = -1)
+        CilTupleShape Tuple = default, int TupleAddress = -1, int Field = -1,
+        LiteralTable? Table = null, int DataToken = 0)
     {
         public int Width => Kind switch
         {
             CilKind.Tuple => Tuple.Count,
             CilKind.TupleAddress or CilKind.TupleFieldAddress or CilKind.OutAddress => 0,
+            CilKind.DataAddress or CilKind.DataHandle or CilKind.ReadOnlySpanAddress => 0,
+            CilKind.ReadOnlySpan when Table != null && !Element && !Descriptor => 0,
             _ => Descriptor ? 2 : 1
         };
     }
 
-    private readonly record struct ArgumentSlot(int Register, int Descriptor = -1);
+    private readonly record struct ArgumentSlot(int Register, int Descriptor = -1, LiteralTable? Table = null);
 
     private Arm64Lowerer(MethodContract method, CilImage image, CilBody body, Emission emission,
         int firstRegister = 0, int? continuation = null, int depth = 0, bool slices = false,
@@ -79,12 +83,14 @@ internal sealed partial class Arm64Lowerer
 
         _registers = new int[_parameters.Length];
         _descriptors = new int[_parameters.Length];
+        _tables = new LiteralTable?[_parameters.Length];
         for (int i = 0; i < _parameters.Length; i++)
         {
             _descriptors[i] = arguments?[i].Descriptor ?? -1;
             if (arguments != null)
             {
                 _registers[i] = arguments[i].Register;
+                _tables[i] = arguments[i].Table;
             }
             else
             {
@@ -345,12 +351,7 @@ internal sealed partial class Arm64Lowerer
                 break;
             case >= Ldloc_0 and <= Stloc_3:
             case Ldloc or Ldloc_s or Ldloca or Ldloca_s or Stloc or Stloc_s:
-                index = op switch
-                {
-                    >= Ldloc_0 and <= Ldloc_3 => op - Ldloc_0,
-                    >= Stloc_0 and <= Stloc_3 => op - Stloc_0,
-                    _ => index
-                };
+                index = instruction.LocalSlot;
                 bool store = op is >= Stloc_0 and <= Stloc_3 or Stloc or Stloc_s;
                 if (_locals[index].IsTuple)
                 {
@@ -460,6 +461,16 @@ internal sealed partial class Arm64Lowerer
                 break;
             case Call when _image.ResolveRecordMember(index) is { } record:
                 RecordCall(record);
+                break;
+            case Ldsflda or Ldtoken:
+                Push(new StackSlot(false, Kind: op == Ldsflda ? CilKind.DataAddress : CilKind.DataHandle, DataToken: index));
+                break;
+            case Call when _image.ResolveCreateSpan(index) is { } table:
+                CreateTable(table, pointer: false, assign: false);
+                break;
+            case Newobj or Call when _image.ResolveSpan(index) is
+            { Name: ".ctor", Count: 2, Owner.Kind: CilKind.ReadOnlySpan } literal:
+                CreateTable(literal.Owner, pointer: true, assign: op == Call);
                 break;
             case Call:
                 if (_image.ResolveSpan(index) is { } member)

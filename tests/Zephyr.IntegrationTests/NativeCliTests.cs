@@ -162,8 +162,9 @@ public sealed class NativeCliTests : CliFixture
         string archive = FilePath("native.json");
         Execution run = await Run(0, "native", source, "--target", target, "-o", binary, "--evidence", archive, "--json");
         Assert.Equal(target == "linux-x64" ? "csharp+cil+x64" : "csharp+cil+arm64", run.Json.GetProperty("target").GetString());
-        Assert.Equal(5, run.Json.GetProperty("nativeSymbols").GetArrayLength());
+        Assert.Equal(6, run.Json.GetProperty("nativeSymbols").GetArrayLength());
         Assert.Contains("zephyr_Native_Admission_Reserve", File.ReadAllText(FilePath("policy.h")));
+        Assert.Contains("zephyr_Native_Admission_RetryDelayMs", File.ReadAllText(FilePath("policy.h")));
         await Run(0, "verify", source, "--target", target, "--binary", binary);
         await Run(0, "replay", source, "--target", target, "--binary", binary, "--evidence", archive);
         JsonElement symbol = run.Json.GetProperty("nativeSymbols")[0];

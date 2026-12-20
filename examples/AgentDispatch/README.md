@@ -49,8 +49,11 @@ The script applies the patch in a new directory under `artifacts` and leaves the
 1. Inspect `rejected.json`. For example, `tool = 3` with `grants = 6` requests publication with edit and publish grants. The faulty table returns `1` (`Allow`). The contract requires `2` (`Review`). The publish bit permits requesting review.
 2. Inspect `comparison.json`. The repaired table returns `Review` for a permitted publication. `compare` checks the candidate's CIL against the original branches for every input, including negative and unnamed tool numbers.
 3. The script builds `Policy.dll` from the repaired version and checks its proof against the DLL and the original contract lock. This certificate covers the candidate's own obligations. Keep the comparison report as separate evidence of equivalence.
+4. For each native target, the script checks the candidate object, its managed bindings and the copy of the table lookup inlined into `Plan`. Replay checks the artifact against the source. The independent checker validates the archived obligations against the object, bindings and original lock.
 
-The native example below uses the original branches.
+Run [the native tests](../../eng/test-native.sh) to link the proposed implementation into a C host on a supported machine. The [client](../Native/check.c) checks `Decide` and `Plan` against independent branches for every signed 16-bit tool number paired with every permission byte.
+
+The command below builds the original branches. Use `Dispatch.zcs` in the directory printed by the review script in place of `"$p/Policy"` to build the reviewed candidate by hand.
 
 ## Produce a native policy
 

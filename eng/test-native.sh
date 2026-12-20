@@ -2,15 +2,21 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+output=artifacts/native
+# Link the reviewed table implementation into the C client. The packaged
+# managed client independently uses the original branches.
+dispatch="$output/dispatch"
+mkdir -p "$dispatch"
+cp examples/AgentDispatch/Policy/Dispatch.zcs "$dispatch/"
+git apply --directory="$dispatch" examples/AgentDispatch/table.patch
+
 inputs=(examples/Native examples/AgentPolicies/ToolPolicy.zcs examples/AgentPolicies/PatchReview.cs
         examples/ServiceKernels/Ranges.cs examples/ServiceKernels/Inventory.zcs examples/ControlFlow/Ramp.zcs
         examples/Buffers/Copy.zcs examples/Buffers/Redaction.zcs examples/AgentBufferReview/Reference.zcs
         examples/NativeBuffers examples/AgentRules examples/AgentAccounting examples/AgentEnvelope/Policy
         examples/AgentEvents examples/AgentFrames/Policy examples/AgentHandoff examples/AgentReplay examples/AgentStream
         examples/AgentProofs examples/AgentPermissions examples/AgentQuotas examples/AgentLeases/Policy
-        examples/AgentAllowance/Policy examples/AgentDecisions/Policy examples/AgentDispatch/Policy examples/NativeTuples)
-output=artifacts/native
-mkdir -p "$output"
+        examples/AgentAllowance/Policy examples/AgentDecisions/Policy "$dispatch/Dispatch.zcs" examples/NativeTuples)
 for target in linux-arm64 osx-arm64 linux-x64; do
     folder="$output/$target"
     arguments=("${inputs[@]}" --all --target "$target" --bindings "$folder/policy.g.cs" --evidence "$folder/policy.json")

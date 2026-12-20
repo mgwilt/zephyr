@@ -1,0 +1,28 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Zephyr.Verification;
+
+internal static class TableEncoding
+{
+    // The high bytes of a partial word must be zero. Check each occupied
+    // byte by extraction, independently of the direction of the pack loop.
+    [Total, Pure, NoAlloc]
+    internal static verified ulong Pack(ReadOnlySpan<byte> bytes)
+        requires bytes.Length > 0 && bytes.Length <= 8;
+        ensures ForAll(bytes, (i, b) => (result >> (8 * i) & 255UL) == b);
+        ensures bytes.Length == 8 || (result >> (8 * bytes.Length)) == 0;
+    {
+        ulong word = 0;
+        for (int i = 0; i < bytes.Length; i++)
+        {
+            invariant i <= 8;
+            invariant ForAll(bytes[..i], (j, b) => (word >> (8 * j) & 255UL) == b);
+            invariant i == 8 || (word >> (8 * i)) == 0;
+            word |= (ulong)bytes[i] << (8 * i);
+        }
+
+        return word;
+    }
+}

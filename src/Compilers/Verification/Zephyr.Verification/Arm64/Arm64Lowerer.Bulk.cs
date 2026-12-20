@@ -68,7 +68,7 @@ internal sealed partial class Arm64Lowerer
         NativeSpan PopSpan(CilKind kind)
         {
             StackSlot span = Take();
-            if (span.Element || span.Parameter < 0 || span.Kind != kind ||
+            if (span.Element || span.Parameter < 0 || span.Table != null || span.Kind != kind ||
                 _parameters[span.Parameter].Element != member.Owner.Element)
             {
                 throw Unsupported("Expected a span bound to an input parameter of the same element type.");

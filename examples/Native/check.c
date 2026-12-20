@@ -190,10 +190,11 @@ static void check_leases(void)
 
 static void check_dispatch(void)
 {
-    const int16_t tools[] = { INT16_MIN, -1, 0, 1, 2, 3, 4, INT16_MAX };
-    for (size_t i = 0; i < sizeof tools / sizeof tools[0]; i++)
+    // Exercise the direct table lookup and the inlined copy in Plan for
+    // every bit pattern of the signed tool id and permission byte.
+    for (int id = INT16_MIN; id <= INT16_MAX; id++)
     {
-        int16_t tool = tools[i];
+        int16_t tool = (int16_t)id;
         for (int bits = 0; bits <= UINT8_MAX; bits++)
         {
             int8_t expected = -1;
@@ -741,6 +742,13 @@ static void check(uint32_t x, uint32_t y, uint32_t z)
 
 int main(void)
 {
+    uint32_t delay = 100;
+    for (int attempt = 0; attempt <= UINT8_MAX; attempt++)
+    {
+        assert(zephyr_Native_Admission_RetryDelayMs((uint8_t)attempt) == delay);
+        delay = delay < 30000 ? delay * 2 : 60000;
+    }
+
     check_copy_boundaries();
     check_reductions();
     check_search();
@@ -775,6 +783,7 @@ int main(void)
         check(x, y, z);
     }
 
-    printf("Native checks passed for %u input triples.\n", 100000 + count * count * count);
+    printf("Native checks passed for %u input triples and 16777216 tool/permission pairs.\n",
+           100000 + count * count * count);
     return 0;
 }

@@ -72,6 +72,22 @@ public sealed class SelfVerificationTests : CliFixture
     }
 
     [Fact]
+    public async Task RejectsOverlappingBytePositionsInTheNativeTableEncoder()
+    {
+        string reviewed = CopyVerifierSources();
+        string candidate = FilePath("TableEncoding.zcs");
+        File.WriteAllText(candidate, File.ReadAllText(candidate).Replace("bytes[i] << (8 * i)",
+            "bytes[i] << (7 * i)", StringComparison.Ordinal));
+
+        Execution broken = await Run(1, "verify", FilePath("."), "--all", "--lock", reviewed, "--format", "agent");
+        JsonElement failure = Assert.Single(broken.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2009", failure.GetProperty("code").GetString());
+        Assert.Contains("TableEncoding.Pack", failure.GetProperty("method").GetString());
+        Assert.True(int.Parse(failure.GetProperty("counterexample").GetProperty("bytes.Length").GetString()!,
+            System.Globalization.CultureInfo.InvariantCulture) > 1);
+    }
+
+    [Fact]
     public async Task ATargetWithEqualRankCannotBeAcceptedAsAForwardEdge()
     {
         string reviewed = CopyVerifierSources();

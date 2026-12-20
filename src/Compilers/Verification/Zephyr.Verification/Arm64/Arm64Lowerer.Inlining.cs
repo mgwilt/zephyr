@@ -61,7 +61,13 @@ internal sealed partial class Arm64Lowerer
             }
 
             StackSlot span = Take();
-            if (span.Element || span.Parameter < 0 || span.Kind != type.Kind ||
+            if (!span.Element && span.Table is { } table && table.Type == type)
+            {
+                arguments[i] = new ArgumentSlot(-1, span.Descriptor ? NextSlot : -1, table);
+                continue;
+            }
+
+            if (span.Element || span.Parameter < 0 || span.Table != null || span.Kind != type.Kind ||
                 _parameters[span.Parameter].Element != type.Element)
             {
                 throw Unsupported("Expected a compatible span argument to an inlined method.");

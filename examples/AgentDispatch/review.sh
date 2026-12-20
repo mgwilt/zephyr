@@ -31,3 +31,15 @@ cat "$out/rejected.json"
     --evidence "$out/policy.json" --certificate "$out/policy.rup.json"
 dotnet artifacts/bin/Zephyr.ProofChecker/release/zephyr-check.dll \
     "$out/policy.json" "$out/policy.rup.json" --binary "$out/Policy.dll" --lock "$lock"
+
+# Verify that the same decision survives the native lookup and the copy
+# inlined into Plan, including the generated managed bindings.
+for target in osx-arm64 linux-arm64 linux-x64; do
+    prefix="$out/$target"
+    args=("$candidate" --all --checked --target "$target" --lock "$lock"
+          --bindings "$prefix.g.cs" --evidence "$prefix.json" --certificate "$prefix.rup.json")
+    ./zephyr native "${args[@]}" -o "$prefix.o"
+    ./zephyr replay "${args[@]}" --binary "$prefix.o"
+    dotnet artifacts/bin/Zephyr.ProofChecker/release/zephyr-check.dll \
+        "$prefix.json" "$prefix.rup.json" --binary "$prefix.o" --bindings "$prefix.g.cs" --lock "$lock"
+done

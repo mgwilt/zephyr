@@ -494,7 +494,7 @@ static verified byte Cost(byte tool, byte publish)
 
 Two read-only constant tables may share storage. Zephyr can prove facts about their values without assuming `Disjoint`. A literal also cannot satisfy a promise to return a borrowed region of an input. A spread such as `Span<int> snapshot = [..values];` creates a copy and requires permission to allocate.
 
-Review the [dispatcher patch](../examples/AgentDispatch/README.md#replace-branches-with-a-lookup-table) to see what happens when an agent changes a permission table. The [managed checker](verification.md#fixed-span-storage) verifies the generated storage and helpers. Native exports currently require span storage supplied by the caller.
+Review the [dispatcher patch](../examples/AgentDispatch/README.md#replace-branches-with-a-lookup-table) to see what happens when an agent changes a permission table. The [managed checker](verification.md#fixed-span-storage) verifies the generated storage and helpers. [Native exports](native.md#constant-tables) also support nonempty constant `ReadOnlySpan<T>` tables embedded in compiler data.
 
 ### Moves and scoped borrows
 

@@ -86,6 +86,24 @@ public sealed class CompilerKernelTests
     }
 
     [Fact]
+    public void PackedTablesTruncateAtEveryByteAndZeroPadTheRemainingLanes()
+    {
+        Span<byte> bytes = stackalloc byte[10];
+        for (int length = 1; length <= 8; length++)
+        {
+            bytes.Fill(0xFF);
+            Span<byte> slice = bytes.Slice(1, length);
+            Assert.Equal(ulong.MaxValue >> ((8 - length) * 8), TableEncoding.Pack(slice));
+            for (int bit = 0; bit < length * 8; bit++)
+            {
+                slice.Clear();
+                slice[bit / 8] = (byte)(1 << (bit % 8));
+                Assert.Equal(1UL << bit, TableEncoding.Pack(slice));
+            }
+        }
+    }
+
+    [Fact]
     public void OperandReadersAdvanceExactlyOnceOrRejectTheEntireField()
     {
         byte[] data = Convert.FromHexString("00112233445566778899AABBCCDDEEFF");

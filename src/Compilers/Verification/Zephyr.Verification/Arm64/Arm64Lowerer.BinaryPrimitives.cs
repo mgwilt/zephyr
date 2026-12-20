@@ -40,7 +40,8 @@ internal sealed partial class Arm64Lowerer
         }
 
         StackSlot span = Take();
-        if (span.Parameter < 0 || span.Element || span.Kind != (primitive.Writes ? CilKind.Span : CilKind.ReadOnlySpan) ||
+        if (span.Parameter < 0 || span.Table != null || span.Element ||
+            span.Kind != (primitive.Writes ? CilKind.Span : CilKind.ReadOnlySpan) ||
             _parameters[span.Parameter].Element != SignatureTypeCode.Byte)
         {
             throw Unsupported("Expected a byte span bound to an input parameter.");

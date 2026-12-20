@@ -160,6 +160,20 @@
         "global::Zephyr.Contract.Ensures(displacement == (global::Zephyr.Contract.Result<int>() >= 32 ? (global::Zephyr.Contract.Result<int>() - 31) * 8 : (15 - global::Zephyr.Contract.Result<int>()) * 8))"
       ],
       "contractHash": "51af9dcba152cd007b85d689682e3d333ae5656c1ea22ebfa0b1a26e8494d37b"
+    },
+    {
+      "method": "Zephyr.Verification.TableEncoding.Pack(System.ReadOnlySpan<byte>)",
+      "signature": "internal static ulong Zephyr.Verification.TableEncoding.Pack(System.ReadOnlySpan<byte> bytes)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(bytes.Length > 0 && bytes.Length <= 8)",
+        "global::Zephyr.Contract.Ensures(ForAll(bytes, (i, b) => (global::Zephyr.Contract.Result<ulong>() >> (8 * i) & 255UL) == b))",
+        "global::Zephyr.Contract.Ensures(bytes.Length == 8 || (global::Zephyr.Contract.Result<ulong>() >> (8 * bytes.Length)) == 0)"
+      ],
+      "contractHash": "d3caf94ac409883da418029fcfda830c5dfb7628fb2b898a227d8af6dff8e1db"
     }
   ]
 }
