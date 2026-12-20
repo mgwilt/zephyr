@@ -160,15 +160,15 @@ internal sealed partial class Assembler
         foreach ((int offset, int label, Condition? condition) in _branches)
         {
             int delta = _labels[label] - offset;
-            int limit = 1 << (condition == null ? 25 : 18);
-            if (delta == 0 || delta < -limit || delta >= limit)
+            uint instruction = condition == null
+                ? BranchEncoding.Arm64Jump(delta)
+                : BranchEncoding.Arm64Conditional(delta, (uint)condition);
+            if (instruction == 0)
             {
-                throw new InvalidOperationException("An A64 branch has an empty or out-of-range displacement.");
+                throw new InvalidOperationException("An A64 branch has an invalid displacement or condition.");
             }
 
-            _words[offset] = condition == null
-                ? 0x14000000 | ((uint)delta & 0x03FFFFFF)
-                : 0x54000000 | (((uint)delta & 0x7FFFF) << 5) | (uint)condition;
+            _words[offset] = instruction;
         }
 
         return _words.ToImmutableArray();

@@ -20,11 +20,11 @@ internal sealed class NativeTupleLayout
         {
             int size = FieldSize(fields[i]);
             alignment = Math.Max(size, alignment);
-            _offsets[i] = Align(next, size);
+            _offsets[i] = DecoderRules.AlignField(next, size);
             next = _offsets[i] + size;
         }
 
-        Size = Align(next, alignment);
+        Size = DecoderRules.AlignField(next, alignment);
     }
 
     public int Size { get; }
@@ -41,6 +41,4 @@ internal sealed class NativeTupleLayout
         SignatureTypeCode.Int64 or SignatureTypeCode.UInt64 => 8,
         _ => throw new ArgumentOutOfRangeException(nameof(type))
     };
-
-    private static int Align(int offset, int alignment) => (offset + alignment - 1) & -alignment;
 }

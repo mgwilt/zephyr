@@ -185,9 +185,7 @@ internal sealed partial class ProofSearch
         return id;
     }
 
-    private static int Slot(int literal) => Math.Abs(literal) * 2 + (literal < 0 ? 1 : 0);
-
-    private void Watch(int literal, int id) => (_watches[Slot(literal)] ??= []).Add(id);
+    private void Watch(int literal, int id) => (_watches[WatchRules.Slot(literal)] ??= []).Add(id);
 
     private int Value(int literal) => _values[Math.Abs(literal)] * Math.Sign(literal);
 
@@ -216,7 +214,7 @@ internal sealed partial class ProofSearch
             }
 
             int falsified = -_trail[_head++];
-            if (_watches[Slot(falsified)] is not { } watching)
+            if (_watches[WatchRules.Slot(falsified)] is not { } watching)
             {
                 continue;
             }
@@ -237,12 +235,7 @@ internal sealed partial class ProofSearch
                     continue;
                 }
 
-                int next = 2;
-                while (next < clause.Length && Value(clause[next]) < 0)
-                {
-                    next++;
-                }
-
+                int next = 2 + WatchRules.NextWatch(clause.AsSpan(2), _values);
                 if (next < clause.Length)
                 {
                     (clause[next], clause[1]) = (clause[1], clause[next]);

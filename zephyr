@@ -5,8 +5,8 @@ root="$(cd "$(dirname "$0")" && pwd)"
 tool="$root/artifacts/bin/Zephyr.CommandLine/release/zephyr.dll"
 stamp="$root/artifacts/obj/Zephyr.CommandLine/release/zephyr.build"
 if [[ ! -f "$tool" || ! -f "$stamp" ]] || [[ -n "$(find "$root/src/Compilers" "$root/src/Contracts" "$root/src/Analyzers" \
-    "$root/src/Tools/Zephyr.LanguageServer" \
-    \( -type d -o -name '*.cs' -o -name '*.csproj' -o -name 'packages.lock.json' \) -newer "$stamp" -print -quit)" ]] ||
+    "$root/src/Tools/Zephyr.LanguageServer" "$root/src/Tools/Zephyr.ProofChecker" "$root/eng" \
+    \( -type d -o -name '*.cs' -o -name '*.zcs' -o -name '*.csproj' -o -name '*.targets' -o -name '*.lock.json' \) -newer "$stamp" -print -quit)" ]] ||
     [[ "$root/Directory.Build.props" -nt "$stamp" || "$root/Directory.Build.targets" -nt "$stamp" || \
        "$root/Directory.Packages.props" -nt "$stamp" || "$root/global.json" -nt "$stamp" ]]; then
     (cd "$root" && dotnet build src/Compilers/CommandLine/Zephyr.CommandLine -c Release -m:1 \

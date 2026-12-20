@@ -1,0 +1,114 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "Zephyr.ProofChecking.ClauseRules.AcceptHint((int First, int Second), int, int)",
+      "signature": "internal static bool Zephyr.ProofChecking.ClauseRules.AcceptHint((int First, int Second) hint, int index, int length)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(0 <= index && index < length)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == (hint.Second == -1 && ((hint.First == -1 && index + 1 == length) || (hint.First >= 0 && index + 1 < length))))"
+      ],
+      "contractHash": "f4da615bd0d9d55e08241e45ce24e4e41909a5ecfc956aaeadb9f36bb1afd0b5"
+    },
+    {
+      "method": "Zephyr.ProofChecking.ClauseRules.IsBinary(System.ReadOnlySpan<char>)",
+      "signature": "internal static bool Zephyr.ProofChecking.ClauseRules.IsBinary(System.ReadOnlySpan<char> bits)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == ForAll(bits, value => value == '0' || value == '1'))"
+      ],
+      "contractHash": "e851a74d72ef668ead2ff0d504df4cc7cd5bc2707cdd6ed574305d382afb511e"
+    },
+    {
+      "method": "Zephyr.ProofChecking.ClauseRules.IsStep(int, int, int, int)",
+      "signature": "internal static bool Zephyr.ProofChecking.ClauseRules.IsStep(int split, int length, int index, int count)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(0 <= index && index < count && length >= 0)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == (split >= 0 && split < length && split + 1 < length && (split == 0) == (index + 1 == count)))"
+      ],
+      "contractHash": "64ff3e63f3b60389c0c04aac34e949af904a6d8fa76cb159e0e1d4bc5dd3df72"
+    },
+    {
+      "method": "Zephyr.ProofChecking.ClauseRules.Propagate(System.ReadOnlySpan<int>, int[], int)",
+      "signature": "internal static (int First, int Second) Zephyr.ProofChecking.ClauseRules.Propagate(System.ReadOnlySpan<int> clause, int[] trail, int stamp)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(trail != null && stamp > 0)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int First, int Second)>().First >= -1 && global::Zephyr.Contract.Result<(int First, int Second)>().First < clause.Length)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int First, int Second)>().Second >= -1 && global::Zephyr.Contract.Result<(int First, int Second)>().Second < clause.Length)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<(int First, int Second)>().First == -1) == ForAll(clause, literal => StateOf(literal, trail, stamp) == -1))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int First, int Second)>().Second >= 0 || global::Zephyr.Contract.Result<(int First, int Second)>().First < 0 || StateOf(clause[global::Zephyr.Contract.Result<(int First, int Second)>().First], trail, stamp) == 0)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int First, int Second)>().Second >= 0 || ForAll(clause, (i, literal) => i == global::Zephyr.Contract.Result<(int First, int Second)>().First || StateOf(literal, trail, stamp) == -1))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int First, int Second)>().Second < 0 || (global::Zephyr.Contract.Result<(int First, int Second)>().First >= 0 && global::Zephyr.Contract.Result<(int First, int Second)>().First <= global::Zephyr.Contract.Result<(int First, int Second)>().Second && (global::Zephyr.Contract.Result<(int First, int Second)>().First == global::Zephyr.Contract.Result<(int First, int Second)>().Second ? StateOf(clause[global::Zephyr.Contract.Result<(int First, int Second)>().First], trail, stamp) > 0 : StateOf(clause[global::Zephyr.Contract.Result<(int First, int Second)>().First], trail, stamp) == 0 && StateOf(clause[global::Zephyr.Contract.Result<(int First, int Second)>().Second], trail, stamp) == 0)))"
+      ],
+      "contractHash": "e03120a27065aa4d05806c05dbc79ecc64f3e84c64b882962a237bda1e3c62d0"
+    },
+    {
+      "method": "Zephyr.ProofChecking.ClauseRules.Satisfied(System.ReadOnlySpan<int>, char[])",
+      "signature": "internal static bool Zephyr.ProofChecking.ClauseRules.Satisfied(System.ReadOnlySpan<int> clause, char[] bits)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(bits != null)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == !ForAll(clause, literal => literal == 0 || literal < -bits.Length || literal > bits.Length || bits[Math.Abs(literal) - 1] != (literal > 0 ? '1' : '0')))"
+      ],
+      "contractHash": "dd5c77cffd96fb32945fbd78d0d394e05b110186c8303f31e4df7ede8025d21f"
+    },
+    {
+      "method": "Zephyr.ProofChecking.ClauseRules.StateOf(int, int[], int)",
+      "signature": "internal static int Zephyr.ProofChecking.ClauseRules.StateOf(int literal, int[] trail, int stamp)",
+      "contracts": [
+        "Model",
+        "Verified",
+        "global::Zephyr.Contract.Requires(trail != null && stamp > 0)",
+        "model => literal == 0 || literal <= -trail.Length || literal >= trail.Length ? 2 : trail[Math.Abs(literal)] == (literal > 0 ? -stamp : stamp) ? -1 : trail[Math.Abs(literal)] == (literal > 0 ? stamp : -stamp) ? 1 : 0"
+      ],
+      "contractHash": "9cfe5a29fcd90b248b5ff21a284e3eeaddeb7bdc99a3b25bcb6199f6a572f5f4"
+    },
+    {
+      "method": "Zephyr.ProofChecking.ClauseRules.TryAssign(System.Span<int>, int, int, bool)",
+      "signature": "internal static bool Zephyr.ProofChecking.ClauseRules.TryAssign(System.Span<int> trail, int variable, int stamp, bool positive)",
+      "contracts": [
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(variable > 0 && variable < trail.Length && stamp > 0)",
+        "global::Zephyr.Contract.Modifies(trail.Slice(variable, 1))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == (global::Zephyr.Contract.Old(trail[variable]) != stamp && global::Zephyr.Contract.Old(trail[variable]) != -stamp))",
+        "global::Zephyr.Contract.Ensures(trail[variable] == (global::Zephyr.Contract.Result<bool>() ? (positive ? stamp : -stamp) : global::Zephyr.Contract.Old(trail[variable])))"
+      ],
+      "contractHash": "d0b3720832e8d520b455777a6abf29096147ae65a53b5de77a41835f8257df17"
+    },
+    {
+      "method": "Zephyr.ProofChecking.ClauseRules.Variable(int, int)",
+      "signature": "internal static int Zephyr.ProofChecking.ClauseRules.Variable(int literal, int count)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(count >= 0)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() >= 0 && global::Zephyr.Contract.Result<int>() <= count)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<int>() == 0) == (literal == 0 || literal < -count || literal > count))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == 0 || global::Zephyr.Contract.Result<int>() == literal || -global::Zephyr.Contract.Result<int>() == literal)"
+      ],
+      "contractHash": "e3e2ad59dd1f0bb72b4fb3c89e4fde91bb352d5a49e9c3c7876fe2ebd97aa53f"
+    }
+  ]
+}

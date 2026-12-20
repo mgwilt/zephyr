@@ -84,7 +84,7 @@ internal sealed partial class Assembler
             void Map(int shift)
             {
                 int home = homes[ReadVirtualRegister(i, shift)];
-                word = word & ~(31u << shift) | (uint)home << shift;
+                word = RegisterRules.RewriteArm64(word, shift, home);
             }
         }
 

@@ -10,6 +10,10 @@ Zephyr applies verification to a selected part of a .NET application. Ordinary C
 4. The [native backend](native.md) takes responsibility for selected transformations, including vectorization. Zephyr checks the resulting instructions after emission. The assumptions for a relocatable library differ from those for a standalone Linux command. The linker, operating system and CPU remain outside the validator.
 5. [Review locks](agents.md) preserve the agreed interface. [Proof archives and certificates](certificates.md) let another process replay the work or check the logical results. Extraction, solver search and checking are distinct stages. A certificate cannot repair a mistaken specification or a mistranslated operation.
 
+## Applying the same checks to Zephyr
+
+The compiler uses a [two-stage build](self-verification.md) to verify selected parts of its own implementation. The first stage can compile the language before the proof engine exists. Once the CLI is built, it checks the original specifications against the actual DLLs. The standalone checker has no runtime dependency on the compiler, Roslyn or Z3.
+
 ## Influence of Rattle
 
 [Anthropic's Rattle](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56) is a research preview. Its [program logic](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/logic/semantics) and [backend refinement work](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/compiler/backend/refinement) inspired the separation between the caller's obligations, the implementation proof and the target-code check. Its [threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md) makes the trusted boundary part of the result.

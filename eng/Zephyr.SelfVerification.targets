@@ -1,0 +1,41 @@
+<Project>
+  <!-- These are the product DLLs loaded by the just-built command line tool.
+       Never generate locks here. A removed contract must fail this build. -->
+  <ItemGroup>
+    <_ZephyrProduct Include="Zephyr.CSharp" Sources="src/Compilers/CSharp/Zephyr.CSharp/Verified" />
+    <_ZephyrProduct Include="Zephyr.Native" Sources="src/Compilers/Native/Zephyr.Native/Verified" />
+    <_ZephyrProduct Include="Zephyr.Verification" Sources="src/Compilers/Verification/Zephyr.Verification/Verified" />
+    <_ZephyrProduct Include="Zephyr.ProofChecking" Sources="src/Compilers/Proofs/Zephyr.ProofChecking/Verified" />
+    <_ZephyrProduct Include="zephyr" Sources="src/Compilers/CommandLine/Zephyr.CommandLine/Verified" />
+  </ItemGroup>
+
+  <Target Name="VerifyZephyrCompiler">
+    <PropertyGroup>
+      <ZephyrCertifyCompiler Condition="'$(ZephyrBaselineChecker)' != '' and '$(ZephyrCertifyCompiler)' == ''">true</ZephyrCertifyCompiler>
+      <_SelfReports>$(ArtifactsPath)/reports/self/$(Configuration.ToLowerInvariant())</_SelfReports>
+      <_SelfChecker>$(ArtifactsPath)/bin/Zephyr.ProofChecker/$(Configuration.ToLowerInvariant())/zephyr-check.dll</_SelfChecker>
+    </PropertyGroup>
+    <Delete Files="$(IntermediateOutputPath)zephyr.build" />
+    <Error Condition="'$(ZephyrBaselineChecker)' != '' and '$(ZephyrCertifyCompiler)' != 'true'"
+           Text="ZephyrBaselineChecker requires ZephyrCertifyCompiler=true." />
+    <MakeDir Directories="$(_SelfReports)" />
+    <ItemGroup>
+      <_ZephyrProduct Update="@(_ZephyrProduct)">
+        <Binary>--binary &quot;$(TargetDir)%(_ZephyrProduct.Identity).dll&quot; --lock &quot;%(_ZephyrProduct.Sources)/contracts.lock.json&quot;</Binary>
+        <Evidence Condition="'$(ZephyrCertifyCompiler)' == 'true'">--evidence &quot;$(_SelfReports)/%(_ZephyrProduct.Identity).proof.json&quot; --certificate &quot;$(_SelfReports)/%(_ZephyrProduct.Identity).rup.json&quot;</Evidence>
+      </_ZephyrProduct>
+    </ItemGroup>
+    <Message Importance="High" Text="Verifying Zephyr's compiler kernels against their product assemblies." />
+    <Exec WorkingDirectory="$(ZephyrRoot)"
+          Command="dotnet &quot;$(TargetPath)&quot; verify &quot;%(_ZephyrProduct.Sources)&quot; --all --il %(_ZephyrProduct.Binary) --report &quot;$(_SelfReports)/%(_ZephyrProduct.Identity).json&quot; %(_ZephyrProduct.Evidence)" />
+    <Exec WorkingDirectory="$(ZephyrRoot)" Condition="'$(ZephyrCertifyCompiler)' == 'true'"
+          Command="dotnet &quot;$(_SelfChecker)&quot; &quot;$(_SelfReports)/%(_ZephyrProduct.Identity).proof.json&quot; &quot;$(_SelfReports)/%(_ZephyrProduct.Identity).rup.json&quot; %(_ZephyrProduct.Binary)" />
+
+    <!-- For a second extraction, pass an already-built compiler from a
+         separate checkout. Its evidence has a different toolchain hash. -->
+    <Exec WorkingDirectory="$(ZephyrRoot)" Condition="'$(ZephyrBaselineCompiler)' != ''"
+          Command="dotnet &quot;$(ZephyrBaselineCompiler)&quot; verify &quot;%(_ZephyrProduct.Sources)&quot; --all --il %(_ZephyrProduct.Binary) --report &quot;$(_SelfReports)/%(_ZephyrProduct.Identity).baseline.json&quot;" />
+    <Exec WorkingDirectory="$(ZephyrRoot)" Condition="'$(ZephyrBaselineChecker)' != '' and '$(ZephyrCertifyCompiler)' == 'true'"
+          Command="dotnet &quot;$(ZephyrBaselineChecker)&quot; &quot;$(_SelfReports)/%(_ZephyrProduct.Identity).proof.json&quot; &quot;$(_SelfReports)/%(_ZephyrProduct.Identity).rup.json&quot; %(_ZephyrProduct.Binary)" />
+  </Target>
+</Project>

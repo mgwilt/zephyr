@@ -1,0 +1,57 @@
+using System;
+using Zephyr;
+
+namespace Zephyr.Native;
+
+internal static class BranchEncoding
+{
+    // A64 offsets are relative to this instruction and expressed in words.
+    // Zero is an invalid encoding, used here to signal a rejected request.
+    [Total, Pure, NoAlloc]
+    internal static verified uint Arm64Jump(int delta)
+        ensures (result == 0) == (delta == 0 || delta < -33554432 || delta > 33554431);
+        ensures result == 0 || result >> 26 == 5;
+        ensures result == 0 || (unchecked((int)result) << 6) >> 6 == delta;
+    {
+        if (delta == 0 || delta < -(1 << 25) || delta >= (1 << 25))
+        {
+            return 0;
+        }
+
+        return 0x14000000u | (unchecked((uint)delta) & 0x03FFFFFFu);
+    }
+
+    [Total, Pure, NoAlloc]
+    internal static verified uint Arm64Conditional(int delta, uint condition)
+        ensures (result == 0) == (delta == 0 || delta < -262144 || delta > 262143 ||
+            condition > 13 || (condition >= 4 && condition <= 7));
+        ensures result == 0 || result >> 24 == 0x54;
+        ensures result == 0 || (result & 31) == condition;
+        ensures result == 0 || (unchecked((int)result) << 8) >> 13 == delta;
+    {
+        if (delta == 0 || delta < -(1 << 18) || delta >= (1 << 18) ||
+            condition > 13 || (condition > 3 && condition < 8))
+        {
+            return 0;
+        }
+
+        return 0x54000000u | ((unchecked((uint)delta) & 0x7FFFFu) << 5) | condition;
+    }
+
+    // x64 rel32 is relative to the instruction following the operand.
+    // Reading back the four patched bytes must recover the requested target.
+    [Total, NoAlloc]
+    internal static verified void PatchX64(Span<byte> code, int site, int target)
+        requires site >= 0 && site <= code.Length - 4;
+        requires target >= 0 && target <= code.Length;
+        modifies code.Slice(site, 4);
+        ensures (long)site + 4 +
+            (code[site] | (code[site + 1] << 8) | (code[site + 2] << 16) | (code[site + 3] << 24)) == target;
+    {
+        int displacement = checked(target - (site + 4));
+        code[site] = unchecked((byte)displacement);
+        code[site + 1] = unchecked((byte)(displacement >> 8));
+        code[site + 2] = unchecked((byte)(displacement >> 16));
+        code[site + 3] = unchecked((byte)(displacement >> 24));
+    }
+}

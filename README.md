@@ -4,6 +4,8 @@ Zephyr extends C# with contracts for code a developer or coding agent can change
 
 This monorepo contains a Roslyn-based compiler, a verifier, a build integration, agent tools and Arm64 and x64 backends. **Experimental.** Verification applies to selected methods within the [supported language and execution model](docs/verification.md). The rest of an application remains ordinary .NET code.
 
+[Zephyr checks its own compiler](docs/self-verification.md). The build verifies production code in the front end, native emitter, decoder, proof search and certificate checker against reviewed contracts and the actual compiled assemblies. Try [reviewing an agent's patch to the Arm64 encoder](examples/AgentCompiler/README.md).
+
 ```csharp
 using Zephyr;
 
@@ -97,6 +99,7 @@ Unsupported constructs, inconsistent requirements, solver timeouts and empty ver
 | [Language reference](docs/language.md) | [Dialect parser](src/Compilers/CSharp/Zephyr.CSharp/DialectParser.cs), [contract API](src/Contracts/Zephyr.Contracts), [Roslyn analyzer and generator](src/Analyzers/Zephyr.Analyzers) |
 | [Verification model](docs/verification.md) | [Proof engine](src/Compilers/Verification/Zephyr.Verification), [native code generation](src/Compilers/Native/Zephyr.Native) |
 | [Independent checking](docs/certificates.md) | [Proof reader and checker](src/Compilers/Proofs/Zephyr.ProofChecking), [standalone tool](src/Tools/Zephyr.ProofChecker) |
+| [Self-verification](docs/self-verification.md) | [Bootstrap compiler](src/Compilers/Bootstrap/Zephyr.Bootstrap), [compiler verification target](eng/Zephyr.SelfVerification.targets) |
 | [Build and package guide](docs/build.md) | [CLI](src/Compilers/CommandLine/Zephyr.CommandLine), [MSBuild targets](src/Build/Zephyr.Sdk), [engineering scripts](eng) |
 | [Editor setup](docs/editor.md) | [VS Code extension](src/Editors/VSCode), [language server](src/Tools/Zephyr.LanguageServer) |
 | [Agent workflow](docs/agents.md) | [MCP server](src/Tools/Zephyr.Mcp), [agent client](examples/AgentClient), [tool policy host](examples/AgentHost) |

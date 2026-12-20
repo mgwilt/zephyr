@@ -5,4 +5,5 @@
     <PackageReference Include="Z3.Multiplatform" />
     <InternalsVisibleTo Include="Zephyr.Tests" />
   </ItemGroup>
+  <Import Project="$(ZephyrRoot)eng/Zephyr.Bootstrap.targets" />
 </Project>

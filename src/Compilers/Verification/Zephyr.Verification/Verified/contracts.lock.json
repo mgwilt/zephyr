@@ -1,0 +1,75 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "Zephyr.Verification.DecoderRules.AlignField(int, int)",
+      "signature": "internal static int Zephyr.Verification.DecoderRules.AlignField(int offset, int alignment)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(0 <= offset && offset <= int.MaxValue - 7)",
+        "global::Zephyr.Contract.Requires(alignment == 1 || alignment == 2 || alignment == 4 || alignment == 8)",
+        "global::Zephyr.Contract.Ensures(offset <= global::Zephyr.Contract.Result<int>() && global::Zephyr.Contract.Result<int>() - offset < alignment)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<int>() & (alignment - 1)) == 0)"
+      ],
+      "contractHash": "b2d883635860706ff320584d289b981743b21fd6af60aea87120d6103e8bc459"
+    },
+    {
+      "method": "Zephyr.Verification.DecoderRules.Arm64Displacement(uint, bool)",
+      "signature": "internal static int Zephyr.Verification.DecoderRules.Arm64Displacement(uint instruction, bool conditional)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(conditional || (global::Zephyr.Contract.Result<int>() >= -33554432 && global::Zephyr.Contract.Result<int>() < 33554432))",
+        "global::Zephyr.Contract.Ensures(conditional || (unchecked((uint)global::Zephyr.Contract.Result<int>()) & 0x3FFFFFFu) == (instruction & 0x3FFFFFFu))",
+        "global::Zephyr.Contract.Ensures(!conditional || (global::Zephyr.Contract.Result<int>() >= -262144 && global::Zephyr.Contract.Result<int>() < 262144))",
+        "global::Zephyr.Contract.Ensures(!conditional || (unchecked((uint)global::Zephyr.Contract.Result<int>()) & 0x7FFFFu) == ((instruction >> 5) & 0x7FFFFu))"
+      ],
+      "contractHash": "a702e5bbbfe6ac88ebab1dfeb283031d97e888cf408229ef9c1d517beb294443"
+    },
+    {
+      "method": "Zephyr.Verification.DecoderRules.IsStackAccess(int, bool)",
+      "signature": "internal static bool Zephyr.Verification.DecoderRules.IsStackAccess(int displacement, bool store)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == ((displacement >= -128 && displacement <= -8 && (displacement & 7) == 0) || (!store && (displacement == 8 || displacement == 16))))"
+      ],
+      "contractHash": "a801c1f27eca902353878ccf8c1afd3cf8c1e3c24be9e087ee00c47f2b1b3f13"
+    },
+    {
+      "method": "Zephyr.Verification.DecoderRules.RelativeTarget(int, int, int)",
+      "signature": "internal static int Zephyr.Verification.DecoderRules.RelativeTarget(int next, int displacement, int length)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(0 <= next && next <= length)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<int>() == -1) == ((long)next + displacement < 0 || (long)next + displacement >= length))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == -1 || (global::Zephyr.Contract.Result<int>() >= 0 && global::Zephyr.Contract.Result<int>() < length && (long)global::Zephyr.Contract.Result<int>() - next == displacement))"
+      ],
+      "contractHash": "9db3f58e8897b7fc5b8ab839ee41287c980d4278254ea2d9c015eb59a601b31b"
+    },
+    {
+      "method": "Zephyr.Verification.DecoderRules.SwitchEnd(int, int, int)",
+      "signature": "internal static int Zephyr.Verification.DecoderRules.SwitchEnd(int position, int count, int length)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(0 <= position && position <= length)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<int>() == -1) == (count < 0 || position + 4L * count > length))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == -1 || (global::Zephyr.Contract.Result<int>() >= position && global::Zephyr.Contract.Result<int>() <= length && global::Zephyr.Contract.Result<int>() == position + 4L * count))"
+      ],
+      "contractHash": "e1224989cc3d8628e8c238ee5ce5103f7f991e4228fafb1a9039d7015dfa9a41"
+    }
+  ]
+}

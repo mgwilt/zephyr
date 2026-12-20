@@ -1,0 +1,51 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Zephyr.CommandLine;
+
+internal static class WatchRules
+{
+    // Positive and negative occurrences need distinct watch lists.
+    [Total, Pure, NoAlloc]
+    internal static verified int Slot(int literal)
+        requires literal != 0 && literal >= -1073741823 && literal <= 1073741823;
+        ensures result >= 2;
+        ensures (result & 1) == (literal < 0 ? 1 : 0);
+        ensures (result >> 1) == Math.Abs(literal);
+        => checked(Math.Abs(literal) * 2 + (literal < 0 ? 1 : 0));
+
+    // Unassigned variables do not falsify either polarity. An invalid
+    // reference may never be skipped as though it were known to be false.
+    private static model bool FalseLiteral(int literal, int[] values)
+        requires values != null;
+        => literal != 0 && literal > -values.Length && literal < values.Length &&
+            values[Math.Abs(literal)] == (literal > 0 ? -1 : 1);
+
+    // Choose the first replacement watch outside the current pair.
+    // Exhausting the tail is what permits unit propagation or a conflict.
+    [Total, Pure, NoAlloc]
+    internal static verified int NextWatch(ReadOnlySpan<int> tail, int[] values)
+        requires values != null;
+        ensures result >= 0 && result <= tail.Length;
+        ensures ForAll(tail[..result], x => FalseLiteral(x, values));
+        ensures result == tail.Length || !FalseLiteral(tail[result], values);
+    {
+        int i = 0;
+        while (i < tail.Length)
+        {
+            invariant i >= 0 && i <= tail.Length;
+            invariant ForAll(tail[..i], x => FalseLiteral(x, values));
+            decreases tail.Length - i;
+
+            if (!FalseLiteral(tail[i], values))
+            {
+                break;
+            }
+
+            i++;
+        }
+
+        return i;
+    }
+}

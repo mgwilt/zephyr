@@ -69,27 +69,7 @@ public sealed class SourceDocument
     {
         ArgumentOutOfRangeException.ThrowIfNegative(original);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(original, Text.Length);
-        if (_offsets == null)
-        {
-            return original;
-        }
-
-        int low = 0;
-        int high = _offsets.Length - 1;
-        while (low < high)
-        {
-            int middle = low + (high - low) / 2;
-            if (_offsets[middle] < original)
-            {
-                low = middle + 1;
-            }
-            else
-            {
-                high = middle;
-            }
-        }
-
-        return low;
+        return _offsets == null ? original : SourceMap.LowerBound(_offsets, original);
     }
 
     private Expansion? FindExpansion(TextSpan span)

@@ -1,0 +1,20 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "Zephyr.CSharp.SourceMap.LowerBound(System.ReadOnlySpan<int>, int)",
+      "signature": "internal static int Zephyr.CSharp.SourceMap.LowerBound(System.ReadOnlySpan<int> offsets, int original)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "Requires(offsets.Length > 0)",
+        "Ensures(Result<int>() >= 0 && Result<int>() < offsets.Length)",
+        "Ensures(Result<int>() == 0 || offsets[Result<int>() - 1] < original)",
+        "Ensures(Result<int>() == offsets.Length - 1 || offsets[Result<int>()] >= original)"
+      ],
+      "contractHash": "2cd763378d93c4fc3ea973dd4c2968a0c064383783d2e2080ceb744e7b9da1eb"
+    }
+  ]
+}

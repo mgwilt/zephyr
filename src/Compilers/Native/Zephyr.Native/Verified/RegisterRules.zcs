@@ -1,0 +1,44 @@
+using Zephyr;
+
+namespace Zephyr.Native;
+
+internal static class RegisterRules
+{
+    // Apply register allocation and copy propagation without changing the
+    // opcode, width, condition code, or either of the other register fields.
+    [Total, Pure, NoAlloc]
+    internal static verified uint RewriteArm64(uint word, int shift, int register)
+        requires shift == 0 || shift == 5 || shift == 16;
+        requires register >= 0 && register < 32;
+        ensures (result >> shift & 31) == (uint)register;
+        ensures ((result ^ word) & ~(31u << shift)) == 0;
+        => (word & ~(31u << shift)) | ((uint)register << shift);
+
+    // An x64 transfer kills its destination. Any register read by the
+    // instruction is live on entry, even if it is also overwritten.
+    [Total, Pure, NoAlloc]
+    internal static verified ulong LiveBefore(ulong liveAfter, ulong reads, ulong writes)
+        ensures (result & reads) == reads;
+        ensures (result & writes) == (reads & writes);
+        ensures (result & ~writes & ~reads) == (liveAfter & ~writes & ~reads);
+        => (liveAfter & ~writes) | reads;
+
+    // Slots 0..15 are registers. The System V red zone is below rsp.
+    // The two stack arguments are above its return address, at +8 and +16.
+    [Total, Pure, NoAlloc]
+    internal static verified int X64Displacement(int slot)
+        requires 16 <= slot && slot <= 33;
+        ensures (result & 7) == 0;
+        ensures slot < 32 ? result >= -128 && result <= -8 : result == 8 || result == 16;
+        ensures (result > 0 ? 31 + (result >> 3) : 15 - (result >> 3)) == slot;
+        => slot < 32 ? (15 - slot) * 8 : (slot - 31) * 8;
+
+    [Total, Pure, NoAlloc]
+    internal static verified int X64Slot(int displacement)
+        requires (displacement & 7) == 0 && displacement != 0;
+        requires -128 <= displacement && displacement <= 16;
+        ensures result >= 16 && result <= 33;
+        ensures (result >= 32) == (displacement > 0);
+        ensures (result < 32 ? (15 - result) * 8 : (result - 31) * 8) == displacement;
+        => displacement > 0 ? 31 + (displacement >> 3) : 15 - (displacement >> 3);
+}

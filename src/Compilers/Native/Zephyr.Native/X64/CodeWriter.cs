@@ -1,5 +1,4 @@
 using System;
-using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 
@@ -50,8 +49,7 @@ internal sealed partial class CodeWriter
         byte[] bytes = _bytes.ToArray();
         foreach ((int site, int label) in _branches)
         {
-            int distance = checked(_labels[label] - (site + 4));
-            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(site, 4), distance);
+            BranchEncoding.PatchX64(bytes, site, _labels[label]);
         }
 
         return ImmutableArray.Create(bytes);

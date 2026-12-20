@@ -12,10 +12,15 @@
     <ProjectReference Include="../../Verification/Zephyr.Verification/Zephyr.Verification.csproj" />
     <ProjectReference Include="../../Proofs/Zephyr.ProofChecking/Zephyr.ProofChecking.csproj" />
     <ProjectReference Include="../../../Tools/Zephyr.LanguageServer/Zephyr.LanguageServer.csproj" />
+    <ProjectReference Include="../../../Tools/Zephyr.ProofChecker/Zephyr.ProofChecker.csproj"
+                      ReferenceOutputAssembly="false" Private="false" PrivateAssets="all" />
     <InternalsVisibleTo Include="Zephyr.IntegrationTests" />
   </ItemGroup>
+  <Import Project="$(ZephyrRoot)eng/Zephyr.Bootstrap.targets" />
+  <Import Project="$(ZephyrRoot)eng/Zephyr.SelfVerification.targets" />
   <!-- The launcher must observe builds where only a dependency changed. -->
-  <Target Name="RecordZephyrBuild" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+  <Target Name="RecordZephyrBuild" AfterTargets="Build" DependsOnTargets="VerifyZephyrCompiler"
+          Condition="'$(DesignTimeBuild)' != 'true'">
     <Touch Files="$(IntermediateOutputPath)zephyr.build" AlwaysCreate="true" />
   </Target>
 </Project>

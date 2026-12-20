@@ -6,4 +6,5 @@
     <InternalsVisibleTo Include="Zephyr.Tests" />
     <InternalsVisibleTo Include="Zephyr.IntegrationTests" />
   </ItemGroup>
+  <Import Project="$(ZephyrRoot)eng/Zephyr.Bootstrap.targets" />
 </Project>

@@ -1,0 +1,144 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Zephyr.ProofChecking;
+
+internal static class ClauseRules
+{
+    // An empty clause is the contradiction. It must be derived exactly
+    // once, at the end, with at least one antecedent after the separator.
+    [Total, Pure, NoAlloc]
+    internal static verified bool IsStep(int split, int length, int index, int count)
+        requires 0 <= index && index < count && length >= 0;
+        ensures result == (split >= 0 && split < length && split + 1 < length &&
+            (split == 0) == (index + 1 == count));
+        => split >= 0 && split < length - 1 && (split == 0) == (index == count - 1);
+
+    // Zero is reserved for clause separators. Never negate Int32.MinValue.
+    [Total, Pure, NoAlloc]
+    internal static verified int Variable(int literal, int count)
+        requires count >= 0;
+        ensures result >= 0 && result <= count;
+        ensures (result == 0) == (literal == 0 || literal < -count || literal > count);
+        ensures result == 0 || result == literal || -result == literal;
+        => literal < -count || literal > count ? 0 : Math.Abs(literal);
+
+    // A timestamp is fresh for this step. Old steps are invisible.
+    // The frame protects every other variable, including the sentinel.
+    [Total, NoAlloc]
+    internal static verified bool TryAssign(Span<int> trail, int variable, int stamp, bool positive)
+        requires variable > 0 && variable < trail.Length && stamp > 0;
+        modifies trail.Slice(variable, 1);
+        ensures result == (old(trail[variable]) != stamp && old(trail[variable]) != -stamp);
+        ensures trail[variable] == (result ? (positive ? stamp : -stamp) : old(trail[variable]));
+    {
+        if (trail[variable] == stamp || trail[variable] == -stamp)
+        {
+            return false;
+        }
+
+        trail[variable] = positive ? stamp : -stamp;
+        return true;
+    }
+
+    [Total, Pure, NoAlloc]
+    internal static verified bool AcceptHint((int First, int Second) hint, int index, int length)
+        requires 0 <= index && index < length;
+        ensures result == (hint.Second == -1 && ((hint.First == -1 && index + 1 == length) ||
+            (hint.First >= 0 && index + 1 < length)));
+        => hint.Second == -1 && hint.First >= -1 && (hint.First == -1) == (index == length - 1);
+
+    [Total, Pure, NoAlloc]
+    internal static verified bool IsBinary(ReadOnlySpan<char> bits)
+        ensures result == ForAll(bits, value => value == '0' || value == '1');
+    {
+        foreach (char value in bits)
+        {
+            invariant ForAll(bits[..iteration()], bit => bit == '0' || bit == '1');
+            if (value != '0' && value != '1')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // A witness is accepted only when a literal in this very clause
+    // agrees with its assigned bit. Literal numbers are one-based.
+    [Total, Pure, NoAlloc]
+    internal static verified bool Satisfied(ReadOnlySpan<int> clause, char[] bits)
+        requires bits != null;
+        ensures result == !ForAll(clause, literal =>
+            literal == 0 || literal < -bits.Length || literal > bits.Length ||
+            bits[Math.Abs(literal) - 1] != (literal > 0 ? '1' : '0'));
+    {
+        for (int i = 0; i < clause.Length; i++)
+        {
+            invariant ForAll(clause[..i], literal =>
+                literal == 0 || literal < -bits.Length || literal > bits.Length ||
+                bits[Math.Abs(literal) - 1] != (literal > 0 ? '1' : '0'));
+
+            int literal = clause[i];
+            if (literal != 0 && literal >= -bits.Length && literal <= bits.Length &&
+                bits[Math.Abs(literal) - 1] == (literal > 0 ? '1' : '0'))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // -1 is false, 0 is unassigned, 1 is true, 2 is malformed.
+    internal static model int StateOf(int literal, int[] trail, int stamp)
+        requires trail != null && stamp > 0;
+        => literal == 0 || literal <= -trail.Length || literal >= trail.Length ? 2 :
+            trail[Math.Abs(literal)] == (literal > 0 ? -stamp : stamp) ? -1 :
+            trail[Math.Abs(literal)] == (literal > 0 ? stamp : -stamp) ? 1 : 0;
+
+    // A contradiction has no index. A unit has one. When a hint is
+    // unusable, explain the rejection with one satisfied or invalid literal
+    // twice, or two distinct unassigned positions in increasing order.
+    [Total, Pure, NoAlloc]
+    internal static verified (int First, int Second) Propagate(ReadOnlySpan<int> clause, int[] trail, int stamp)
+        requires trail != null && stamp > 0;
+        ensures result.First >= -1 && result.First < clause.Length;
+        ensures result.Second >= -1 && result.Second < clause.Length;
+        ensures (result.First == -1) == ForAll(clause, literal => StateOf(literal, trail, stamp) == -1);
+        ensures result.Second >= 0 || result.First < 0 || StateOf(clause[result.First], trail, stamp) == 0;
+        ensures result.Second >= 0 || ForAll(clause, (i, literal) =>
+            i == result.First || StateOf(literal, trail, stamp) == -1);
+        ensures result.Second < 0 || (result.First >= 0 && result.First <= result.Second &&
+            (result.First == result.Second ? StateOf(clause[result.First], trail, stamp) > 0 :
+                StateOf(clause[result.First], trail, stamp) == 0 && StateOf(clause[result.Second], trail, stamp) == 0));
+    {
+        int unit = -1;
+        for (int i = 0; i < clause.Length; i++)
+        {
+            invariant unit >= -1 && unit < i;
+            invariant unit < 0 || StateOf(clause[unit], trail, stamp) == 0;
+            invariant ForAll(clause[..i], (j, literal) =>
+                j == unit || StateOf(literal, trail, stamp) == -1);
+
+            int state = StateOf(clause[i], trail, stamp);
+            if (state > 0)
+            {
+                return (i, i);
+            }
+
+            if (state == 0)
+            {
+                if (unit != -1)
+                {
+                    return (unit, i);
+                }
+
+                unit = i;
+            }
+        }
+
+        return (unit, -1);
+    }
+}

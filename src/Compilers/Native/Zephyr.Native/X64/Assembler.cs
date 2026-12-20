@@ -115,7 +115,7 @@ internal sealed class Assembler
                 continue;
             }
 
-            live = (live & ~step.Outputs) | step.Inputs;
+            live = RegisterRules.LiveBefore(live, step.Inputs, step.Outputs);
         }
 
         _block.RemoveAll(static step => step.Write == null);
@@ -123,7 +123,7 @@ internal sealed class Assembler
 
     public void Stack(bool store, Register register, int displacement)
     {
-        int slot = displacement > 0 ? 31 + displacement / 8 : 15 - displacement / 8;
+        int slot = RegisterRules.X64Slot(displacement);
         if (store)
         {
             Transfer(true, slot, (int)register);
@@ -184,11 +184,11 @@ internal sealed class Assembler
         {
             if (destination >= 16)
             {
-                writer.Stack(true, (Register)source, Displacement(destination));
+                writer.Stack(true, (Register)source, RegisterRules.X64Displacement(destination));
             }
             else if (source >= 16)
             {
-                writer.Stack(false, (Register)destination, Displacement(source), wide);
+                writer.Stack(false, (Register)destination, RegisterRules.X64Displacement(source), wide);
             }
             else
             {
@@ -196,8 +196,6 @@ internal sealed class Assembler
             }
         }, Transfer: true, FullCopy: wide));
     }
-
-    private static int Displacement(int slot) => slot < 32 ? (15 - slot) * 8 : (slot - 31) * 8;
 
     public void Immediate(bool wide, Register destination, ulong value)
     {

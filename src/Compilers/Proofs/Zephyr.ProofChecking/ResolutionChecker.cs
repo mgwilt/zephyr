@@ -39,27 +39,15 @@ internal static class ResolutionChecker
 
     private static void CheckAssignment(IReadOnlyList<int[]> clauses, string bits)
     {
-        foreach (char bit in bits)
+        if (!ClauseRules.IsBinary(bits))
         {
-            if (bit is not ('0' or '1'))
-            {
-                throw new CertificateException("Expected a binary assignment.");
-            }
+            throw new CertificateException("Expected a binary assignment.");
         }
 
+        char[] assignment = bits.ToCharArray();
         foreach (int[] clause in clauses)
         {
-            bool satisfied = false;
-            foreach (int literal in clause)
-            {
-                if ((bits[Math.Abs(literal) - 1] == '1') == (literal > 0))
-                {
-                    satisfied = true;
-                    break;
-                }
-            }
-
-            if (!satisfied)
+            if (!ClauseRules.Satisfied(clause, assignment))
             {
                 throw new CertificateException("The domain witness falsifies a clause.");
             }
@@ -76,7 +64,7 @@ internal static class ResolutionChecker
             token.ThrowIfCancellationRequested();
             int[] line = steps[index] ?? throw new CertificateException("Missing proof step.");
             int split = Array.IndexOf(line, 0);
-            if (split < 0 || split == line.Length - 1 || (split == 0) != (index == steps.Length - 1))
+            if (!ClauseRules.IsStep(split, line.Length, index, steps.Length))
             {
                 throw new CertificateException("Expected hinted clauses ending in a single empty clause.");
             }
@@ -86,13 +74,11 @@ internal static class ResolutionChecker
             int stamp = index + 1;
             foreach (int literal in line.AsSpan(0, split))
             {
-                if (literal < -formula.VariableCount || literal > formula.VariableCount ||
-                    Math.Abs(assignments[Math.Abs(literal)]) == stamp)
+                int variable = ClauseRules.Variable(literal, formula.VariableCount);
+                if (variable == 0 || !ClauseRules.TryAssign(assignments, variable, stamp, positive: literal < 0))
                 {
                     throw new CertificateException("Invalid or repeated variable in a derived clause.");
                 }
-
-                assignments[Math.Abs(literal)] = literal > 0 ? -stamp : stamp;
             }
 
             for (int i = split + 1; i < line.Length; i++)
@@ -103,41 +89,29 @@ internal static class ResolutionChecker
                     throw new CertificateException("A proof hint must reference an existing clause.");
                 }
 
-                int remaining = 0;
-                foreach (int literal in clauses[id - 1])
+                int[] clause = clauses[id - 1];
+                if (clause.Length > budget)
                 {
-                    if (--budget < 0)
-                    {
-                        throw new CertificateException("The proof exceeds the propagation budget.");
-                    }
-
-                    int value = assignments[Math.Abs(literal)];
-                    if (value == (literal > 0 ? stamp : -stamp))
-                    {
-                        throw new CertificateException("A hint references a satisfied clause.");
-                    }
-
-                    if (Math.Abs(value) != stamp)
-                    {
-                        if (remaining != 0)
-                        {
-                            throw new CertificateException("A hint did not force a literal.");
-                        }
-
-                        remaining = literal;
-                    }
+                    throw new CertificateException("The proof exceeds the propagation budget.");
                 }
 
-                // Every intermediate hint must force exactly one new
-                // literal. The final hint must be a contradiction.
-                if ((remaining == 0) != (i == line.Length - 1))
+                budget -= clause.Length;
+                var hint = ClauseRules.Propagate(clause, assignments, stamp);
+                if (!ClauseRules.AcceptHint(hint, i, line.Length))
                 {
-                    throw new CertificateException("The last hint must derive the contradiction.");
+                    throw new CertificateException(hint.Second < 0 ? "The last hint must derive the contradiction." :
+                        hint.First == hint.Second ? $"Hint {id} references a satisfied or invalid literal at index {hint.First}." :
+                        $"Hint {id} leaves literals at indices {hint.First} and {hint.Second} unassigned.");
                 }
 
-                if (remaining != 0)
+                if (hint.First >= 0)
                 {
-                    assignments[Math.Abs(remaining)] = remaining > 0 ? stamp : -stamp;
+                    int literal = clause[hint.First];
+                    int variable = ClauseRules.Variable(literal, formula.VariableCount);
+                    if (variable == 0 || !ClauseRules.TryAssign(assignments, variable, stamp, positive: literal > 0))
+                    {
+                        throw new CertificateException("Invalid unit literal.");
+                    }
                 }
             }
 

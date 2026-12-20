@@ -84,7 +84,7 @@ internal sealed partial class Assembler
             void Map(int shift)
             {
                 int slot = (int)(word >> shift) & 31;
-                word = word & ~(31u << shift) | (uint)homes[slot] << shift;
+                word = RegisterRules.RewriteArm64(word, shift, homes[slot]);
             }
         }
     }

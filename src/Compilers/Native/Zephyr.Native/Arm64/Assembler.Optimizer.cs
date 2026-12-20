@@ -105,7 +105,7 @@ internal sealed partial class Assembler
                 if (copies[operand] is { } copy && (!wide || copy.Wide || shift == 16 && IsMemory(word)) &&
                     !(copy.Source == Zero && IsImmediate(word)))
                 {
-                    word = (word & ~(31u << shift)) | ((uint)copy.Source << shift);
+                    word = RegisterRules.RewriteArm64(word, shift, copy.Source);
                 }
             }
         }

@@ -68,7 +68,7 @@ internal readonly record struct CilInstruction(int Offset, ILOpCode Code, long O
             if (code.IsBranch())
             {
                 int displacement = code.GetBranchOperandSize() == 1 ? (sbyte)ReadByte() : ReadInt32();
-                operand = position + displacement;
+                operand = DecoderRules.RelativeTarget(position, displacement, body.Bytes.Length);
                 code = code.GetLongBranch();
                 targets = [(int)operand];
             }
@@ -88,16 +88,16 @@ internal readonly record struct CilInstruction(int Offset, ILOpCode Code, long O
             else if (code == Switch)
             {
                 int count = ReadInt32();
-                if (count < 0 || count > (body.Bytes.Length - position) / 4)
+                int end = DecoderRules.SwitchEnd(position, count, body.Bytes.Length);
+                if (end == -1)
                 {
                     throw new BadImageFormatException("Malformed CIL switch.");
                 }
 
-                int end = position + count * 4;
                 targets = new int[count];
                 for (int i = 0; i < count; i++)
                 {
-                    targets[i] = end + ReadInt32();
+                    targets[i] = DecoderRules.RelativeTarget(end, ReadInt32(), body.Bytes.Length);
                 }
             }
             else

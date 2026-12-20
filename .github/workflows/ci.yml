@@ -14,7 +14,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -24,11 +24,32 @@ jobs:
           dotnet-version: 10.0.x
           cache: true
           cache-dependency-path: '**/packages.lock.json'
+      # Build the reference tools from the last revision before the
+      # compiler started using its own verified kernels.
+      - name: Check out reference compiler
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: mgwilt/zephyr
+          ref: 83867c8277133c58941b1371ad1362532d9721a4
+          path: artifacts/reference
+          persist-credentials: false
+      - name: Build reference tools
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: artifacts/reference
+        run: |
+          dotnet build src/Compilers/CommandLine/Zephyr.CommandLine -c Release -m:1 -p:RestoreLockedMode=true
+          dotnet build src/Tools/Zephyr.ProofChecker -c Release -m:1 -p:RestoreLockedMode=true
+          echo "ZephyrBaselineCompiler=$PWD/artifacts/bin/Zephyr.CommandLine/release/zephyr.dll" >> "$GITHUB_ENV"
+          echo "ZephyrBaselineChecker=$PWD/artifacts/bin/Zephyr.ProofChecker/release/zephyr-check.dll" >> "$GITHUB_ENV"
       - name: Build, test and pack
         run: dotnet msbuild eng/Build.proj -m:1 -nologo
       - name: Check formatting
         if: matrix.os == 'ubuntu-latest'
         run: dotnet format Zephyr.slnx --verify-no-changes --no-restore
+      - name: Review a compiler patch
+        if: matrix.os == 'ubuntu-latest'
+        run: ./examples/AgentCompiler/review.sh
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         if: matrix.os == 'ubuntu-latest'
         with:

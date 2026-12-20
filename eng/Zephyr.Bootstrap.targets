@@ -1,0 +1,28 @@
+<Project>
+  <!-- Only a build-order dependency. Neither Roslyn nor the contract library
+       flows into the native code writer or the standalone proof checker. -->
+  <ItemGroup>
+    <ProjectReference Include="$(ZephyrRoot)src/Compilers/Bootstrap/Zephyr.Bootstrap/Zephyr.Bootstrap.csproj"
+                      ReferenceOutputAssembly="false" Private="false" PrivateAssets="all" />
+    <_ZephyrKernel Include="Verified/*.zcs" />
+  </ItemGroup>
+
+  <Target Name="PrepareZephyrKernels">
+    <PropertyGroup>
+      <_BootstrapDir>$(ArtifactsPath)/bin/Zephyr.Bootstrap/$(Configuration.ToLowerInvariant())</_BootstrapDir>
+      <_KernelDir>$(IntermediateOutputPath)zephyr-bootstrap</_KernelDir>
+    </PropertyGroup>
+    <Error Condition="'@(_ZephyrKernel)' == ''" Text="$(MSBuildProjectName) has no Zephyr bootstrap sources." />
+    <ItemGroup>
+      <_BootstrapTools Include="$(_BootstrapDir)/*.dll" />
+      <Compile Include="@(_ZephyrKernel->'$(_KernelDir)/%(Filename).g.cs')" />
+      <FileWrites Include="@(_ZephyrKernel->'$(_KernelDir)/%(Filename).g.cs')" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="LowerZephyrKernels" DependsOnTargets="PrepareZephyrKernels" BeforeTargets="CoreCompile"
+          Inputs="@(_ZephyrKernel);@(_BootstrapTools);$(MSBuildAllProjects)"
+          Outputs="@(_ZephyrKernel->'$(_KernelDir)/%(Filename).g.cs')">
+    <Exec Command="dotnet &quot;$(_BootstrapDir)/Zephyr.Bootstrap.dll&quot; &quot;$(_KernelDir)&quot; @(_ZephyrKernel->'&quot;%(FullPath)&quot;', ' ')" />
+  </Target>
+</Project>

@@ -11,7 +11,7 @@
     <Exec WorkingDirectory="$(Root)" Command="dotnet restore $(Solution) -m:1 --locked-mode --nologo" />
   </Target>
   <Target Name="Build" DependsOnTargets="Restore">
-    <Exec WorkingDirectory="$(Root)" Command="dotnet build $(Solution) $(Options) --no-restore" />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet build $(Solution) $(Options) --no-restore -p:ZephyrCertifyCompiler=true" />
   </Target>
   <Target Name="Test" DependsOnTargets="Build">
     <PropertyGroup>

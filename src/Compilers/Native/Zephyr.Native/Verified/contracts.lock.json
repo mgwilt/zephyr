@@ -1,0 +1,108 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "Zephyr.Native.BranchEncoding.Arm64Conditional(int, uint)",
+      "signature": "internal static uint Zephyr.Native.BranchEncoding.Arm64Conditional(int delta, uint condition)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<uint>() == 0) == (delta == 0 || delta < -262144 || delta > 262143 || condition > 13 || (condition >= 4 && condition <= 7)))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<uint>() == 0 || global::Zephyr.Contract.Result<uint>() >> 24 == 0x54)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<uint>() == 0 || (global::Zephyr.Contract.Result<uint>() & 31) == condition)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<uint>() == 0 || (unchecked((int)global::Zephyr.Contract.Result<uint>()) << 8) >> 13 == delta)"
+      ],
+      "contractHash": "27eb55919b17f7901ebb43ae7b0819c3fa5868bf93cdf38d8af1fbbc1e52b714"
+    },
+    {
+      "method": "Zephyr.Native.BranchEncoding.Arm64Jump(int)",
+      "signature": "internal static uint Zephyr.Native.BranchEncoding.Arm64Jump(int delta)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<uint>() == 0) == (delta == 0 || delta < -33554432 || delta > 33554431))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<uint>() == 0 || global::Zephyr.Contract.Result<uint>() >> 26 == 5)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<uint>() == 0 || (unchecked((int)global::Zephyr.Contract.Result<uint>()) << 6) >> 6 == delta)"
+      ],
+      "contractHash": "2283080850fdcdc55b93bfe84c3d67471ee2c8a2ca88778b9886ef0550159f7e"
+    },
+    {
+      "method": "Zephyr.Native.BranchEncoding.PatchX64(System.Span<byte>, int, int)",
+      "signature": "internal static void Zephyr.Native.BranchEncoding.PatchX64(System.Span<byte> code, int site, int target)",
+      "contracts": [
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(site >= 0 && site <= code.Length - 4)",
+        "global::Zephyr.Contract.Requires(target >= 0 && target <= code.Length)",
+        "global::Zephyr.Contract.Modifies(code.Slice(site, 4))",
+        "global::Zephyr.Contract.Ensures((long)site + 4 + (code[site] | (code[site + 1] << 8) | (code[site + 2] << 16) | (code[site + 3] << 24)) == target)"
+      ],
+      "contractHash": "82222d0e63a30e43f65bf24d5e7e4e7815d48b03d6a9dcf4f85fa1b762f6bcb9"
+    },
+    {
+      "method": "Zephyr.Native.RegisterRules.LiveBefore(ulong, ulong, ulong)",
+      "signature": "internal static ulong Zephyr.Native.RegisterRules.LiveBefore(ulong liveAfter, ulong reads, ulong writes)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<ulong>() & reads) == reads)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<ulong>() & writes) == (reads & writes))",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<ulong>() & ~writes & ~reads) == (liveAfter & ~writes & ~reads))"
+      ],
+      "contractHash": "c1c97118969d184d1cf230582fa717cd5315e322e842b4e5c77e7ff04db93b05"
+    },
+    {
+      "method": "Zephyr.Native.RegisterRules.RewriteArm64(uint, int, int)",
+      "signature": "internal static uint Zephyr.Native.RegisterRules.RewriteArm64(uint word, int shift, int register)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(shift == 0 || shift == 5 || shift == 16)",
+        "global::Zephyr.Contract.Requires(register >= 0 && register < 32)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<uint>() >> shift & 31) == (uint)register)",
+        "global::Zephyr.Contract.Ensures(((global::Zephyr.Contract.Result<uint>() ^ word) & ~(31u << shift)) == 0)"
+      ],
+      "contractHash": "a37e7ac8e5af8d5b583c13985c3fcab7795f271467ac7efa9a01a7cc023b1594"
+    },
+    {
+      "method": "Zephyr.Native.RegisterRules.X64Displacement(int)",
+      "signature": "internal static int Zephyr.Native.RegisterRules.X64Displacement(int slot)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(16 <= slot && slot <= 33)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<int>() & 7) == 0)",
+        "global::Zephyr.Contract.Ensures(slot < 32 ? global::Zephyr.Contract.Result<int>() >= -128 && global::Zephyr.Contract.Result<int>() <= -8 : global::Zephyr.Contract.Result<int>() == 8 || global::Zephyr.Contract.Result<int>() == 16)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<int>() > 0 ? 31 + (global::Zephyr.Contract.Result<int>() >> 3) : 15 - (global::Zephyr.Contract.Result<int>() >> 3)) == slot)"
+      ],
+      "contractHash": "9a0cdd07ea5a27fe9d6d302f3fcf579213e5c2c2c2520494a4bb63b4bf79cd13"
+    },
+    {
+      "method": "Zephyr.Native.RegisterRules.X64Slot(int)",
+      "signature": "internal static int Zephyr.Native.RegisterRules.X64Slot(int displacement)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires((displacement & 7) == 0 && displacement != 0)",
+        "global::Zephyr.Contract.Requires(-128 <= displacement && displacement <= 16)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() >= 16 && global::Zephyr.Contract.Result<int>() <= 33)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<int>() >= 32) == (displacement > 0))",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<int>() < 32 ? (15 - global::Zephyr.Contract.Result<int>()) * 8 : (global::Zephyr.Contract.Result<int>() - 31) * 8) == displacement)"
+      ],
+      "contractHash": "b4f350954bf1a1c3b6021a1f8720f1bfd48b3588a1df6cf5e938995025a758e7"
+    }
+  ]
+}

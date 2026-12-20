@@ -25,6 +25,7 @@
     <Project Path="examples/NativeClient/NativeClient.csproj" />
   </Folder>
   <Folder Name="/src/Compilers/">
+    <Project Path="src/Compilers/Bootstrap/Zephyr.Bootstrap/Zephyr.Bootstrap.csproj" />
     <Project Path="src/Compilers/Native/Zephyr.Native/Zephyr.Native.csproj" />
     <Project Path="src/Compilers/Proofs/Zephyr.ProofChecking/Zephyr.ProofChecking.csproj" />
     <Project Path="src/Compilers/CSharp/Zephyr.CSharp/Zephyr.CSharp.csproj" />

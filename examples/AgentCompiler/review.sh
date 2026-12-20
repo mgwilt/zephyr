@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+source_dir=src/Compilers/Native/Zephyr.Native/Verified
+lock="$source_dir/contracts.lock.json"
+mkdir -p artifacts
+work="$(mktemp -d artifacts/agent-compiler.XXXXXXXX)"
+mkdir "$work/candidate"
+cp "$source_dir"/*.zcs "$work/candidate/"
+original="$source_dir/BranchEncoding.zcs"
+patch="$work/candidate/BranchEncoding.zcs"
+echo "Candidate and review reports are in $work"
+
+expect_failure() {
+    local diagnostic="$1"
+    local report="$work/$2.json"
+    shift 2
+    local status=0
+    ./zephyr verify "$@" --all --il --lock "$lock" --json > "$report" || status=$?
+    if [[ $status -ne 1 ]] || ! grep -Fq "\"code\": \"$diagnostic\"" "$report"; then
+        cat "$report" >&2
+        echo "Expected verification failure $diagnostic" >&2
+        exit 1
+    fi
+    echo "Rejected with $diagnostic. See $report"
+}
+
+# Simulate changing an opcode during a rewrite of the displacement field.
+sed 's/0x14000000u/0x1C000000u/' "$original" > "$patch"
+expect_failure ZPH2001 opcode "$work/candidate"
+
+# Changing the promise as well makes the new method internally consistent.
+# Neither its source nor the resulting DLL passes the original review.
+sed -e 's/0x14000000u/0x1C000000u/' -e 's/result >> 26 == 5/result >> 26 == 7/' "$original" > "$patch"
+./zephyr build "$work/candidate" --all --il -o "$work/stale.dll"
+expect_failure ZPH3001 contract "$work/candidate"
+expect_failure ZPH2001 binary "$source_dir" --binary "$work/stale.dll"
+
+# A legitimate rewrite uses addition. The masked fields never overlap.
+sed 's/0x14000000u |/0x14000000u +/' "$original" > "$patch"
+if cmp -s "$original" "$patch"; then
+    echo "The proposed rewrite did not change the encoder." >&2
+    exit 1
+fi
+./zephyr compare "$source_dir" "$work/candidate" --lock "$lock" --all --report "$work/comparison.json"
+./zephyr build "$work/candidate" --all --il --lock "$lock" -o "$work/reviewed.dll" \
+    --evidence "$work/reviewed.proof.json" --certificate "$work/reviewed.rup.json"
+dotnet artifacts/bin/Zephyr.ProofChecker/release/zephyr-check.dll \
+    "$work/reviewed.proof.json" "$work/reviewed.rup.json" --binary "$work/reviewed.dll" --lock "$lock"

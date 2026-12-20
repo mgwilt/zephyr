@@ -82,13 +82,13 @@ internal readonly partial record struct X64Instruction(
         private int Target()
         {
             int distance = unchecked((int)ReadWord());
-            long target = (long)Position + distance;
-            if (target < 0 || target >= _code.Length)
+            int target = DecoderRules.RelativeTarget(Position, distance, _code.Length);
+            if (target == -1)
             {
                 throw new InvalidDataException("An x64 branch leaves the current function.");
             }
 
-            return (int)target;
+            return target;
         }
 
         private static int Register(int index) => index switch
@@ -204,7 +204,7 @@ internal readonly partial record struct X64Instruction(
                     (modRm & 0xc7) == 0x44 && highBase == 0 && Take() == 0x24)
                 {
                     int displacement = unchecked((sbyte)Take());
-                    if (displacement == 0 || displacement % 8 != 0 || displacement > 16 || op == 0x89 && displacement > 0)
+                    if (!DecoderRules.IsStackAccess(displacement, store: op == 0x89))
                     {
                         throw Invalid(start);
                     }

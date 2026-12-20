@@ -1,0 +1,108 @@
+using System;
+using System.Buffers.Binary;
+using Zephyr.CSharp;
+using Zephyr.Native;
+using Zephyr.Verification;
+
+namespace Zephyr.Tests;
+
+public sealed class CompilerKernelTests
+{
+    [Fact]
+    public void BinarySearchChoosesTheFirstOccurrenceOrTheEndSentinel()
+    {
+        int[] offsets = [0, 0, 1, 4, 4, 4, 17, 19, 19, 20];
+        for (int source = -1; source <= 21; source++)
+        {
+            int first = Array.FindIndex(offsets, offset => offset >= source);
+            Assert.Equal(first == -1 ? offsets.Length - 1 : first, SourceMap.LowerBound(offsets, source));
+        }
+
+        Assert.Equal(0, SourceMap.LowerBound([0], int.MaxValue));
+        Assert.Equal(0, SourceMap.LowerBound([0], int.MinValue));
+    }
+
+    [Fact]
+    public void EmittedArm64BranchFieldsSurviveIndependentDecoding()
+    {
+        int[] limits = [1 << 18, 1 << 25];
+        foreach (int limit in limits)
+        {
+            foreach (int delta in new[] { int.MinValue, -limit - 1, -limit, -1, 0, 1, limit - 1, limit, int.MaxValue })
+            {
+                bool valid = delta != 0 && delta >= -limit && delta < limit;
+                bool conditional = limit == 1 << 18;
+                for (uint condition = 0; condition < 16; condition++)
+                {
+                    uint encoded = conditional
+                        ? BranchEncoding.Arm64Conditional(delta, condition)
+                        : BranchEncoding.Arm64Jump(delta);
+                    if (!valid || conditional && condition is not (<= 3 or >= 8 and <= 13))
+                    {
+                        Assert.Equal(0u, encoded);
+                        continue;
+                    }
+
+                    Arm64Instruction instruction = Arm64Instruction.Decode(encoded, limit, 2 * limit, allowLoop: true);
+                    Assert.Equal(delta, instruction.Displacement);
+                    Assert.Equal(conditional ? Arm64Operation.BranchConditional : Arm64Operation.Branch, instruction.Operation);
+                    if (conditional)
+                    {
+                        Assert.Equal((int)condition, instruction.Test);
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void X64BranchPatchOnlyChangesItsOwnFourBytes()
+    {
+        byte[] code = new byte[300];
+        foreach (int site in new[] { 0, 1, 128, code.Length - 4 })
+        {
+            foreach (int target in new[] { 0, 2, 128, code.Length - 1 })
+            {
+                Array.Fill(code, (byte)0xCC);
+                BranchEncoding.PatchX64(code, site, target);
+                int displacement = BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(site));
+                Assert.Equal(target, DecoderRules.RelativeTarget(site + 4, displacement, code.Length));
+                Assert.True(code.AsSpan(0, site).IndexOfAnyExcept((byte)0xCC) < 0);
+                Assert.True(code.AsSpan(site + 4).IndexOfAnyExcept((byte)0xCC) < 0);
+            }
+        }
+    }
+
+    [Fact]
+    public void X64StackSlotsAgreeWithTheIndependentAccessCheck()
+    {
+        for (int slot = 16; slot <= 33; slot++)
+        {
+            int displacement = RegisterRules.X64Displacement(slot);
+            Assert.Equal(slot, RegisterRules.X64Slot(displacement));
+            Assert.True(DecoderRules.IsStackAccess(displacement, store: false));
+            Assert.Equal(slot < 32, DecoderRules.IsStackAccess(displacement, store: true));
+        }
+
+        foreach (int offset in new[] { int.MinValue, -136, -1, 0, 24, int.MaxValue })
+        {
+            Assert.False(DecoderRules.IsStackAccess(offset, store: false));
+            Assert.False(DecoderRules.IsStackAccess(offset, store: true));
+        }
+    }
+
+    [Fact]
+    public void MalformedBranchAndSwitchOperandsNeverWrapIntoTheBody()
+    {
+        const int End = int.MaxValue;
+        Assert.Equal(0, DecoderRules.RelativeTarget(End, -End, End));
+        Assert.Equal(End - 1, DecoderRules.RelativeTarget(End, -1, End));
+        Assert.Equal(-1, DecoderRules.RelativeTarget(End, 0, End));
+        Assert.Equal(-1, DecoderRules.RelativeTarget(End, int.MaxValue, End));
+        Assert.Equal(-1, DecoderRules.RelativeTarget(End, int.MinValue, End));
+        Assert.Equal(End, DecoderRules.SwitchEnd(End - 4, 1, End));
+        Assert.Equal(-1, DecoderRules.SwitchEnd(End - 3, 1, End));
+        Assert.Equal(-1, DecoderRules.SwitchEnd(3, int.MaxValue, End));
+        Assert.Equal(-1, DecoderRules.SwitchEnd(3, int.MinValue, End));
+    }
+}

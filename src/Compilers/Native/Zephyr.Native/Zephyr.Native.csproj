@@ -3,4 +3,5 @@
     <InternalsVisibleTo Include="Zephyr.Verification" />
     <InternalsVisibleTo Include="Zephyr.Tests" />
   </ItemGroup>
+  <Import Project="$(ZephyrRoot)eng/Zephyr.Bootstrap.targets" />
 </Project>

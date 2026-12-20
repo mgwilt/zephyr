@@ -57,9 +57,7 @@ internal readonly partial record struct Arm64Instruction(Arm64Operation Operatio
     public byte RepeatedByte => (byte)((Bits >> 11 & 224) | (Bits >> 5 & 31));
     public uint HighestBit => (Bits >> 10) & 63;
     public int Test => (int)(Operation == Arm64Operation.BranchConditional ? Bits & 15 : (Bits >> 12) & 15);
-    public int Displacement => Operation == Arm64Operation.Branch
-        ? ((int)Bits << 6) >> 6
-        : ((int)Bits << 8) >> 13;
+    public int Displacement => DecoderRules.Arm64Displacement(Bits, Operation == Arm64Operation.BranchConditional);
 
     public static Arm64Instruction Decode(uint bits, int pc, int count, bool allowLoop = false)
     {
@@ -67,7 +65,7 @@ internal readonly partial record struct Arm64Instruction(Arm64Operation Operatio
         var instruction = new Arm64Instruction(kind, bits);
         if (kind is Arm64Operation.Branch or Arm64Operation.BranchConditional &&
             (instruction.Displacement == 0 || (!allowLoop && instruction.Displacement < 0) ||
-             (uint)(pc + instruction.Displacement) >= count))
+             DecoderRules.RelativeTarget(pc, instruction.Displacement, count) == -1))
         {
             throw new InvalidDataException("A branch does not target an allowed instruction in this function.");
         }

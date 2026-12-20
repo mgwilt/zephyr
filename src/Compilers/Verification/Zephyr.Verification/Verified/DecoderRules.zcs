@@ -1,0 +1,60 @@
+using Zephyr;
+
+namespace Zephyr.Verification;
+
+internal static class DecoderRules
+{
+    // Both CIL and x64 add a signed displacement to the end of the
+    // instruction. Do the range check before narrowing the destination.
+    [Total, Pure, NoAlloc]
+    internal static verified int RelativeTarget(int next, int displacement, int length)
+        requires 0 <= next && next <= length;
+        ensures (result == -1) == ((long)next + displacement < 0 || (long)next + displacement >= length);
+        ensures result == -1 || (result >= 0 && result < length && (long)result - next == displacement);
+    {
+        long target = (long)next + displacement;
+        return target < 0 || target >= length ? -1 : checked((int)target);
+    }
+
+    // The origin of every CIL switch displacement follows the entire table.
+    [Total, Pure, NoAlloc]
+    internal static verified int SwitchEnd(int position, int count, int length)
+        requires 0 <= position && position <= length;
+        ensures (result == -1) == (count < 0 || position + 4L * count > length);
+        ensures result == -1 || (result >= position && result <= length && result == position + 4L * count);
+    {
+        if (count < 0 || count > ((length - position) >> 2))
+        {
+            return -1;
+        }
+
+        return checked(position + count * 4);
+    }
+
+    // State the decoded value as the unique signed integer in range with
+    // the specified low bits. Opcode and condition bits cannot affect it.
+    [Total, Pure, NoAlloc]
+    internal static verified int Arm64Displacement(uint instruction, bool conditional)
+        ensures conditional || (result >= -33554432 && result < 33554432);
+        ensures conditional || (unchecked((uint)result) & 0x3FFFFFFu) == (instruction & 0x3FFFFFFu);
+        ensures !conditional || (result >= -262144 && result < 262144);
+        ensures !conditional || (unchecked((uint)result) & 0x7FFFFu) == ((instruction >> 5) & 0x7FFFFu);
+        => conditional ? (unchecked((int)instruction) << 8) >> 13 : (unchecked((int)instruction) << 6) >> 6;
+
+    // The return address at displacement 0 is never accessible. Positive
+    // offsets are the incoming arguments, which can only be read.
+    [Total, Pure, NoAlloc]
+    internal static verified bool IsStackAccess(int displacement, bool store)
+        ensures result == ((displacement >= -128 && displacement <= -8 && (displacement & 7) == 0) ||
+            (!store && (displacement == 8 || displacement == 16)));
+        => (displacement & 7) == 0 && displacement >= -128 && displacement != 0 &&
+            displacement <= 16 && (!store || displacement < 0);
+
+    [Total, Pure, NoAlloc]
+    internal static verified int AlignField(int offset, int alignment)
+        requires 0 <= offset && offset <= int.MaxValue - 7;
+        requires alignment == 1 || alignment == 2 || alignment == 4 || alignment == 8;
+        ensures offset <= result && result - offset < alignment;
+        ensures (result & (alignment - 1)) == 0;
+        => checked(offset + (alignment - 1)) & -alignment;
+}

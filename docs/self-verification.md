@@ -1,0 +1,59 @@
+# How Zephyr checks its own compiler
+
+The compiler uses Zephyr for selected production methods. Every ordinary build of the command-line compiler checks the contracts in the five directories below and validates the CIL in the DLLs it just built. The repository build adds a certificate for each set of obligations. The same code handles real editor requests, object generation, verification and certificate checking.
+
+| Component | What the specification requires |
+| --- | --- |
+| [C# front end](../src/Compilers/CSharp/Zephyr.CSharp/Verified/SourceMap.cs) | Binary search terminates inside the map. The preceding offset is strictly smaller and the selected offset reaches the query or the end sentinel. These conditions characterize the first match on a monotone source map. |
+| [Native emitter](../src/Compilers/Native/Zephyr.Native/Verified) | An Arm64 branch preserves its exact displacement and condition. An x64 patch changes only four bytes and decodes to the intended target. Register rewrites preserve unrelated bits. Stack slots round-trip, and live-register masks account for reads and kills. |
+| [Translation validator](../src/Compilers/Verification/Zephyr.Verification/Verified/DecoderRules.zcs) | CIL switch tables and relative branches stay inside the method or return a rejection sentinel. Arm64 displacements have the correct signed range and payload. An x64 store cannot target the return address or incoming arguments. Natural field alignment adds less than one unit of padding. |
+| [Proof search](../src/Compilers/CommandLine/Zephyr.CommandLine/Verified/WatchRules.zcs) | Watch lists separate polarities. A replacement watch skips only false literals and stops at the first candidate. Exhausting the tail proves that every candidate was false. |
+| [Certificate checker](../src/Compilers/Proofs/Zephyr.ProofChecking/Verified/ClauseRules.zcs) | A domain witness must be binary and satisfy each clause. A trail update preserves every other slot. An accepted conflict has no non-false literal. An accepted unit has exactly one unassigned position. Rejection identifies a satisfied or malformed literal or two unassigned positions. Only the final hint may supply the contradiction. |
+
+The emitter and decoder use different code. Tests also check [round trips between them](../tests/Zephyr.Tests/CompilerKernelTests.cs) and [truth tables for small clauses](../tests/Zephyr.Tests/ClauseRulesTests.cs).
+
+## Reproduce the checks
+
+Run these commands at the repository root. The first performs the ordinary check. The second builds with proof certificates and invokes the standalone checker.
+
+```sh
+project=src/Compilers/CommandLine/Zephyr.CommandLine
+dotnet build "$project" -c Release -m:1 -p:RestoreLockedMode=true
+dotnet build "$project" -c Release -m:1 --no-restore -p:ZephyrCertifyCompiler=true
+```
+
+`./build.sh` and `build.cmd` include certificate checking. Open `artifacts/reports/self/release/` or `artifacts/reports/self/debug/`. The report for each assembly includes every method, contract hash, source location, input-domain check, per-layer obligations and CIL digest. Debug and Release can have different obligation counts. A certifying build also writes `.proof.json` and `.rup.json`. For example, check the proof of the checker's own clause rules again in a separate process.
+
+```sh
+name=Zephyr.ProofChecking
+report=artifacts/reports/self/release/$name
+dotnet artifacts/bin/Zephyr.ProofChecker/release/zephyr-check.dll \
+  "$report.proof.json" "$report.rup.json" \
+  --binary "artifacts/bin/Zephyr.CommandLine/release/$name.dll" \
+  --lock "src/Compilers/Proofs/$name/Verified/contracts.lock.json"
+```
+
+## Bootstrap and trust
+
+1. The front end builds using stock Roslyn and the contract library. Its own source-map search uses attributes in ordinary C# to break the dependency cycle.
+2. A small [bootstrap program](../src/Compilers/Bootstrap/Zephyr.Bootstrap/Program.cs) binds the other components' `.zcs` files with the front end. It erases specification statements and attributes before [compiling the generated C#](../eng/Zephyr.Bootstrap.targets) from `artifacts/obj/`. This keeps the checker independent of Roslyn, Zephyr.Contracts and the solver at runtime.
+3. Once the CLI is available, [the build](../eng/Zephyr.SelfVerification.targets) verifies the original sources with `--all --il --binary` and the committed `contracts.lock.json` for each component. This catches changes in the code after erasure and compilation. The launcher records a successful build only after these checks pass.
+4. For certifying builds the standalone checker validates the logical evidence against the binary and lock digests. On Linux x64, [CI](../.github/workflows/ci.yml) additionally builds a [pinned earlier revision](https://github.com/mgwilt/zephyr/tree/83867c8277133c58941b1371ad1362532d9721a4) without these kernels. That compiler separately extracts and proves the contracts against the new assemblies. Its checker validates the new certificates.
+
+To repeat the cross-version check, build the CLI and `src/Tools/Zephyr.ProofChecker` in Release in a separate checkout of the reference revision. Supply the paths to both tools.
+
+```sh
+reference=/path/to/reference/artifacts/bin
+dotnet build src/Compilers/CommandLine/Zephyr.CommandLine -c Release -m:1 \
+  -p:ZephyrCertifyCompiler=true \
+  "-p:ZephyrBaselineCompiler=$reference/Zephyr.CommandLine/release/zephyr.dll" \
+  "-p:ZephyrBaselineChecker=$reference/Zephyr.ProofChecker/release/zephyr-check.dll"
+```
+
+**Scope matters.** These checks are conditional on each method's preconditions. Unverified callers still have to supply valid inputs. The parser, solver integration, full code generator, formula extraction, propagation driver, bootstrap and build configuration contain unverified code. The two compiler versions share implementation history and can share bugs. Certificate checking establishes the archived formulas within the [checker model](certificates.md). It cannot establish that the extractor selected every necessary formula or that the specification expresses the intended requirement. This is partial self-verification. There is no whole-compiler soundness theorem.
+
+## Change a kernel
+
+Keep the reviewed lock fixed while editing. An intentional contract change deserves a separate review of the clauses, callers and trust assumptions. The build never refreshes these locks. A reviewer can use the original lock from a trusted revision, and should inspect changes to the selection of sources and tools as closely as changes to contracts.
+
+Try [reviewing a change to the Arm64 encoder](../examples/AgentCompiler/README.md). The [integration tests](../tests/Zephyr.IntegrationTests/SelfVerificationTests.cs) reproduce the failure modes and check that the build reports cover every locked method.

@@ -1,0 +1,46 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "Zephyr.CommandLine.WatchRules.FalseLiteral(int, int[])",
+      "signature": "private static bool Zephyr.CommandLine.WatchRules.FalseLiteral(int literal, int[] values)",
+      "contracts": [
+        "Model",
+        "Verified",
+        "global::Zephyr.Contract.Requires(values != null)",
+        "model => literal != 0 && literal > -values.Length && literal < values.Length && values[Math.Abs(literal)] == (literal > 0 ? -1 : 1)"
+      ],
+      "contractHash": "df88acbac9e9d5c1d95eafdd66029fb1d093cbd88a08d20dbfdcfcc4d7d6abe6"
+    },
+    {
+      "method": "Zephyr.CommandLine.WatchRules.NextWatch(System.ReadOnlySpan<int>, int[])",
+      "signature": "internal static int Zephyr.CommandLine.WatchRules.NextWatch(System.ReadOnlySpan<int> tail, int[] values)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(values != null)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() >= 0 && global::Zephyr.Contract.Result<int>() <= tail.Length)",
+        "global::Zephyr.Contract.Ensures(ForAll(tail[..global::Zephyr.Contract.Result<int>()], x => FalseLiteral(x, values)))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == tail.Length || !FalseLiteral(tail[global::Zephyr.Contract.Result<int>()], values))"
+      ],
+      "contractHash": "1bbc49a52b187405773c4e9038d06918378fca566298790109ffd1014c08982a"
+    },
+    {
+      "method": "Zephyr.CommandLine.WatchRules.Slot(int)",
+      "signature": "internal static int Zephyr.CommandLine.WatchRules.Slot(int literal)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(literal != 0 && literal >= -1073741823 && literal <= 1073741823)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() >= 2)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<int>() & 1) == (literal < 0 ? 1 : 0))",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<int>() >> 1) == Math.Abs(literal))"
+      ],
+      "contractHash": "562988bb40252b91298c619acddda46ea1f6f2250e4963cd21e2e0e138297a56"
+    }
+  ]
+}

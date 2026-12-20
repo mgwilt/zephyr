@@ -15,6 +15,8 @@ The root [SDK selection](../global.json), [build defaults](../Directory.Build.pr
 
 The same build targets work with `build.cmd` or `dotnet msbuild eng/Build.proj`. When intentionally changing dependencies, update the central versions, run `dotnet restore Zephyr.slnx` and review the changed project lock files. The solution also works with ordinary `dotnet build`, `dotnet test` and `dotnet pack`. The [VS Code client](editor.md) is packaged separately using Node.js.
 
+Building the CLI [checks its own verified methods](self-verification.md) against the compiled DLLs and committed contracts. The repository build also produces and checks certificates under `artifacts/reports/self/`. Use `-p:ZephyrCertifyCompiler=true` to include those certificates in a direct `dotnet build`.
+
 ## Local NuGet packages
 
 A Release pack creates a feed under `artifacts/package/release/`. These packages are built locally. No publication is required.
