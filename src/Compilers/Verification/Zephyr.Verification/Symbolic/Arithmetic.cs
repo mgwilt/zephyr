@@ -49,7 +49,7 @@ internal sealed class Arithmetic(Prover prover)
         if (isChecked && type != input.Word)
         {
             uint wide = Math.Max(type.Width, input.Word.Width) + 1;
-            CheckOverflow(state, Resize(input.Bits, input.Word.Signed, wide), Resize(result, type.Signed, wide), location);
+            CheckOverflow(state, Z.MkEq(Resize(input.Bits, input.Word.Signed, wide), Resize(result, type.Signed, wide)), location);
         }
 
         return Value.Number(result, type);
@@ -141,7 +141,8 @@ internal sealed class Arithmetic(Prover prover)
             {
                 uint width = type.Width * 2;
                 BitVecExpr exact = Compute(Extend(left, width), Extend(right, width), op);
-                CheckOverflow(state, exact, Resize(result, signed, width), location);
+                BoolExpr fits = op == Subtract ? SubtractionFits(a, b, signed) : Z.MkEq(exact, Resize(result, signed, width));
+                CheckOverflow(state, fits, location);
                 return new Value(result, type, Exact: exact);
             }
 
@@ -173,8 +174,26 @@ internal sealed class Arithmetic(Prover prover)
         _ => throw new ArgumentOutOfRangeException(nameof(op))
     };
 
-    private void CheckOverflow(State state, BitVecExpr exact, BitVecExpr actual, Location location) =>
-        prover.Prove(state, Z.MkEq(exact, actual), "ZPH2003", "Checked arithmetic or a conversion can overflow.",
+    // Subtracting operands of the same sign cannot overflow. For opposite
+    // signs, a representable difference has the sign of the minuend. This
+    // lets range invariants discharge the check without expanding earlier
+    // accumulator updates into a second, wider subtraction.
+    internal static BoolExpr SubtractionFits(BitVecExpr a, BitVecExpr b, bool signed)
+    {
+        Context context = a.Context;
+        if (!signed)
+        {
+            return context.MkBVUGE(a, b);
+        }
+
+        BitVecNum zero = context.MkBV(0, a.SortSize);
+        BoolExpr negative = context.MkBVSLT(a, zero);
+        return context.MkOr(context.MkEq(negative, context.MkBVSLT(b, zero)),
+            context.MkEq(negative, context.MkBVSLT(context.MkBVSub(a, b), zero)));
+    }
+
+    private void CheckOverflow(State state, BoolExpr fits, Location location) =>
+        prover.Prove(state, fits, "ZPH2003", "Checked arithmetic or a conversion can overflow.",
             location, "Use a wider intermediate or establish representable bounds before this operation.");
 
     private static VerificationFailure Unsupported(BinaryOperatorKind op, Location location) =>

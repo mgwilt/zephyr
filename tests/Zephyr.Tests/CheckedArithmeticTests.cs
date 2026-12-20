@@ -1,11 +1,33 @@
 using System;
 using System.Globalization;
+using Microsoft.Z3;
 using Zephyr.Verification;
 
 namespace Zephyr.Tests;
 
 public sealed class CheckedArithmeticTests : VerificationTest
 {
+    [Theory]
+    [InlineData(8)]
+    [InlineData(16)]
+    [InlineData(32)]
+    [InlineData(64)]
+    public void SubtractionCheckMatchesTheWidenedDifferenceForEveryPair(int width)
+    {
+        using var z = new Context();
+        uint bits = (uint)width;
+        BitVecExpr a = z.MkBVConst("a", bits);
+        BitVecExpr b = z.MkBVConst("b", bits);
+        foreach (bool signed in new[] { true, false })
+        {
+            BitVecExpr Extend(BitVecExpr x) => signed ? z.MkSignExt(bits, x) : z.MkZeroExt(bits, x);
+            BoolExpr fits = z.MkEq(z.MkBVSub(Extend(a), Extend(b)), Extend(z.MkBVSub(a, b)));
+            using Solver solver = z.MkSolver();
+            solver.Assert(z.MkXor(fits, Arithmetic.SubtractionFits(a, b, signed)));
+            Assert.Equal(Status.UNSATISFIABLE, solver.Check());
+        }
+    }
+
     [Theory]
     [InlineData("int", "x + 1", "2147483647")]
     [InlineData("int", "x - 1", "-2147483648")]
