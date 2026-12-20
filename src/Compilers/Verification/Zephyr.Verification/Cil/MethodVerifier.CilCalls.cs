@@ -23,6 +23,7 @@ internal sealed partial class MethodVerifier
             {
                 inputs.Add(buffer.Present);
                 inputs.Add(buffer.Address);
+                inputs.Add(buffer.LiteralBase ?? buffer.Address);
                 inputs.Add(buffer.Length);
                 inputs.Add(buffer.EmptyIdentity ?? buffer.Address);
                 // A null or empty view exposes no cells. Its identity can still
@@ -135,8 +136,7 @@ internal sealed partial class MethodVerifier
 
         if (image.ResolveCreateSpan(index) is { } dataType)
         {
-            if (frame.PendingBlock == null ||
-                pop() is not { Type.Kind: CilKind.DataHandle, StaticData: { } data })
+            if (frame.Guard || pop() is not { Type.Kind: CilKind.DataHandle, StaticData: { } data })
             {
                 throw CilImage.Unsupported(_method, "Expected a compiler data field handle");
             }
@@ -147,7 +147,15 @@ internal sealed partial class MethodVerifier
                 throw CilImage.Unsupported(_method, "An initializer field must contain aligned whole elements");
             }
 
-            stack.Add(new CilSlot(null, dataType, StaticData: data));
+            stack.Add(frame.PendingBlock == null
+                ? LiteralSpan(state, dataType, data, Z.MkBV(data.Bytes.Length / stride, 32))
+                : new CilSlot(null, dataType, StaticData: data));
+            return;
+        }
+
+        if (!frame.Guard && image.ResolveInlineArray(index) is { } inline)
+        {
+            ExecuteInlineCall(inline, frame, popValue(BoundMember.Int32), pop());
             return;
         }
 

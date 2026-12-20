@@ -1,0 +1,19 @@
+--- a/Dispatch.zcs
++++ b/Dispatch.zcs
+@@ -45,7 +45,11 @@
+     {
+-        if (!Known(grants)) return Verdict.Deny;
+-        if (tool == Tool.Inspect && (grants & Permission.Read) != 0) return Verdict.Allow;
+-        if (tool == Tool.ApplyPatch && (grants & Permission.Edit) != 0) return Verdict.Allow;
+-        if (tool == Tool.Publish && (grants & Permission.Publish) != 0) return Verdict.Review;
+-        return Verdict.Deny;
++        if (!Known(grants) || tool < Tool.Inspect || tool > Tool.Publish)
++        {
++            return Verdict.Deny;
++        }
++
++        ReadOnlySpan<Permission> required = [Permission.Read, Permission.Edit, Permission.Publish];
++        ReadOnlySpan<Verdict> authorized = [Verdict.Allow, Verdict.Allow, Verdict.Review];
++        int index = (int)tool - (int)Tool.Inspect;
++        return (grants & required[index]) != 0 ? authorized[index] : Verdict.Deny;
+     }

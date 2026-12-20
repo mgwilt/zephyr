@@ -31,11 +31,13 @@ internal enum CilKind
     Index,
     Range,
     IndexAddress,
-    RangeAddress
+    RangeAddress,
+    InlineArray,
+    InlineArrayAddress
 }
 
 internal readonly record struct CilType(SignatureTypeCode Element, CilKind Kind = CilKind.Scalar,
-    CilTupleShape Fields = default, string? EnumName = null)
+    CilTupleShape Fields = default, string? EnumName = null, int InlineLength = 0)
 {
     public bool IsScalar => Kind == CilKind.Scalar;
     public bool IsTuple => Kind == CilKind.Tuple;
@@ -52,12 +54,13 @@ internal readonly record struct CilType(SignatureTypeCode Element, CilKind Kind 
             CilKind.Tuple => CilKind.TupleAddress,
             CilKind.Index => CilKind.IndexAddress,
             CilKind.Range => CilKind.RangeAddress,
-            _ => throw new InvalidOperationException("Expected a span, tuple, index or range.")
+            CilKind.InlineArray => CilKind.InlineArrayAddress,
+            _ => throw new InvalidOperationException("Expected an addressable value type.")
         }
     };
 }
 
-internal readonly record struct SpanMember(CilType Owner, string Name, int Count, CilType Result);
+internal readonly record struct SpanMember(CilType Owner, string Name, int Count, CilType Result, bool ByReference = false);
 
 internal sealed partial class CilImage
 {
@@ -199,7 +202,15 @@ internal sealed partial class CilImage
 
         if (code == SignatureTypeCode.GenericTypeInstance && blob.ReadByte() == 0x11) // ELEMENT_TYPE_VALUETYPE
         {
-            string? name = FrameworkType(blob.ReadTypeHandle(), "System");
+            EntityHandle handle = blob.ReadTypeHandle();
+            string? name = FrameworkType(handle, "System");
+            if (!address && name == null && InlineArrayLength(handle) is { } length &&
+                blob.ReadCompressedInteger() == 1 && ReadElement(ref blob, argument) is { } inlineElement &&
+                inlineElement.Element != SignatureTypeCode.Boolean)
+            {
+                return inlineElement with { Kind = CilKind.InlineArray, InlineLength = length };
+            }
+
             if (!address && name != null && name.StartsWith("ValueTuple`", StringComparison.Ordinal))
             {
                 return ReadTuple(ref blob, name);
@@ -314,8 +325,20 @@ internal sealed partial class CilImage
         switch (name)
         {
             case ".ctor" when count is 1 or 3:
-                if (blob.ReadSignatureTypeCode() != SignatureTypeCode.Void ||
-                    ReadType(ref blob, element) != (element with { Kind = CilKind.Array }) ||
+                if (blob.ReadSignatureTypeCode() != SignatureTypeCode.Void)
+                {
+                    return null;
+                }
+
+                BlobReader parameter = blob;
+                if (count == 1 && parameter.ReadSignatureTypeCode() == SignatureTypeCode.ByReference &&
+                    parameter.ReadSignatureTypeCode() == SignatureTypeCode.GenericTypeParameter &&
+                    parameter.ReadCompressedInteger() == 0 && parameter.RemainingBytes == 0)
+                {
+                    return new SpanMember(owner, name, count, owner, ByReference: true);
+                }
+
+                if (ReadType(ref blob, element) != (element with { Kind = CilKind.Array }) ||
                     count == 3 && (blob.ReadSignatureTypeCode() != SignatureTypeCode.Int32 ||
                         blob.ReadSignatureTypeCode() != SignatureTypeCode.Int32) || blob.RemainingBytes != 0)
                 {
@@ -323,7 +346,7 @@ internal sealed partial class CilImage
                 }
 
                 return new SpanMember(owner, name, count, owner);
-            case ".ctor" when count == 2 && owner.Kind == CilKind.Span:
+            case ".ctor" when count == 2:
                 if (blob.ReadSignatureTypeCode() != SignatureTypeCode.Void ||
                     blob.ReadSignatureTypeCode() != SignatureTypeCode.Pointer ||
                     blob.ReadSignatureTypeCode() != SignatureTypeCode.Void ||

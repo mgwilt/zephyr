@@ -21,6 +21,7 @@ internal sealed partial class MethodVerifier
     private readonly CancellationToken _cancellation;
     private readonly List<BufferView> _writes = [];
     private readonly List<BufferView> _arrays = [];
+    private readonly Dictionary<Word, ArrayExpr> _initialMemory = [];
     private readonly List<(Clause Clause, ITypeSymbol Type, BoolExpr Condition)> _exceptions = [];
     private readonly State _entry;
     private bool _hasReturn;

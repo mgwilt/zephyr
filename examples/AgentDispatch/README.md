@@ -34,6 +34,24 @@ The second command intentionally fails. The [broken proposal](../Counterexamples
 
 Changing the wire number of `Publish` from 4 to 8 in a copy of the policy is another useful exercise. The edited implementation still agrees with its own contracts. Checking against the [reviewed lock](contracts.lock.json) reports `ZPH3001`, because the declaration of `Permission` changed. An agent cannot quietly reinterpret a grant under that lock.
 
+## Replace branches with a lookup table
+
+An agent proposes [a table-driven implementation](table.patch) of `Decide`. The tool number comes from outside the host. Verify the bounds check before trusting it as an array index. The [fixed spans](../../docs/language.md#fixed-span-literals) preserve the method's `NoAlloc` guarantee.
+
+Run the [review script](review.sh) after building the repository.
+
+```sh
+./examples/AgentDispatch/review.sh
+```
+
+The script applies the patch in a new directory under `artifacts` and leaves the original source and lock in place. It also generates a faulty version where the final table entry is `Allow`.
+
+1. Inspect `rejected.json`. For example, `tool = 3` with `grants = 6` requests publication with edit and publish grants. The faulty table returns `1` (`Allow`). The contract requires `2` (`Review`). The publish bit permits requesting review.
+2. Inspect `comparison.json`. The repaired table returns `Review` for a permitted publication. `compare` checks the candidate's CIL against the original branches for every input, including negative and unnamed tool numbers.
+3. The script builds `Policy.dll` from the repaired version and checks its proof against the DLL and the original contract lock. This certificate covers the candidate's own obligations. Keep the comparison report as separate evidence of equivalence.
+
+The native example below uses the original branches.
+
 ## Produce a native policy
 
 ```sh

@@ -153,6 +153,9 @@ public sealed class ContractAnalyzer : DiagnosticAnalyzer
     {
         bool allocates = context.Operation switch
         {
+            ICollectionExpressionOperation collection when collection.Type?.OriginalDefinition.ToDisplayString() is
+                "System.Span<T>" or "System.ReadOnlySpan<T>" =>
+                collection.Elements.Any(item => item is ISpreadOperation),
             ISlicePatternOperation slice => slice.InputType is IArrayTypeSymbol &&
                 slice.Pattern is not (null or IDiscardPatternOperation),
             IArrayElementReferenceOperation element => element.Type is IArrayTypeSymbol &&

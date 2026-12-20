@@ -39,7 +39,7 @@ public static class Outgoing
             return 0;
         }
 
-        ReadOnlySpan<byte> header = stackalloc byte[] { 1, 2, (byte)body.Length };
+        ReadOnlySpan<byte> header = [1, 2, (byte)body.Length];
         byte[] request = [..header, ..body, 10];
         request.AsSpan().CopyTo(output);
         return request.Length;

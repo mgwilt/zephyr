@@ -90,6 +90,9 @@ public sealed class ManagedSessionTests
     [InlineData("static verified int F((int X, int Y) pair) => pair.X;", "pair.X", "pair.Y")]
     [InlineData("static verified byte F() { ReadOnlySpan<byte> a = stackalloc byte[] {1,2,3,4,5,6,7,8}; return a[0]; }", "1,2", "9,2")]
     [InlineData("static verified byte F() { byte[] a = [1,2,3,4,5,6,7,8]; return a[0]; }", "1,2", "9,2")]
+    [InlineData("static verified byte F() { ReadOnlySpan<byte> a = [1,2,3,4]; return a[0]; }", "1,2", "9,2")]
+    [InlineData("static verified int F() { ReadOnlySpan<int> a = [1,2,3,4]; return a[0]; }", "1,2", "9,2")]
+    [InlineData("static verified int F(byte x) { Span<byte> a = [x,1]; return a.Length; }", "byte", "sbyte")]
     [InlineData("static verified int F() => Array.Empty<int>().Length;", "<int>", "<byte>")]
     public void SameInstructionsWithDifferentMetadataAreDifferentProofInputs(string method, string find, string replace)
     {

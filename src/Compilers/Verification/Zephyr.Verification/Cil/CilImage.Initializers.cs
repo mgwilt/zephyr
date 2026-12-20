@@ -10,7 +10,7 @@ internal sealed record CilData(int Address, ImmutableArray<byte> Bytes);
 
 internal sealed partial class CilImage
 {
-    public CilType? SpanType(int token)
+    public CilType? LocalBufferType(int token)
     {
         EntityHandle handle = MetadataTokens.EntityHandle(token);
         if (handle.Kind != HandleKind.TypeSpecification)
@@ -19,7 +19,8 @@ internal sealed partial class CilImage
         }
 
         BlobReader blob = _reader.GetBlobReader(_reader.GetTypeSpecification((TypeSpecificationHandle)handle).Signature);
-        return ReadType(ref blob) is { IsSpan: true } type && blob.RemainingBytes == 0 ? type : null;
+        return ReadType(ref blob) is { } type && (type.IsSpan || type.Kind == CilKind.InlineArray) &&
+            blob.RemainingBytes == 0 ? type : null;
     }
 
     // Only static, read-only compiler data with an exact size and an RVA can
@@ -122,10 +123,10 @@ internal sealed partial class CilImage
     private bool ReadOnlySpanOfMethodParameter(ref BlobReader signature) =>
         SpanOfMethodParameter(ref signature, "ReadOnlySpan`1");
 
-    private bool SpanOfMethodParameter(ref BlobReader signature, string name) =>
+    private bool SpanOfMethodParameter(ref BlobReader signature, string name, int parameter = 0) =>
         signature.ReadSignatureTypeCode() == SignatureTypeCode.GenericTypeInstance &&
         signature.ReadByte() == (byte)SignatureTypeKind.ValueType &&
         FrameworkType(signature.ReadTypeHandle(), "System") == name &&
         signature.ReadCompressedInteger() == 1 && signature.ReadSignatureTypeCode() == SignatureTypeCode.GenericMethodParameter &&
-        signature.ReadCompressedInteger() == 0;
+        signature.ReadCompressedInteger() == parameter;
 }

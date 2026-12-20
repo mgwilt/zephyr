@@ -10,6 +10,14 @@ internal readonly record struct CilInstruction(int Offset, ILOpCode Code, long O
 {
     private int Fallthrough => Code is Br or Ret or Throw ? -1 : Next;
 
+    public int LocalSlot => Code switch
+    {
+        >= Ldloc_0 and <= Ldloc_3 => Code - Ldloc_0,
+        >= Stloc_0 and <= Stloc_3 => Code - Stloc_0,
+        Ldloc or Ldloc_s or Ldloca or Ldloca_s or Stloc or Stloc_s => (int)Operand,
+        _ => -1
+    };
+
     // Keep token decoding and incremental validation on the same list. Each
     // metadata operand must also have a resolved identity before proof reuse.
     public static bool HasToken(ILOpCode code) =>

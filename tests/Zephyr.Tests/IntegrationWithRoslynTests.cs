@@ -42,6 +42,8 @@ public sealed class IntegrationWithRoslynTests : VerificationTest
     [InlineData("[Verified] static void F(int n) { n++; EnsuresOnThrow<ArgumentException>(n > 0); }", "ZPH0003")]
     [InlineData("[Verified, NoAlloc] static int F() { int[] xs = new int[3]; return xs[0]; }", "ZPH0004")]
     [InlineData("[Verified, NoAlloc] static int F(int[] xs) { int[] ys = [1, ..xs]; return ys.Length; }", "ZPH0004")]
+    [InlineData("[Verified, NoAlloc] static int F(int[] xs) { System.Span<int> ys = [1, ..xs]; return ys.Length; }", "ZPH0004")]
+    [InlineData("[Verified, NoAlloc] static int F(int[] xs) { System.ReadOnlySpan<int> ys = [..xs]; return ys.Length; }", "ZPH0004")]
     [InlineData("[Verified, NoAlloc] static int F(System.Span<int> xs) => xs.ToArray().Length;", "ZPH0004")]
     [InlineData("[Verified, NoAlloc] static int F(int[] xs) => System.Linq.Enumerable.ToArray(xs).Length;", "ZPH0004")]
     [InlineData("[Verified, NoAlloc] static int F(int[] xs) => xs[1..].Length;", "ZPH0004")]
@@ -59,7 +61,7 @@ public sealed class IntegrationWithRoslynTests : VerificationTest
         if (code == "ZPH0004")
         {
             string allocated = match.Location.SourceTree!.GetText().ToString(match.Location.SourceSpan);
-            Assert.Contains(allocated, new[] { "new int[3]", "xs[1..]", ".. var rest", ".. [2]", "[1, ..xs]",
+            Assert.Contains(allocated, new[] { "new int[3]", "xs[1..]", ".. var rest", ".. [2]", "[1, ..xs]", "[..xs]",
                 "xs.ToArray()", "System.Linq.Enumerable.ToArray(xs)" });
         }
 
@@ -74,6 +76,14 @@ public sealed class IntegrationWithRoslynTests : VerificationTest
             using Zephyr;
             class Patterns
             {
+                [Verified, NoAlloc]
+                static int Cost(int x)
+                {
+                    ReadOnlySpan<int> weights = [1, 3, 5];
+                    Span<int> counters = [x, 0];
+                    return counters[0] + weights[1];
+                }
+
                 [Verified, NoAlloc]
                 static bool Inspect(Span<byte> data, byte[] input) =>
                     input is [1, .. _] && input is [.., 2] && data is [.. var view] && view.Length == input[0];

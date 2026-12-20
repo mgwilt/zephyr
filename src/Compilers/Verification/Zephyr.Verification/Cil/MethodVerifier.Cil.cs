@@ -70,6 +70,7 @@ internal sealed partial class MethodVerifier
         FrameState initial = InitialFrame(_entry, body);
         Dictionary<int, LoopMapping[]> loops = MatchCilLoops(body, instructions,
             _options.NativeTarget != null && image.UsesSlices(instructions.Values));
+        CheckInlineStorage(body, instructions);
         ExploreCil(initial, body, instructions, image, loops);
         foreach (LoopMapping loop in loops.Values.SelectMany(group => group))
         {
@@ -253,18 +254,22 @@ internal sealed partial class MethodVerifier
                 break;
             case >= Ldloc_0 and <= Stloc_3:
             case Ldloc or Ldloc_s or Ldloca or Ldloca_s or Stloc or Stloc_s:
-                index = op switch
-                {
-                    >= Ldloc_0 and <= Ldloc_3 => op - Ldloc_0,
-                    >= Stloc_0 and <= Stloc_3 => op - Stloc_0,
-                    _ => index
-                };
+                index = instruction.LocalSlot;
                 if ((uint)index >= frame.Locals.Length)
                 {
                     throw Invalid("Invalid local slot");
                 }
 
-                if (op is >= Stloc_0 and <= Stloc_3 or Stloc or Stloc_s)
+                if (localTypes[index].Kind == CilKind.InlineArray)
+                {
+                    if (frame.Guard || op is not (Ldloca or Ldloca_s))
+                    {
+                        throw Invalid("Expected the address of local inline storage");
+                    }
+
+                    stack.Add(new CilSlot(null, localTypes[index].Address, LocalAddress: index));
+                }
+                else if (op is >= Stloc_0 and <= Stloc_3 or Stloc or Stloc_s)
                 {
                     CilType type = localTypes[index];
                     if (type.Kind == CilKind.ReadOnlySpan && stack.Count != 0 &&
@@ -335,16 +340,24 @@ internal sealed partial class MethodVerifier
                     break;
                 }
 
-                if (image.SpanType(index) is not { } empty ||
+                if (image.LocalBufferType(index) is not { } empty ||
                     PopSlot() is not { LocalAddress: int slot } address || address.Type != empty.Address)
                 {
-                    throw Invalid("Expected a local default span");
+                    throw Invalid("Expected a local span or inline array");
                 }
 
-                frame.Locals[slot] = DefaultBuffer(state, empty);
+                if (empty.Kind == CilKind.InlineArray)
+                {
+                    InitializeInlineArray(frame, slot, empty);
+                }
+                else
+                {
+                    frame.Locals[slot] = DefaultBuffer(state, empty);
+                }
+
                 break;
             case Ldsflda or Ldtoken:
-                if (frame.Guard || op == Ldsflda && frame.PendingBlock == null)
+                if (frame.Guard)
                 {
                     throw Invalid("Expected a compiler data handle or stack initializer address");
                 }
@@ -405,12 +418,27 @@ internal sealed partial class MethodVerifier
             case Call when image.ResolveRecordMember(index) is { } member:
                 ExecuteRecordMember(member, frame, PopSlot, PopTyped);
                 break;
-            case Newobj or Call when image.ResolveSpan(index) is { Name: ".ctor", Count: 1 or 3 } arrayConstructor:
+            case Newobj when image.ResolveSpan(index) is { Name: ".ctor", ByReference: true } singleton:
+                CreateSingletonSpan(frame, singleton.Owner, PopSlot(), instruction.Offset);
+                break;
+            case Newobj or Call when image.ResolveSpan(index) is
+            { Name: ".ctor", Count: 1 or 3, ByReference: false } arrayConstructor:
                 ExecuteArraySpan(new ArraySpan(arrayConstructor.Owner,
                     arrayConstructor.Count == 3 ? BoundMember.Int32 : null, arrayConstructor.Count == 3),
                     frame, PopSlot, PopValue, assign: op == Call);
                 break;
-            case Newobj when image.ResolveSpan(index) is { Name: ".ctor", Count: 2 } constructor:
+            case Newobj or Call when image.ResolveSpan(index) is
+            { Name: ".ctor", Count: 2, Owner.Kind: CilKind.ReadOnlySpan } literal:
+                if (frame.Guard || CilWord(literal.Owner.Element).Width != 8 ||
+                    PopSlot().Bits is not { SortSize: 32 } count ||
+                    PopSlot() is not { Type.Kind: CilKind.DataAddress, StaticData: { } data })
+                {
+                    throw Invalid("Expected a read-only byte literal and exact element count");
+                }
+
+                StoreSpan(frame, LiteralSpan(state, literal.Owner, data, count), PopSlot, assign: op == Call);
+                break;
+            case Newobj when image.ResolveSpan(index) is { Name: ".ctor", Count: 2, Owner.Kind: CilKind.Span } constructor:
                 CreateStackSpan(frame, constructor.Owner, PopSlot);
                 break;
             case Neg:

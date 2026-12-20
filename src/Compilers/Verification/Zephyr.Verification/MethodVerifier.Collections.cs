@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 using Microsoft.Z3;
 
@@ -10,6 +11,7 @@ namespace Zephyr.Verification;
 internal sealed partial class MethodVerifier
 {
     private readonly Dictionary<CilType, BitVecExpr> _emptyArrays = [];
+    private readonly Dictionary<int, BitVecExpr> _literalAddresses = [];
 
     // Array.Empty<T>() has one cached instance per closed element type.
     // An input may be that same array. A new T[0] always has a fresh identity.
@@ -99,13 +101,22 @@ internal sealed partial class MethodVerifier
 
     private Value AllocateCollection(ICollectionExpressionOperation collection, State state)
     {
-        if (collection.Type is not IArrayTypeSymbol { IsSZArray: true } target ||
-            Word.From(target.ElementType) is not { } element || collection.ConstructMethod != null ||
+        if (ElementType(collection.Type) is not { } element || collection.ConstructMethod != null ||
             collection.ChildOperations.Count != collection.Elements.Length)
         {
-            throw VerificationFailure.Unsupported(collection, "Expected a one-dimensional integer array literal.");
+            throw VerificationFailure.Unsupported(collection, "Expected a one-dimensional integer array or span literal.");
         }
 
+        bool span = IsSpan(collection.Type);
+        if (span && !collection.Elements.Any(item => item is ISpreadOperation))
+        {
+            return FixedSpan(collection, element, state);
+        }
+
+        // A spread can require heap storage even when the target is a span.
+        // Array and span targets share the same element and length checks.
+        ITypeSymbol target = span ? ((INamedTypeSymbol)collection.Type!).TypeArguments[0] :
+            ((IArrayTypeSymbol)collection.Type!).ElementType;
         Location location = collection.Syntax.GetLocation();
         CheckAllocation(location);
         if (collection.Elements.IsEmpty)
@@ -129,7 +140,7 @@ internal sealed partial class MethodVerifier
             if (item is ISpreadOperation spread)
             {
                 if (!spread.ElementConversion.IsIdentity ||
-                    !SymbolEqualityComparer.Default.Equals(spread.ElementType, target.ElementType) ||
+                    !SymbolEqualityComparer.Default.Equals(spread.ElementType, target) ||
                     ElementType(spread.Operand.Type) != element)
                 {
                     throw VerificationFailure.Unsupported(spread,
@@ -140,7 +151,8 @@ internal sealed partial class MethodVerifier
                 BufferView view = GetBuffer(items[i], spread);
                 if (items.Length == 1)
                 {
-                    return ToArray(state, view, location);
+                    Value array = ToArray(state, view, location);
+                    return span ? Value.View(array.Buffer! with { IsArray = false }) : array;
                 }
 
                 RequirePresent(state, view, spread.Syntax.GetLocation());
@@ -179,6 +191,61 @@ internal sealed partial class MethodVerifier
             }
         }
 
+        if (span)
+        {
+            return Value.View(result with { IsArray = false });
+        }
+
         return Value.View(hasScalar ? result : result with { EmptyIdentity = Z.MkBVConst(FreshName("empty"), 64) });
+    }
+
+    private Value FixedSpan(ICollectionExpressionOperation collection, Word element, State state)
+    {
+        if (collection.Elements.IsEmpty)
+        {
+            return EmptySpan(collection, state);
+        }
+
+        if (collection.Syntax.Ancestors().Any(s => s is ForStatementSyntax or CommonForEachStatementSyntax or
+            WhileStatementSyntax or DoStatementSyntax))
+        {
+            throw VerificationFailure.Unsupported(collection, "Initialize a fixed span outside the loop.");
+        }
+
+        BufferView view = StackBuffer(state, element, Z.MkBV(collection.Elements.Length, 32), collection.Syntax.GetLocation());
+        bool literal = collection.Type!.Name == "ReadOnlySpan" && collection.Elements.All(item => item.ConstantValue.HasValue);
+        if (!literal && collection.Elements.Length > 1)
+        {
+            // Start from a default inline array, as initobj does. The
+            // element writes cover every cell before the view is exposed.
+            Fill(state, view, Z.MkBV(0, element.Width), collection.Syntax.GetLocation());
+        }
+
+        for (int i = 0; i < collection.Elements.Length; i++)
+        {
+            IOperation item = collection.Elements[i];
+            Write(state, view, Z.MkBV(i, 32), Eval(item, state), item.Syntax.GetLocation());
+        }
+
+        return Value.View(literal ? SealLiteral(state, view) : view);
+    }
+
+    // The compiler can pool identical read-only literals. A caller can
+    // already have a read-only view into the same data. Keep the known
+    // bytes in private immutable storage, but allow their observable
+    // addresses to overlap each other and the caller's buffers. Two high
+    // zero bits leave room for the full length without wrapping.
+    private BufferView SealLiteral(State state, BufferView view)
+    {
+        int slot = view.StackSlot!.Value;
+        if (!_literalAddresses.TryGetValue(slot, out BitVecExpr? address))
+        {
+            address = Z.MkZeroExt(2, Z.MkBVConst(FreshName("literal.base"), 62));
+            _literalAddresses.Add(slot, address);
+        }
+
+        BufferView literal = view with { LiteralBase = address };
+        state.Allocations[state.Allocations.IndexOf(view)] = literal;
+        return literal;
     }
 }

@@ -71,7 +71,7 @@ For continuous feedback, [watch a working copy](docs/build.md#watch-a-working-co
 
 The [ordered scheduling example](examples/AgentDecisions) proves relationships across named tuple fields, including the number of calls to run, their exact charge and the balance. Generated guards protect its public entry points. The same policy can run in .NET or as a [native library](docs/native.md#tuple-layout) called from C or C#.
 
-[AgentDispatch](examples/AgentDispatch) checks every possible permission byte and tool number, including values missing from the enum declarations. It proves that a publish request always needs review and that an approval for an earlier revision cannot release the batch.
+[AgentDispatch](examples/AgentDispatch) checks every possible permission byte and tool number, including values missing from the enum declarations. It proves that a publish request always needs review and that an approval for an earlier revision cannot release the batch. [Review a table-driven rewrite](examples/AgentDispatch/README.md#replace-branches-with-a-lookup-table) and catch a single entry that permits automatic publication.
 
 [AgentEnvelope](examples/AgentEnvelope) verifies a binary protocol for applying an approved patch. A change in byte order, an extra trailing byte or a different payload can invalidate the approval. The same code runs in .NET and as a native library.
 

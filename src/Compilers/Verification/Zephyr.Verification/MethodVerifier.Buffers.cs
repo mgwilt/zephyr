@@ -60,7 +60,16 @@ internal sealed partial class MethodVerifier
     {
         if (!state.Memory.ContainsKey(element))
         {
-            state.Memory.Add(element, FreshMemory(element));
+            // A type used only by private buffers may first appear after
+            // the entry state fork. Both executions start from the same
+            // arbitrary store, even when there is no parameter of this type.
+            if (!_initialMemory.TryGetValue(element, out ArrayExpr? initial))
+            {
+                initial = FreshMemory(element);
+                _initialMemory.Add(element, initial);
+            }
+
+            state.Memory.Add(element, initial);
         }
     }
 
@@ -98,6 +107,16 @@ internal sealed partial class MethodVerifier
 
     private BoolExpr Disjoint(BufferView first, BufferView second)
     {
+        if (first.LiteralBase != null)
+        {
+            first = first with { Base = first.LiteralBase };
+        }
+
+        if (second.LiteralBase != null)
+        {
+            second = second with { Base = second.LiteralBase };
+        }
+
         BitVecExpr zero = Z.MkBV(0, 32);
         BoolExpr empty = Z.MkOr(Z.MkEq(first.Length, zero), Z.MkEq(second.Length, zero));
         if (first.Base.Equals(second.Base))
@@ -320,6 +339,11 @@ internal sealed partial class MethodVerifier
 
     private void RequireWritable(State state, BufferView region, Location location)
     {
+        if (region.LiteralBase != null)
+        {
+            throw new VerificationFailure("ZPH2011", "A read-only literal cannot be modified.", location);
+        }
+
         CheckLoanAccess(state, region, location, write: true);
         BoolExpr allowed = Z.AnyOf(_writes.Where(b => b.Element == region.Element).Select(Contains));
         BoolExpr local = Z.MkBVUGE(region.Base, Z.MkBV(1UL << 63, 64));
@@ -454,7 +478,10 @@ internal sealed partial class MethodVerifier
 
     private void ReplaceRegion(State state, BufferView view, ArrayExpr replacement, BoolExpr? enabled = null)
     {
-        BitVecExpr i = Z.MkBVConst(FreshName("address"), 64);
+        // The index occurs only under this lambda. Keep the binder name
+        // stable so a store chain over identical region updates has the
+        // same representation in both executions.
+        BitVecExpr i = Z.MkBVConst("proof.region.address", 64);
         // Every view lies within one non-wrapping allocation. Compare both
         // endpoints relative to its base. Offsets and lengths compose in
         // Int32, but keep all 64 bits of a possibly unrelated address.

@@ -378,7 +378,10 @@ internal sealed partial class MethodVerifier
             // Forget its entire original extent, irrespective of the bound views.
             foreach (BufferView view in _writes.Concat(head.Allocations))
             {
-                ReplaceRegion(head, view, FreshMemory(view.Element));
+                if (view.LiteralBase == null)
+                {
+                    ReplaceRegion(head, view, FreshMemory(view.Element));
+                }
             }
         }
     }

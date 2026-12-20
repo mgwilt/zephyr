@@ -59,6 +59,15 @@ internal static partial class Packet
     }
 
     public static int Missing() => ReadChecked(null);
+
+    [Verified, NoAlloc, Total, Pure]
+    public static byte Cost(byte tool, byte publish)
+    {
+        Ensures(Result<byte>() == (tool == 1 ? 2 : tool == 2 ? publish : 0));
+        System.ReadOnlySpan<byte> defaults = [0, 2];
+        System.Span<byte> costs = [defaults[0], defaults[1], publish];
+        return tool < costs.Length ? costs[tool] : (byte)0;
+    }
 }
 EOF
 dotnet build -c Release -m:1 --nologo

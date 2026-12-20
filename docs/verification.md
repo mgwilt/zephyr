@@ -171,6 +171,16 @@ Current CIL exclusions include partially overlapping loop regions, multiple back
 
 Do not supply arbitrary untrusted PE files to `--binary`. The metadata reader is intended for trusted build outputs. Verification does not load or execute submitted assemblies.
 
+### Fixed span storage
+
+Roslyn can lower a [fixed span literal](language.md#fixed-span-literals) to several different CIL sequences. Zephyr checks the emitted representation against the source elements.
+
+* **Embedded bytes** must come from a static, read-only compiler field. A byte-span constructor must consume its exact address and size. For wider fields, the verifier checks the generic `RuntimeHelpers.CreateSpan<T>` signature, alignment and whole elements. The [verified reader](../src/Compilers/Verification/Zephyr.Verification/Verified/OperandReader.zcs) decodes the data. The symbolic model keeps the contents immutable and gives constant spans symbolic addresses for separation checks. Constants can share storage with one another or with a read-only input.
+* **One mutable or computed element** can use a scalar temporary. The [CIL interpreter](../src/Compilers/Verification/Zephyr.Verification/Cil/MethodVerifier.CilInlineArrays.cs) requires a single store followed by an address load and construction, with no branches into the sequence or other references to the temporary.
+* **Several elements** can use an inline array. The [metadata reader](../src/Compilers/Verification/Zephyr.Verification/Cil/CilImage.InlineArrays.cs) checks the framework type or the generated struct's single field, generic parameter and `InlineArrayAttribute` length. It checks every instruction and generic substitution in the compiler's element and span helpers. Every element index and span length must fit the actual inline storage. Reinitializing a slot clears the existing storage, including the cells seen by earlier views.
+
+At a loop cut a named span and its live storage survive. The hidden inline array cannot be accessed directly across the cut. The [tests](../tests/Zephyr.Tests/CilInlineArrayTests.cs) change lengths, indices, type arguments and helper code. Changes to those dependencies invalidate proof reuse even when the calling instructions remain unchanged.
+
 ## Scheduling
 
 [Method checks](../src/Compilers/Verification/Zephyr.Verification/ZephyrVerifier.Methods.cs) can run concurrently. Discovery, contract binding and cache lookup finish first. Each worker owns its symbolic state and a separate [Z3 context](https://github.com/Z3Prover/z3/blob/z3-4.12.2/src/api/z3_api.h#L1487-L1494). Workers read immutable compiler inputs and the shared [PE reader](https://learn.microsoft.com/en-us/dotnet/api/system.reflection.portableexecutable.pereader?view=net-10.0) until they join. Only then does the coordinator merge results in declaration order, build native exports and check dependencies. A locally successful caller still fails if a callee failed. Cancellation discards incomplete work. The [parallel integration tests](../tests/Zephyr.IntegrationTests/ParallelVerificationTests.cs) compare output bytes, replay and diagnostic ordering across worker counts. `--jobs` changes scheduling only and can differ during replay.

@@ -50,18 +50,23 @@ internal sealed partial class MethodVerifier
         CilType source = span.Result with { Kind = CilKind.Array };
         BufferView array = RequireReference(pop(), source, frame.State).View!;
         Value result = ArrayView(array, start, count, frame.State, _method.Location);
+        StoreSpan(frame, TypedSlot(result, span.Result), pop, assign);
+    }
+
+    private void StoreSpan(FrameState frame, CilSlot result, Func<CilSlot> pop, bool assign)
+    {
         if (assign)
         {
-            if (pop() is not { LocalAddress: int slot } target || target.Type != span.Result.Address)
+            if (pop() is not { LocalAddress: int slot } target || target.Type != result.Type.Address)
             {
                 throw CilImage.Unsupported(_method, "Expected a matching span local for the constructor.");
             }
 
-            frame.Locals[slot] = TypedSlot(result, span.Result);
+            frame.Locals[slot] = result;
             return;
         }
 
-        frame.Stack.Add(TypedSlot(result, span.Result));
+        frame.Stack.Add(result);
     }
 
     private void ExecuteArrayRange(CilType type, FrameState frame, Func<CilSlot> pop)

@@ -45,7 +45,9 @@ internal sealed partial class MethodVerifier
     }
 
     private BoolExpr SameView(BufferView expected, BufferView actual) =>
-        Z.MkAnd(Z.MkEq(expected.Address, actual.Address), Z.MkEq(expected.Length, actual.Length));
+        Equals(expected.LiteralBase, actual.LiteralBase)
+            ? Z.MkAnd(Z.MkEq(expected.Address, actual.Address), Z.MkEq(expected.Length, actual.Length))
+            : Z.MkFalse();
 
     private void CheckBorrow(State state, Value? result, Location location)
     {

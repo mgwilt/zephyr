@@ -464,7 +464,7 @@ static verified int WriteProposal(ReadOnlySpan<byte> body, Span<byte> output)
     ensures output[0] == 1 && output[1] == 2 && output[2] == body.Length && output[result - 1] == 10;
     ensures PrefixEquals(output[3..], old(body)) && UnchangedFrom(output, result);
 {
-    ReadOnlySpan<byte> header = stackalloc byte[] { 1, 2, (byte)body.Length };
+    ReadOnlySpan<byte> header = [1, 2, (byte)body.Length];
     byte[] request = [..header, ..body, 10];
     request.AsSpan().CopyTo(output);
     return request.Length;
@@ -476,6 +476,25 @@ Zephyr checks presence, initialization and read access for every spread. It sums
 `int[] copy = [..values];` and `values.ToArray()` both copy elements when `values` is an integral array or span. For [`Enumerable.ToArray`](https://learn.microsoft.com/en-us/dotnet/api/system.linq.enumerable.toarray?view=net-10.0), supply an actual array. Custom enumerators and collection builders are outside this subset. Some arrangements of elements and spreads cause Roslyn to emit a temporary list. Run with `--il` to check the exact lowering.
 
 `[NoAlloc]` rules out array creation, array collection expressions including `[]`, and these copies. Zephyr models `Array.Empty<T>()` as the .NET runtime's cached array for `T`. Initialization of runtime caches is outside the allocation model. Empty collection expressions may share an identity. Explicit `new T[0]` allocations are fresh.
+
+### Fixed span literals
+
+Use `Span<T>` for writable local storage and `ReadOnlySpan<T>` for lookup tables. Empty and fixed-size literals with supported integral or enum elements are compatible with `[NoAlloc]`. Initialize a nonempty fixed span outside loops. Pass it directly to a verified method or keep a local view. A slice aliases the same elements.
+
+```csharp
+[Total, Pure, NoAlloc]
+static verified byte Cost(byte tool, byte publish)
+    ensures result == (tool == 1 ? 2 : tool == 2 ? publish : 0);
+{
+    ReadOnlySpan<byte> defaults = [0, 2];
+    Span<byte> costs = [defaults[0], defaults[1], publish];
+    return tool < costs.Length ? costs[tool] : (byte)0;
+}
+```
+
+Two read-only constant tables may share storage. Zephyr can prove facts about their values without assuming `Disjoint`. A literal also cannot satisfy a promise to return a borrowed region of an input. A spread such as `Span<int> snapshot = [..values];` creates a copy and requires permission to allocate.
+
+Review the [dispatcher patch](../examples/AgentDispatch/README.md#replace-branches-with-a-lookup-table) to see what happens when an agent changes a permission table. The [managed checker](verification.md#fixed-span-storage) verifies the generated storage and helpers. Native exports currently require span storage supplied by the caller.
 
 ### Moves and scoped borrows
 

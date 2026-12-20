@@ -49,7 +49,8 @@ internal sealed record BufferView(
     BitVecExpr? EmptyIdentity = null,
     BitVecExpr? Offset = null,
     int? StackSlot = null,
-    ILocalSymbol? Borrower = null)
+    ILocalSymbol? Borrower = null,
+    BitVecExpr? LiteralBase = null)
 {
     public BitVecExpr Address => Offset == null ? Base : Base.Context.MkBVAdd(Base, Base.Context.MkZeroExt(32, Offset));
 

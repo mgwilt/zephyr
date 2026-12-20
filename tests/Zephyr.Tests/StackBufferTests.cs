@@ -170,6 +170,8 @@ public sealed class StackBufferTests : VerificationTest
 
     [Theory]
     [InlineData("ReadOnlySpan<int> data = stackalloc[] { 142, 91, 10, 117 };")]
+    [InlineData("ReadOnlySpan<int> data = [142, 91, 10, 117];")]
+    [InlineData("ReadOnlySpan<byte> data = [142, 91, 10, 117];")]
     [InlineData("int[] data = [142, 91, 10, 117];")]
     [InlineData("int[] data = { 142, 91, 10, 117 };")]
     public void DetectsAnEditedDataFieldWithoutChangingAnyInstructions(string allocation)

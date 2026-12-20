@@ -86,7 +86,7 @@ internal sealed partial class CilImage
                 WriteType(writer, arrayType);
                 return true;
             case Initobj:
-                if ((TupleType(token) ?? SpanType(token) ?? BoundType(token)) is not { } type)
+                if ((TupleType(token) ?? LocalBufferType(token) ?? BoundType(token)) is not { } type)
                 {
                     return false;
                 }
@@ -183,12 +183,19 @@ internal sealed partial class CilImage
             writer.Write("data");
             WriteType(writer, initializer);
         }
+        else if (ResolveInlineArray(token) is { } inline)
+        {
+            writer.Write("inline");
+            WriteType(writer, inline.Buffer);
+            WriteType(writer, inline.Result);
+        }
         else if (ResolveSpan(token) is { } span)
         {
             writer.Write("span");
             WriteType(writer, span.Owner);
             writer.Write(span.Name);
             writer.Write(span.Count);
+            writer.Write(span.ByReference);
             WriteType(writer, span.Result);
         }
         else if (ResolveBinaryPrimitive(token) is { } primitive)
@@ -225,6 +232,7 @@ internal sealed partial class CilImage
     {
         writer.Write((byte)type.Element);
         writer.Write((int)type.Kind);
+        writer.Write(type.InlineLength);
         writer.Write(type.Fields.Count);
         writer.Write(type.Fields.Codes);
         writer.Write(type.Fields.Record ?? "");
