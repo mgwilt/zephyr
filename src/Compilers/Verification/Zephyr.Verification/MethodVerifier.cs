@@ -27,7 +27,9 @@ internal sealed partial class MethodVerifier
     private bool _hasReturn;
     private Value? _measure;
     private BufferView? _borrow;
-    private string _symbolPrefix = string.Empty;
+    // The SMT-LIB writer introduces let bindings named a!1, a!2, ...
+    // A C# argument named "a" must never be captured by one of them.
+    private string _symbolPrefix = "program.";
     private int _nextId;
     private int _paths;
 

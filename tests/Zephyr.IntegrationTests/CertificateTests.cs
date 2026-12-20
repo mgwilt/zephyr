@@ -16,6 +16,32 @@ namespace Zephyr.IntegrationTests;
 public sealed class CertificateTests : CliFixture
 {
     [Fact]
+    public async Task ProgramSymbolsCannotBeCapturedByPrintedLetBindings()
+    {
+        string source = FilePath("Names.zcs");
+        string archive = FilePath("names.json");
+        string certificate = FilePath("names.rup.json");
+        File.WriteAllText(source, """
+            using System;
+            using Zephyr;
+
+            static class Names
+            {
+                [Total, Pure, NoAlloc]
+                static verified bool Endpoints(ReadOnlySpan<byte> items, int a, int b)
+                    requires a > 0 && b > 0;
+                    ensures result == (items.Length > 0 && a == items[0] && b == items[^1]);
+                    => items.Length > 0 && a == items[0] && b == items[^1];
+            }
+            """);
+        string[] options = [source, "--all", "--il", "--checked", "--evidence", archive, "--certificate", certificate];
+        await Run(0, ["verify", .. options]);
+        await Run(0, ["replay", .. options]);
+        Standalone(0, archive, certificate);
+        Assert.DoesNotContain("(declare-fun a!", File.ReadAllText(archive));
+    }
+
+    [Fact]
     public async Task VerifiesLocalTableWritesWithAnEmptyCallerWriteSet()
     {
         string source = FilePath("Policy.zcs");

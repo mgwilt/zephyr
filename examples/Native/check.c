@@ -379,30 +379,31 @@ static void check_tool_names(uint8_t *end)
     const char *names[] = {"read", "apply_patch"};
     for (int32_t which = 0; which < 2; which++)
     {
-        int32_t size = (int32_t)strlen(names[which]);
-        for (int32_t n = 0; n <= size + 1; n++)
+        size_t size = strlen(names[which]);
+        assert(size <= INT32_MAX - 8);
+        for (size_t n = 0; n <= size + 1; n++)
         {
             uint8_t *name = end - n;
-            if (n > 0) memcpy(name, names[which], (size_t)n);
+            if (n > 0) memcpy(name, names[which], n);
             int32_t route = n == size ? which + 1 : 0;
-            assert(zephyr_AgentCommands_Protocol_Classify(name, n) == route);
+            assert(zephyr_AgentCommands_Protocol_Classify(name, (int32_t)n) == route);
             uint8_t *line = end - n - 7;
             memcpy(line, "call ", 5);
-            memcpy(line + 5, names[which], (size_t)n);
+            memcpy(line + 5, names[which], n);
             memcpy(end - 2, "\r\n", 2);
-            assert(zephyr_AgentCommands_Protocol_Parse(line, n + 7) == route);
+            assert(zephyr_AgentCommands_Protocol_Parse(line, (int32_t)n + 7) == route);
         }
 
         uint8_t *name = end - size;
-        memcpy(name, names[which], (size_t)size);
-        for (int32_t i = 0; i < size; i++)
+        memcpy(name, names[which], size);
+        for (size_t i = 0; i < size; i++)
         {
             uint8_t original = name[i];
             for (int value = 0; value <= UINT8_MAX; value++)
             {
                 name[i] = (uint8_t)value;
                 int32_t expected = value == original ? which + 1 : 0;
-                assert(zephyr_AgentCommands_Protocol_Classify(name, size) == expected);
+                assert(zephyr_AgentCommands_Protocol_Classify(name, (int32_t)size) == expected);
             }
             name[i] = original;
         }
