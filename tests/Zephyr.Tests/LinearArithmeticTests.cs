@@ -146,6 +146,42 @@ public sealed class LinearArithmeticTests : VerificationTest
     }
 
     [Fact]
+    public void CopiedPrefixInductionHasALinearProofOfTheArchivedBitVectorGoal()
+    {
+        const string copy = """
+            [Total, NoAlloc]
+            static verified void Copy(ReadOnlySpan<byte> source, Span<byte> destination)
+                requires source.Length <= destination.Length;
+                requires Disjoint(source, destination);
+                modifies destination;
+                ensures PrefixEquals(destination, old(source));
+                ensures UnchangedFrom(destination, source.Length);
+            {
+                for (int i = 0; i < source.Length; i++)
+                {
+                    destination[i] = source[i];
+                }
+            }
+            """;
+        VerificationResult result = Pass(copy, dialect: true, new() { IncludeQueries = true, CheckIntermediateLanguage = true });
+        ProofObligation step = Assert.Single(result.Methods.Single().Obligations,
+            o => o.Kind == "ZPH2009" && o.Description.Contains("copied prefix invariant may fail after", StringComparison.Ordinal));
+        Assert.Contains("proof.index", step.Query);
+        using var z = new Context();
+        BoolExpr original = Assert.Single(z.ParseSMTLIB2String(step.Query!));
+        BoolExpr? reduced = LinearArithmetic.Encode((BoolExpr)original.Simplify());
+        Assert.NotNull(reduced);
+        using Solver solver = z.MkSolver();
+        solver.Assert(reduced);
+        Assert.Equal(Status.UNSATISFIABLE, solver.Check());
+
+        // Overlap can clobber the next read. The full solver must still
+        // produce a counterexample when the separation premise is lost.
+        var error = Fail("ZPH2009", copy.Replace("requires Disjoint(source, destination);", ""), dialect: true);
+        Assert.NotNull(error.Counterexample);
+    }
+
+    [Fact]
     public void LeavesUnsupportedOperationsUnconstrainedAndFallsBackForWitnesses()
     {
         using var z = new Context();

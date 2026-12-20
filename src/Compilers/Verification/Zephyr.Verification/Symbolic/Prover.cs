@@ -181,7 +181,10 @@ internal sealed partial class Prover : IDisposable
         // At an arbitrary index, simplification expands the writes in a
         // lambda store. Congruence of reads and linear arithmetic can then
         // establish a shifted copy even when the two slices overlap.
-        bool indexed = goal != null && kind == "ZPH2001" && _loopIndices.Count == 0;
+        // At the induction step, the copy or fill has extended the
+        // prefix by one element. Use the same reduction to relate the
+        // new address to the arbitrary position in the old prefix.
+        bool indexed = goal != null && (kind == "ZPH2009" || kind == "ZPH2001" && _loopIndices.Count == 0);
         bool bounds = kind is "ZPH2005" or "ZPH2011" && _loopIndices.Count == 0 && _aggregateFacts.Count == 0;
         bool scalar = !speculative && _quantifiedViews.Count == 0 &&
             (kind == "ZPH2001" || kind is "ZPH2002" or "ZPH2003" && _aggregateFacts.Count == 0);
