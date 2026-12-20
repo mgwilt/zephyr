@@ -50,7 +50,7 @@ public sealed class ContractAnalyzer : DiagnosticAnalyzer
             start.RegisterSyntaxNodeAction(c => AnalyzeMethod(c, verified), SyntaxKind.MethodDeclaration);
             start.RegisterOperationAction(c => AnalyzeInvocation(c, contract, verified), OperationKind.Invocation);
             start.RegisterOperationAction(AnalyzeAllocation, OperationKind.ArrayCreation, OperationKind.ObjectCreation,
-                OperationKind.ArrayElementReference, OperationKind.SlicePattern);
+                OperationKind.CollectionExpression, OperationKind.ArrayElementReference, OperationKind.SlicePattern);
         });
     }
 
@@ -85,6 +85,14 @@ public sealed class ContractAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeInvocation(OperationAnalysisContext context, INamedTypeSymbol contract, INamedTypeSymbol verified)
     {
         var call = (IInvocationOperation)context.Operation;
+        if (call.TargetMethod is { Name: "ToArray", ContainingType: { } type, ReturnType: IArrayTypeSymbol } &&
+            type.Locations.Any(l => l.IsInMetadata) && type.OriginalDefinition.ToDisplayString() is
+                "System.Span<T>" or "System.ReadOnlySpan<T>" or "System.Linq.Enumerable")
+        {
+            AnalyzeAllocation(context);
+            return;
+        }
+
         bool marker = SymbolEqualityComparer.Default.Equals(call.TargetMethod.ContainingType, contract);
         if (!marker && !call.TargetMethod.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "Zephyr.LemmaAttribute"))
         {

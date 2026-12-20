@@ -261,6 +261,11 @@ internal sealed partial class CilImage
         }
 
         AssemblyReference assembly = _reader.GetAssemblyReference((AssemblyReferenceHandle)type.ResolutionScope);
+        if (expectedNamespace == "System.Linq")
+        {
+            return _reader.StringComparer.Equals(assembly.Name, "System.Linq") ? _reader.GetString(type.Name) : null;
+        }
+
         return _reader.GetString(assembly.Name) is "System.Runtime" or "System.Private.CoreLib" or "System.Memory" or
             "System.Runtime.InteropServices" ? _reader.GetString(type.Name) : null;
     }
@@ -308,6 +313,16 @@ internal sealed partial class CilImage
         CilType result;
         switch (name)
         {
+            case ".ctor" when count is 1 or 3:
+                if (blob.ReadSignatureTypeCode() != SignatureTypeCode.Void ||
+                    ReadType(ref blob, element) != (element with { Kind = CilKind.Array }) ||
+                    count == 3 && (blob.ReadSignatureTypeCode() != SignatureTypeCode.Int32 ||
+                        blob.ReadSignatureTypeCode() != SignatureTypeCode.Int32) || blob.RemainingBytes != 0)
+                {
+                    return null;
+                }
+
+                return new SpanMember(owner, name, count, owner);
             case ".ctor" when count == 2 && owner.Kind == CilKind.Span:
                 if (blob.ReadSignatureTypeCode() != SignatureTypeCode.Void ||
                     blob.ReadSignatureTypeCode() != SignatureTypeCode.Pointer ||
@@ -368,6 +383,10 @@ internal sealed partial class CilImage
                 }
 
                 return new SpanMember(owner, name, count, result);
+            case "ToArray" when count == 0:
+                result = element with { Kind = CilKind.Array };
+                return ReadType(ref blob, element) == result && blob.RemainingBytes == 0
+                    ? new SpanMember(owner, name, count, result) : null;
             case "op_Implicit" when count == 1:
                 if (ReadType(ref blob, element) is not { IsSpan: true } target ||
                     ReadType(ref blob, element) is not { } input || (input with { Kind = CilKind.Scalar }) != element ||

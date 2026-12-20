@@ -18,7 +18,7 @@ public sealed class ExampleTests : CliFixture
     [InlineData("AgentEnvelope/Policy", 4, true)]
     [InlineData("AgentEvents", 3, true)]
     [InlineData("AgentFrames/Policy", 1, true)]
-    [InlineData("AgentFrames/Managed", 1, true)]
+    [InlineData("AgentFrames/Managed", 3, true)]
     [InlineData("AgentHandoff", 3, true)]
     [InlineData("AgentProofs", 2, true)]
     [InlineData("AgentQuotas", 1, true)]
@@ -77,6 +77,27 @@ public sealed class ExampleTests : CliFixture
         File.WriteAllText(patch, original);
         await Run(0, ["verify", patch, .. options, "--evidence", FilePath("proof.json"),
             "--certificate", FilePath("certificate.json")]);
+    }
+
+    [Fact]
+    public async Task FramingMustCaptureTheBodyBeforeWritingAnOverlappingHeader()
+    {
+        string original = File.ReadAllText(Example("AgentFrames/Managed/Outgoing.zcs"));
+        string patch = FilePath("Outgoing.zcs");
+        File.WriteAllText(patch, original.Replace("ReadOnlySpan<byte> header =",
+            "output[0] = 1; ReadOnlySpan<byte> header =", StringComparison.Ordinal));
+        string[] options = [Example("AgentFrames/Policy"), Example("AgentFrames/Managed/Audit.zcs"), patch,
+            "--all", "--il", "--checked", "--lock", Example("AgentFrames/contracts.lock.json")];
+        Execution broken = await Run(1, ["verify", .. options, "--format", "agent"]);
+        JsonElement issue = Assert.Single(broken.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2001", issue.GetProperty("code").GetString());
+        Assert.Contains("PrefixEquals", issue.GetProperty("message").GetString());
+        JsonElement witness = issue.GetProperty("counterexample");
+        long start = long.Parse(witness.GetProperty("body.Start").GetString()!);
+        long output = long.Parse(witness.GetProperty("output.Start").GetString()!);
+        long size = long.Parse(witness.GetProperty("body.Length").GetString()!);
+        Assert.InRange(output - start, 0, size - 1);
+        Assert.NotEqual("1", witness.GetProperty("output[0]").GetString());
     }
 
     [Fact]

@@ -23,7 +23,7 @@ internal sealed partial class CilImage
     }
 
     // Only static, read-only compiler data with an exact size and an RVA can
-    // supply the bytes of a C# stack initializer. Never load the assembly.
+    // supply the bytes of a C# stack or array initializer. Never load the assembly.
     public CilData ReadData(int token, MethodContract method)
     {
         EntityHandle handle = MetadataTokens.EntityHandle(token);

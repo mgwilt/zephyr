@@ -57,6 +57,8 @@ internal sealed partial class MethodVerifier
                 return value;
             case IParenthesizedOperation parentheses:
                 return Eval(parentheses.Operand, state, frame);
+            case IObjectCreationOperation { Initializer: null } creation when IsSpan(creation.Type):
+                return ConstructSpan(creation, state, frame);
             case ITupleOperation literal:
                 return TupleLiteral(literal, state, frame);
             case IDefaultValueOperation or IObjectCreationOperation { Arguments.Length: 0, Initializer: null }
@@ -161,6 +163,8 @@ internal sealed partial class MethodVerifier
                 };
             case IArrayCreationOperation allocation when frame is null:
                 return Allocate(allocation, state);
+            case ICollectionExpressionOperation collection when frame is null:
+                return AllocateCollection(collection, state);
             case
             {
                 Kind: OperationKind.None, Syntax: StackAllocArrayCreationExpressionSyntax or
@@ -191,10 +195,11 @@ internal sealed partial class MethodVerifier
         }
 
         Value operand = Eval(conversion.Operand, state, frame);
-        // Target-typed new and default can have a non-identity conversion
-        // kind even when both bound types are the same value type.
+        // Target-typed new, default and collection expressions can have a
+        // non-identity conversion even when both bound types are the same.
         if (conversion.Conversion.IsIdentity ||
-            conversion.OperatorMethod == null && (operand.Tuple != null || operand.Bounds != null) &&
+            conversion.OperatorMethod == null && (operand.Tuple != null || operand.Bounds != null ||
+                conversion.Operand is ICollectionExpressionOperation or IObjectCreationOperation && operand.Buffer != null) &&
             SymbolEqualityComparer.Default.Equals(conversion.Operand.Type, conversion.Type))
         {
             return operand;

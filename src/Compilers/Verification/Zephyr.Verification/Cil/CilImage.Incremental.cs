@@ -159,6 +159,20 @@ internal sealed partial class CilImage
         {
             writer.Write("array-max-length");
         }
+        else if (ResolveEmptyArray(token) is { } emptyArray)
+        {
+            writer.Write("array-empty");
+            WriteType(writer, emptyArray);
+        }
+        else if (IsInitializeArray(token))
+        {
+            writer.Write("array-initialize");
+        }
+        else if (ResolveEnumerableToArray(token) is { } copiedArray)
+        {
+            writer.Write("enumerable-to-array");
+            WriteType(writer, copiedArray);
+        }
         else if (ResolveArrayRange(token) is { } array)
         {
             writer.Write("array-range");

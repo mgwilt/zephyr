@@ -64,7 +64,7 @@ internal sealed partial class MethodVerifier
 
         var cases = _exceptions.Where(e => MethodContract.IsFrameworkType(e.Type) &&
             e.Type.ToDisplayString() == call.Type).ToArray();
-        _prover.Prove(state, Z.MkOr(cases.Select(e => e.Condition).ToArray()), "ZPH2012",
+        _prover.Prove(state, Z.AnyOf(cases.Select(e => e.Condition)), "ZPH2012",
             $"CIL at IL_{terminal.Offset:x4} can throw '{call.Type}' outside its declared case.", _method.Location,
             "Check the exception type and branch condition.", cases.FirstOrDefault().Clause?.Location);
         if (cases.Length > 0)
@@ -73,8 +73,8 @@ internal sealed partial class MethodVerifier
         }
 
         var exits = _sourceThrows.Where(t => t.State.Origin == state.Origin && t.Call == call).ToArray();
-        BoolExpr matches = Z.MkOr(exits.Select(t =>
-            Z.MkAnd(t.State.Path, SameMemory(state, t.State))).ToArray());
+        BoolExpr matches = Z.AnyOf(exits.Select(t =>
+            Z.MkAnd(t.State.Path, SameMemory(state, t.State))));
         _prover.Prove(state, matches, "ZPH4002",
             $"CIL at IL_{terminal.Offset:x4} can differ from the source exception or memory.", _method.Location,
             "Preserve the constructor arguments and all writes before throwing.", exits.FirstOrDefault().Location);

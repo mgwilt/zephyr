@@ -75,7 +75,7 @@ The [ordered scheduling example](examples/AgentDecisions) proves relationships a
 
 [AgentEnvelope](examples/AgentEnvelope) verifies a binary protocol for applying an approved patch. A change in byte order, an extra trailing byte or a different payload can invalidate the approval. The same code runs in .NET and as a native library.
 
-[AgentFrames](examples/AgentFrames) routes a request using C# list patterns and creates a redacted log entry. Review a change that admits undeclared bytes. Check that masking an array copy leaves the original request intact and that the span parser allocates nothing.
+[AgentFrames](examples/AgentFrames) builds a request with array spreads, routes it using C# list patterns and creates a redacted log entry. Review two edits that can change the selected tool or admit undeclared bytes. Check that in-place framing preserves the original payload, masking leaves the request intact and the span parser allocates nothing.
 
 [AgentReplay](examples/AgentReplay) checks tool receipts after a reconnect. Use [`forall` and `exists`](docs/language.md#quantified-expressions) to prove strict ordering, identify the first disagreement and locate the earliest receipt for a request. A broken comparison produces a two-entry counterexample.
 

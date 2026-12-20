@@ -31,6 +31,62 @@ internal sealed partial class CilImage
         return element is { } type ? new CilType(type, CilKind.Array) : null;
     }
 
+    public CilType? ResolveEmptyArray(int token)
+    {
+        if (ReadSpanMethod(token, out MemberReference member) is not { } item ||
+            FrameworkType(member.Parent, "System") != "Array" || !_reader.StringComparer.Equals(member.Name, "Empty"))
+        {
+            return null;
+        }
+
+        BlobReader signature = _reader.GetBlobReader(member.Signature);
+        return StaticGeneric(ref signature, 0) && ArrayOfMethodParameter(ref signature) && signature.RemainingBytes == 0
+            ? item with { Kind = CilKind.Array } : null;
+    }
+
+    public CilType? ResolveEnumerableToArray(int token)
+    {
+        if (ReadSpanMethod(token, out MemberReference member) is not { } item ||
+            FrameworkType(member.Parent, "System.Linq") != "Enumerable" || !_reader.StringComparer.Equals(member.Name, "ToArray"))
+        {
+            return null;
+        }
+
+        BlobReader signature = _reader.GetBlobReader(member.Signature);
+        return StaticGeneric(ref signature, 1) && ArrayOfMethodParameter(ref signature) &&
+            signature.ReadSignatureTypeCode() == SignatureTypeCode.GenericTypeInstance &&
+            signature.ReadByte() == (byte)SignatureTypeKind.Class &&
+            FrameworkType(signature.ReadTypeHandle(), "System.Collections.Generic") == "IEnumerable`1" &&
+            signature.ReadCompressedInteger() == 1 &&
+            signature.ReadSignatureTypeCode() == SignatureTypeCode.GenericMethodParameter &&
+            signature.ReadCompressedInteger() == 0 && signature.RemainingBytes == 0
+            ? item with { Kind = CilKind.Array } : null;
+    }
+
+    public bool IsInitializeArray(int token)
+    {
+        EntityHandle handle = MetadataTokens.EntityHandle(token);
+        if (handle.Kind != HandleKind.MemberReference)
+        {
+            return false;
+        }
+
+        MemberReference member = _reader.GetMemberReference((MemberReferenceHandle)handle);
+        if (FrameworkType(member.Parent, "System.Runtime.CompilerServices") != "RuntimeHelpers" ||
+            !_reader.StringComparer.Equals(member.Name, "InitializeArray"))
+        {
+            return false;
+        }
+
+        BlobReader signature = _reader.GetBlobReader(member.Signature);
+        return signature.ReadSignatureHeader().RawValue == 0 && signature.ReadCompressedInteger() == 2 &&
+            signature.ReadSignatureTypeCode() == SignatureTypeCode.Void &&
+            signature.ReadByte() == (byte)SignatureTypeKind.Class &&
+            FrameworkType(signature.ReadTypeHandle(), "System") == "Array" &&
+            signature.ReadByte() == (byte)SignatureTypeKind.ValueType &&
+            FrameworkType(signature.ReadTypeHandle(), "System") == "RuntimeFieldHandle" && signature.RemainingBytes == 0;
+    }
+
     public bool IsArrayMaxLength(int token)
     {
         EntityHandle handle = MetadataTokens.EntityHandle(token);

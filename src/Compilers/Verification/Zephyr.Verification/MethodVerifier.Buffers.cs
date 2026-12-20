@@ -321,7 +321,7 @@ internal sealed partial class MethodVerifier
     private void RequireWritable(State state, BufferView region, Location location)
     {
         CheckLoanAccess(state, region, location, write: true);
-        BoolExpr allowed = Z.MkOr(_writes.Where(b => b.Element == region.Element).Select(Contains).ToArray());
+        BoolExpr allowed = Z.AnyOf(_writes.Where(b => b.Element == region.Element).Select(Contains));
         BoolExpr local = Z.MkBVUGE(region.Base, Z.MkBV(1UL << 63, 64));
         _prover.Prove(state, Z.MkOr(local, allowed, Z.MkEq(region.Length, Z.MkBV(0, 32))),
             "ZPH2011", "This write can modify storage outside the declared write set.", location,
@@ -351,6 +351,15 @@ internal sealed partial class MethodVerifier
         BufferView cell = view with { Offset = view.Relative(index), Length = Z.MkBV(1, 32) };
         RequireWritable(state, cell, location);
         MarkInitialized(state, cell);
+        // An initializer writes many distinct cells in private storage.
+        // A store chain avoids a nested lambda for each element, especially
+        // when several spreads copy the resulting table into another view.
+        if (view.Base is BitVecNum)
+        {
+            state.Memory[view.Element] = Z.MkStore(state.Memory[view.Element], at, value.Bits);
+            return;
+        }
+
         // Keep stores and region updates in the same form, so a read of a recent
         // write reduces to a direct address comparison during simplification.
         BitVecExpr address = Z.MkBVConst(FreshName("write"), 64);
@@ -396,15 +405,28 @@ internal sealed partial class MethodVerifier
 
     private Value Allocate(IArrayCreationOperation operation, State state)
     {
-        CheckAllocation(operation.Syntax.GetLocation());
+        Location location = operation.Syntax.GetLocation();
+        CheckAllocation(location);
         if (operation.DimensionSizes.Length != 1 || ElementType(operation.Type) is not { } element ||
-            operation.Initializer != null || Word.From(operation.DimensionSizes[0].Type) is not { Width: 32 })
+            Word.From(operation.DimensionSizes[0].Type) is not { Width: 32 })
         {
             throw VerificationFailure.Unsupported(operation);
         }
 
         Value dimension = Eval(operation.DimensionSizes[0], state);
-        return ZeroArray(state, element, dimension.Bits, operation.Syntax.GetLocation());
+        Value array = ZeroArray(state, element, dimension.Bits, location);
+        if (operation.Initializer is { } initializer)
+        {
+            _prover.Prove(state, Z.MkEq(dimension.Bits, Z.MkBV(initializer.ElementValues.Length, 32)),
+                "ZPH2005", "The array size must match its initializer.", location);
+            for (int i = 0; i < initializer.ElementValues.Length; i++)
+            {
+                IOperation item = initializer.ElementValues[i];
+                Write(state, array.Buffer!, Z.MkBV(i, 32), Eval(item, state), item.Syntax.GetLocation());
+            }
+        }
+
+        return array;
     }
 
     private Value ZeroArray(State state, Word element, BitVecExpr length, Location location)

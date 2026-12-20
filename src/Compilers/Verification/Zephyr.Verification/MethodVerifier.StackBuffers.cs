@@ -80,6 +80,13 @@ internal sealed partial class MethodVerifier
             return;
         }
 
+        if (region.Length is BitVecNum { UInt64: 1 })
+        {
+            state.StackInitialization[slot] = Z.MkStore(state.StackInitialization[slot],
+                region.Offset ?? Z.MkBV(0, 32), Z.MkTrue());
+            return;
+        }
+
         BitVecExpr i = Z.MkBVConst(FreshName("initialized"), 32);
         BitVecExpr offset = region.Offset == null ? i : Z.MkBVSub(i, region.Offset);
         BoolExpr written = Z.MkBVULT(offset, region.Length);

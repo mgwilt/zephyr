@@ -108,6 +108,25 @@ internal sealed partial class MethodVerifier
             return;
         }
 
+        if (image.ResolveEmptyArray(index) is { } empty)
+        {
+            stack.Add(TypedSlot(EmptyArray(state, empty), empty));
+            return;
+        }
+
+        if (!frame.Guard && image.IsInitializeArray(index))
+        {
+            InitializeArray(frame, pop);
+            return;
+        }
+
+        if (!frame.Guard && image.ResolveEnumerableToArray(index) is { } copiedArray)
+        {
+            BufferView source = RequireReference(pop(), copiedArray, state).View!;
+            stack.Add(TypedSlot(ToArray(state, source, location), copiedArray));
+            return;
+        }
+
         if (!frame.Guard && image.ResolveArrayRange(index) is { } arrayType)
         {
             ExecuteArrayRange(arrayType, frame, pop);

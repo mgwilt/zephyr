@@ -138,10 +138,6 @@ internal sealed record ProofArchive(
             return Reject("Evidence differs from the current program, settings, reviewed lock, artifact or toolchain.");
         }
 
-        using var context = new Context();
-        using CancellationTokenRegistration registration = token.Register(context.Interrupt);
-        using Params parameters = context.MkParams();
-        parameters.Add("timeout", (uint)options.Timeout);
         foreach ((MethodVerification saved, MethodVerification fresh) in Methods.Zip(current.Methods))
         {
             if (saved == null || saved.ReviewedChange != null || saved.Method != fresh.Method ||
@@ -171,6 +167,14 @@ internal sealed record ProofArchive(
             {
                 ProofObligation obligation = fresh.Obligations[i];
                 token.ThrowIfCancellationRequested();
+                // A solver per query still shares AST identifiers when
+                // contexts are reused. Those identifiers affect rewriting
+                // and search order. Replay each obligation in isolation so
+                // adding an unrelated method cannot perturb later queries.
+                using var context = new Context();
+                using CancellationTokenRegistration registration = token.Register(context.Interrupt);
+                using Params parameters = context.MkParams();
+                parameters.Add("timeout", (uint)options.Timeout);
                 using Solver solver = context.MkSolver();
                 solver.Parameters = parameters;
                 foreach (BoolExpr assertion in context.ParseSMTLIB2String(obligation.Query!))

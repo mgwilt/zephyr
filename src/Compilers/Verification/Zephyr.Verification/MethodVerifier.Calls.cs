@@ -12,6 +12,21 @@ internal sealed partial class MethodVerifier
     private Value Invoke(IInvocationOperation call, State state, Frame? frame)
     {
         IMethodSymbol method = call.TargetMethod;
+        if (method is
+            {
+                IsStatic: true, Name: "Empty", Arity: 1, ContainingType.SpecialType: SpecialType.System_Array,
+                Parameters.IsEmpty: true
+            } && ElementType(method.ReturnType) != null &&
+            CilImage.ParameterType(method.ReturnType) is { Kind: CilKind.Array } arrayType)
+        {
+            return EmptyArray(state, arrayType);
+        }
+
+        if (frame == null && ToArraySource(call) is { } source)
+        {
+            return ToArray(state, GetBuffer(Eval(source, state), call), call.Syntax.GetLocation());
+        }
+
         if (MethodContract.IsMarker(method))
         {
             if (frame == null)

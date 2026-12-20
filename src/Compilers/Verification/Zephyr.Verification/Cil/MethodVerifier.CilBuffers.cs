@@ -129,6 +129,9 @@ internal sealed partial class MethodVerifier
                 Value slice = Slice(receiver, arguments, frame.State, _method.Location);
                 frame.Stack.Add(new CilSlot(null, member.Result, slice.Buffer));
                 break;
+            case "ToArray" when !frame.Guard:
+                frame.Stack.Add(TypedSlot(ToArray(frame.State, receiver, _method.Location), member.Result));
+                break;
             case "Clear":
                 Fill(frame.State, receiver, Z.MkBV(0, receiver.Element.Width), _method.Location);
                 break;

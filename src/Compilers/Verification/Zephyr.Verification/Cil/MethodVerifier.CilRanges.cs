@@ -42,13 +42,25 @@ internal sealed partial class MethodVerifier
         frame.Stack.Add(TypedSlot(value, member.Name == ".ctor" ? member.Owner : member.Result));
     }
 
-    private void ExecuteArraySpan(ArraySpan span, FrameState frame, Func<CilSlot> pop, Func<CilType, Value> popValue)
+    private void ExecuteArraySpan(ArraySpan span, FrameState frame, Func<CilSlot> pop, Func<CilType, Value> popValue,
+        bool assign = false)
     {
         Value? count = span.HasCount ? popValue(BoundMember.Int32) : null;
         Value start = span.Start is { } type ? popValue(type) : _numbers.Constant(0, Word.Int32);
         CilType source = span.Result with { Kind = CilKind.Array };
         BufferView array = RequireReference(pop(), source, frame.State).View!;
         Value result = ArrayView(array, start, count, frame.State, _method.Location);
+        if (assign)
+        {
+            if (pop() is not { LocalAddress: int slot } target || target.Type != span.Result.Address)
+            {
+                throw CilImage.Unsupported(_method, "Expected a matching span local for the constructor.");
+            }
+
+            frame.Locals[slot] = TypedSlot(result, span.Result);
+            return;
+        }
+
         frame.Stack.Add(TypedSlot(result, span.Result));
     }
 

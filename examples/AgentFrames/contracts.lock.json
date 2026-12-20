@@ -31,6 +31,33 @@
         "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<Route>()is Route.Reject or Route.Read or Route.Review)"
       ],
       "contractHash": "2acd06ffa9fd333fe47654fc9a028e97910f7498d40acedcc40c670ece208795"
+    },
+    {
+      "method": "AgentFrames.Outgoing.WriteProposal(System.ReadOnlySpan<byte>, System.Span<byte>)",
+      "signature": "public static int AgentFrames.Outgoing.WriteProposal(System.ReadOnlySpan<byte> body, System.Span<byte> output)",
+      "contracts": [
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Modifies(output)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == (body.Length > 0 && body.Length <= byte.MaxValue && output.Length >= body.Length + 4 ? body.Length + 4 : 0))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == 0 || output[0] == 1 && output[1] == 2 && output[2] == body.Length && output[global::Zephyr.Contract.Result<int>() - 1] == 10)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == 0 || PrefixEquals(output[3..], global::Zephyr.Contract.Old(body)))",
+        "global::Zephyr.Contract.Ensures(UnchangedFrom(output, global::Zephyr.Contract.Result<int>()))"
+      ],
+      "contractHash": "a9973e7e83e20e7db00274a617c578da68627defe19cc6e365eb11ca2973d891"
+    },
+    {
+      "method": "AgentFrames.Outgoing.WriteRead(byte, System.Span<byte>)",
+      "signature": "public static int AgentFrames.Outgoing.WriteRead(byte id, System.Span<byte> output)",
+      "contracts": [
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Modifies(output)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == (id != 0 && output.Length >= 4 ? 4 : 0))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == 0 || output[0] == 1 && output[1] == 1 && output[2] == id && output[3] == 10)",
+        "global::Zephyr.Contract.Ensures(UnchangedFrom(output, global::Zephyr.Contract.Result<int>()))"
+      ],
+      "contractHash": "2f98454af627ce1526523ed70ef4aed88f6519f7f721f165432e2c724fbcfcbc"
     }
   ]
 }

@@ -96,9 +96,9 @@ internal sealed partial class MethodVerifier
         State arbitraryStore = exit.Fork();
         foreach (string type in types.Distinct(StringComparer.Ordinal))
         {
-            BoolExpr prior = Z.MkOr(reviewed._exceptions.Where(e => e.Type.ToDisplayString() == type)
-                .Select(e => e.Condition).ToArray());
-            BoolExpr current = Z.MkOr(exceptions.Where(e => e.Type == type).Select(e => e.Condition).ToArray());
+            BoolExpr prior = Z.AnyOf(reviewed._exceptions.Where(e => e.Type.ToDisplayString() == type)
+                .Select(e => e.Condition));
+            BoolExpr current = Z.AnyOf(exceptions.Where(e => e.Type == type).Select(e => e.Condition));
             _prover.Prove(entry, Z.MkEq(prior, current), "ZPH3006", $"The exact throw condition for '{type}' can change.",
                 _method.Location, DiagnosticHelp.Explain("ZPH3006"), reviewed._method.Location);
             CheckExceptionalGuarantees(reviewed, entry, arbitraryStore.Fork(current), type);
@@ -145,7 +145,7 @@ internal sealed partial class MethodVerifier
             BitVecExpr address = Z.MkBVConst(FreshName("writeAddress"), 64);
             BoolExpr Inside(BufferView buffer) =>
                 Z.MkAnd(Z.MkBVUGE(address, buffer.Address), Z.MkBVULT(address, End(buffer)));
-            BoolExpr allowed = Z.MkOr(reviewed._writes.Where(v => v.Element == region.Element).Select(Inside).ToArray());
+            BoolExpr allowed = Z.AnyOf(reviewed._writes.Where(v => v.Element == region.Element).Select(Inside));
             _prover.Prove(entry, Z.MkImplies(Inside(region), allowed), "ZPH3007",
                 "The new contract permits writes outside the reviewed regions.", location,
                 DiagnosticHelp.Explain("ZPH3007"), reviewed._method.Location);

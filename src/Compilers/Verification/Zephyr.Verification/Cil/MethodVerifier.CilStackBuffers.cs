@@ -87,6 +87,43 @@ internal sealed partial class MethodVerifier
         }
     }
 
+    private void InitializeArray(FrameState frame, Func<CilSlot> pop)
+    {
+        if (pop() is not { Type.Kind: CilKind.DataHandle, StaticData: { } data } ||
+            pop() is not { Type.Kind: CilKind.Array, View: { IsArray: true } view } ||
+            !frame.State.Allocations.Contains(view))
+        {
+            throw CilImage.Unsupported(_method, "Expected a fresh local array and a compiler data field handle.");
+        }
+
+        WriteInitializerData(frame.State, view, data);
+    }
+
+    private void WriteInitializerData(State state, BufferView view, CilData data)
+    {
+        Word element = view.Element;
+        int bytes = (int)element.Width / 8;
+        if (data.Bytes.Length % bytes != 0)
+        {
+            throw CilImage.Unsupported(_method, "Expected complete initializer elements.");
+        }
+
+        _prover.Prove(state, Z.MkEq(view.Length, Z.MkBV(data.Bytes.Length / bytes, 32)), "ZPH4002",
+            "The initializer data must match the number of destination elements.", _method.Location);
+        for (int start = 0; start < data.Bytes.Length; start += bytes)
+        {
+            _cancellation.ThrowIfCancellationRequested();
+            ulong bits = 0;
+            for (int j = 0; j < bytes; j++)
+            {
+                bits |= (ulong)data.Bytes[start + j] << (8 * j);
+            }
+
+            Write(state, view, Z.MkBV(start / bytes, 32),
+                Value.Number(Z.MkBV(bits, element.Width), element), _method.Location);
+        }
+    }
+
     private void CreateStackSpan(FrameState frame, CilType type, Func<CilSlot> pop)
     {
         if (pop().Bits is not { SortSize: 32 } length ||
@@ -110,24 +147,7 @@ internal sealed partial class MethodVerifier
         }
         else if (block.Data is { } data)
         {
-            int bytes = (int)element.Width / 8;
-            if (data.Bytes.Length % bytes != 0)
-            {
-                throw CilImage.Unsupported(_method, "Expected complete initializer elements.");
-            }
-
-            for (int start = 0; start < data.Bytes.Length; start += bytes)
-            {
-                _cancellation.ThrowIfCancellationRequested();
-                ulong bits = 0;
-                for (int j = 0; j < bytes; j++)
-                {
-                    bits |= (ulong)data.Bytes[start + j] << (8 * j);
-                }
-
-                Write(state, view, Z.MkBV(start / bytes, 32),
-                    Value.Number(Z.MkBV(bits, element.Width), element), _method.Location);
-            }
+            WriteInitializerData(state, view, data);
         }
 
         foreach (Initializer store in block.Stores)

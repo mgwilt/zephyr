@@ -113,8 +113,8 @@ internal sealed partial class Prover
             return premise && second != null ? Context.MkAnd(At(index), At(second)) : At(index);
         }
 
-        BoolExpr facts = Context.MkAnd(premises.Where(p => arbitraryIndex || !IsIndex(p))
-            .Select(p => Instantiate(p, true)).ToArray());
+        BoolExpr facts = Context.AllOf(premises.Where(p => arbitraryIndex || !IsIndex(p))
+            .Select(p => Instantiate(p, true)));
         BoolExpr conclusion = Context.MkAnd(goals.Select(g => Instantiate(g, false)).ToArray());
         reduced = Context.MkAnd(facts, Context.MkNot(conclusion));
         if (arbitraryIndex)
@@ -168,7 +168,7 @@ internal sealed partial class Prover
         // Positive conjuncts of the path are known true. Instantiate them at
         // each observation without allocating additional failure witnesses.
         BoolExpr[] premises = Conjuncts(path).ToArray();
-        BoolExpr assumptions = Context.MkAnd(premises.Where(p => !IsIndex(p)).ToArray());
+        BoolExpr assumptions = Context.AllOf(premises.Where(p => !IsIndex(p)));
         Collect(assumptions);
         if (predicates.Count > MaxPredicates)
         {
@@ -242,7 +242,7 @@ internal sealed partial class Prover
             BoolExpr At(BitVecExpr index) => (BoolExpr)predicate.Body.SubstituteVars([index]);
             if (IsPair(predicate))
             {
-                return Context.MkAnd(pairs.Select(At).ToArray());
+                return Context.AllOf(pairs.Select(At));
             }
 
             if (_loopIndices.Count == 0)

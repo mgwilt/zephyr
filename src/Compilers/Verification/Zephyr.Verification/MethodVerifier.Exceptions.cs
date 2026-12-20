@@ -75,8 +75,8 @@ internal sealed partial class MethodVerifier
         }
 
         Location location = error.Syntax.GetLocation();
-        BoolExpr allowed = Z.MkOr(_exceptions.Where(e => SymbolEqualityComparer.Default.Equals(e.Type, type))
-            .Select(e => e.Condition).ToArray());
+        BoolExpr allowed = Z.AnyOf(_exceptions.Where(e => SymbolEqualityComparer.Default.Equals(e.Type, type))
+            .Select(e => e.Condition));
         _prover.Prove(state, allowed, "ZPH2012", $"This path can throw '{type.Name}'.", location,
             "Eliminate the failing path or specify its exact exceptional behavior with ThrowsWhen.");
         CheckExceptionalPostconditions(type, state, location);

@@ -41,6 +41,9 @@ public sealed class IntegrationWithRoslynTests : VerificationTest
     [InlineData("[Verified] static void F(int n) { n++; RequiresRefinement(n, n > 0); }", "ZPH0003")]
     [InlineData("[Verified] static void F(int n) { n++; EnsuresOnThrow<ArgumentException>(n > 0); }", "ZPH0003")]
     [InlineData("[Verified, NoAlloc] static int F() { int[] xs = new int[3]; return xs[0]; }", "ZPH0004")]
+    [InlineData("[Verified, NoAlloc] static int F(int[] xs) { int[] ys = [1, ..xs]; return ys.Length; }", "ZPH0004")]
+    [InlineData("[Verified, NoAlloc] static int F(System.Span<int> xs) => xs.ToArray().Length;", "ZPH0004")]
+    [InlineData("[Verified, NoAlloc] static int F(int[] xs) => System.Linq.Enumerable.ToArray(xs).Length;", "ZPH0004")]
     [InlineData("[Verified, NoAlloc] static int F(int[] xs) => xs[1..].Length;", "ZPH0004")]
     [InlineData("[Verified, NoAlloc] static bool F(int[] xs) => xs is [1, .. var rest];", "ZPH0004")]
     [InlineData("[Verified, NoAlloc] static bool F(int[] xs) => xs is [1, .. [2]];", "ZPH0004")]
@@ -56,7 +59,8 @@ public sealed class IntegrationWithRoslynTests : VerificationTest
         if (code == "ZPH0004")
         {
             string allocated = match.Location.SourceTree!.GetText().ToString(match.Location.SourceSpan);
-            Assert.Contains(allocated, new[] { "new int[3]", "xs[1..]", ".. var rest", ".. [2]" });
+            Assert.Contains(allocated, new[] { "new int[3]", "xs[1..]", ".. var rest", ".. [2]", "[1, ..xs]",
+                "xs.ToArray()", "System.Linq.Enumerable.ToArray(xs)" });
         }
 
         Assert.DoesNotContain(errors, error => error.Id == "AD0001");

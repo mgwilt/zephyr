@@ -1,0 +1,47 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentFrames;
+
+public static class Outgoing
+{
+    [Total]
+    public static verified int WriteRead(byte id, Span<byte> output)
+        modifies output;
+        ensures result == (id != 0 && output.Length >= 4 ? 4 : 0);
+        ensures result == 0 || output[0] == 1 && output[1] == 1 && output[2] == id && output[3] == 10;
+        ensures UnchangedFrom(output, result);
+    {
+        if (id == 0 || output.Length < 4)
+        {
+            return 0;
+        }
+
+        byte[] request = { 1, 1, id, 10 };
+        request.AsSpan().CopyTo(output);
+        return request.Length;
+    }
+
+    // A caller can reuse the payload buffer for the final frame. Capture
+    // the body before the header can overwrite any yet-to-be-read bytes.
+    [Total]
+    public static verified int WriteProposal(ReadOnlySpan<byte> body, Span<byte> output)
+        modifies output;
+        ensures result == (body.Length > 0 && body.Length <= byte.MaxValue && output.Length >= body.Length + 4
+            ? body.Length + 4 : 0);
+        ensures result == 0 || output[0] == 1 && output[1] == 2 && output[2] == body.Length && output[result - 1] == 10;
+        ensures result == 0 || PrefixEquals(output[3..], old(body));
+        ensures UnchangedFrom(output, result);
+    {
+        if (body.Length is 0 or > byte.MaxValue || output.Length < body.Length + 4)
+        {
+            return 0;
+        }
+
+        ReadOnlySpan<byte> header = stackalloc byte[] { 1, 2, (byte)body.Length };
+        byte[] request = [..header, ..body, 10];
+        request.AsSpan().CopyTo(output);
+        return request.Length;
+    }
+}

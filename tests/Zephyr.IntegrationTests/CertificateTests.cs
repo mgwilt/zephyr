@@ -16,6 +16,30 @@ namespace Zephyr.IntegrationTests;
 public sealed class CertificateTests : CliFixture
 {
     [Fact]
+    public async Task VerifiesLocalTableWritesWithAnEmptyCallerWriteSet()
+    {
+        string source = FilePath("Policy.zcs");
+        string archive = FilePath("table.json");
+        string certificate = FilePath("table.rup.json");
+        File.WriteAllText(source, """
+            static class Policy
+            {
+                static verified byte Read(int i, byte replacement)
+                    requires i >= 0 && i < 4;
+                    ensures result == (i == 0 ? 4 : i == 1 ? replacement : i == 2 ? 2 : 1);
+                {
+                    byte[] table = [4, replacement, 2, 1];
+                    return table[i];
+                }
+            }
+            """);
+        string[] options = [source, "--all", "--il", "--evidence", archive, "--certificate", certificate];
+        await Run(0, ["verify", .. options]);
+        await Run(0, ["replay", .. options]);
+        Standalone(0, archive, certificate);
+    }
+
+    [Fact]
     public async Task MalformedUnicodeProducesStructuredFailures()
     {
         string archive = FilePath("policy.proof.json");

@@ -344,9 +344,9 @@ internal sealed partial class MethodVerifier
                 frame.Locals[slot] = DefaultBuffer(state, empty);
                 break;
             case Ldsflda or Ldtoken:
-                if (frame.PendingBlock == null)
+                if (frame.Guard || op == Ldsflda && frame.PendingBlock == null)
                 {
-                    throw Invalid("Static data is only supported for stack initializers");
+                    throw Invalid("Expected a compiler data handle or stack initializer address");
                 }
 
                 CilKind dataKind = op == Ldtoken ? CilKind.DataHandle : CilKind.DataAddress;
@@ -405,12 +405,12 @@ internal sealed partial class MethodVerifier
             case Call when image.ResolveRecordMember(index) is { } member:
                 ExecuteRecordMember(member, frame, PopSlot, PopTyped);
                 break;
-            case Newobj:
-                if (image.ResolveSpan(index) is not { Name: ".ctor" } constructor)
-                {
-                    throw Invalid("Expected a stack span constructor");
-                }
-
+            case Newobj or Call when image.ResolveSpan(index) is { Name: ".ctor", Count: 1 or 3 } arrayConstructor:
+                ExecuteArraySpan(new ArraySpan(arrayConstructor.Owner,
+                    arrayConstructor.Count == 3 ? BoundMember.Int32 : null, arrayConstructor.Count == 3),
+                    frame, PopSlot, PopValue, assign: op == Call);
+                break;
+            case Newobj when image.ResolveSpan(index) is { Name: ".ctor", Count: 2 } constructor:
                 CreateStackSpan(frame, constructor.Owner, PopSlot);
                 break;
             case Neg:

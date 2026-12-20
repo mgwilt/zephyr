@@ -385,6 +385,8 @@ See the [buffer examples](../examples/Buffers) for copy, redaction, search, rang
 
 ### Array views
 
+The [`Span<T>`](https://learn.microsoft.com/en-us/dotnet/api/system.span-1.-ctor?view=net-10.0) and [`ReadOnlySpan<T>`](https://learn.microsoft.com/en-us/dotnet/api/system.readonlyspan-1.-ctor?view=net-10.0) constructors accept an array or an array with a start and length. `new Span<int>(values, index, 1)` gives a writable view of one existing cell. Zephyr checks both bounds. A null array can yield only an empty view at offset zero.
+
 Use [`MemoryExtensions.AsSpan`](https://learn.microsoft.com/en-us/dotnet/api/system.memoryextensions.asspan?view=net-10.0) to lend part of an array to a span operation. The managed verifier recognizes `data.AsSpan()`, `data.AsSpan(start)`, `data.AsSpan(start, count)`, an `Index` such as `^4` and a `Range` such as `1..^1`. Each form keeps the original storage and its write permissions. [AgentContext](../examples/AgentContext) uses these views to move overlapping messages in place.
 
 ```csharp
@@ -445,6 +447,35 @@ static verified int LastAfterFirstWrite(int count, int first)
 ```
 
 An array range such as `items[1..^1]` starts with the selected values. It can be modified independently of `items`. Use `items.AsSpan(1..^1)` for a writable alias. The runtime may share a zero-length range with another empty array, so avoid relying on the reference identity of an empty slice. Local arrays and array copies are managed operations. Use spans for native code.
+
+### Initializers and collection expressions
+
+An array initializer can mix constants and computed values. For example, `byte[] read = { 1, 1, id, 10 };` builds a request with a caller-provided object ID. Zephyr follows the bound conversions, evaluation order and writes for explicit and inferred element types. The [tests](../tests/Zephyr.Tests/ArrayInitializerTests.cs) cover the supported integer widths and enum tables.
+
+A [collection expression](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/collection-expressions) can spread arrays and spans of the same element type into a one-dimensional array. This version of the [proposal writer](../examples/AgentFrames/Managed/Outgoing.zcs) requires the caller to check the body length and output capacity.
+
+```csharp
+[Total]
+static verified int WriteProposal(ReadOnlySpan<byte> body, Span<byte> output)
+    requires body.Length > 0 && body.Length <= byte.MaxValue;
+    requires output.Length >= body.Length + 4;
+    modifies output;
+    ensures result == body.Length + 4;
+    ensures output[0] == 1 && output[1] == 2 && output[2] == body.Length && output[result - 1] == 10;
+    ensures PrefixEquals(output[3..], old(body)) && UnchangedFrom(output, result);
+{
+    ReadOnlySpan<byte> header = stackalloc byte[] { 1, 2, (byte)body.Length };
+    byte[] request = [..header, ..body, 10];
+    request.AsSpan().CopyTo(output);
+    return request.Length;
+}
+```
+
+Zephyr checks presence, initialization and read access for every spread. It sums the expanded lengths in 64 bits and requires the total to fit `Array.MaxLength` before using a 32-bit offset. The request has captured the body by the time `CopyTo` starts. That matters when `output` overlaps `body`.
+
+`int[] copy = [..values];` and `values.ToArray()` both copy elements when `values` is an integral array or span. For [`Enumerable.ToArray`](https://learn.microsoft.com/en-us/dotnet/api/system.linq.enumerable.toarray?view=net-10.0), supply an actual array. Custom enumerators and collection builders are outside this subset. Some arrangements of elements and spreads cause Roslyn to emit a temporary list. Run with `--il` to check the exact lowering.
+
+`[NoAlloc]` rules out array creation, array collection expressions including `[]`, and these copies. Zephyr models `Array.Empty<T>()` as the .NET runtime's cached array for `T`. Initialization of runtime caches is outside the allocation model. Empty collection expressions may share an identity. Explicit `new T[0]` allocations are fresh.
 
 ### Moves and scoped borrows
 

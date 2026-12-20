@@ -30,8 +30,16 @@ Check(Commands.Classify([1, 1, 1, 5, 10]) == Route.Reject);
 Check(Commands.Classify([1, 2, 1, 7, 8, 10]) == Route.Reject);
 Check(Commands.Classify([1, 2, 1, 7, 13]) == Route.Reject);
 
+Span<byte> read = stackalloc byte[8];
 for (int value = 0; value <= byte.MaxValue; value++)
 {
+    read.Fill(0xA5);
+    Check(Outgoing.WriteRead((byte)value, read[..3]) == 0);
+    Check(read.IndexOfAnyExcept((byte)0xA5) < 0);
+    int count = Outgoing.WriteRead((byte)value, read);
+    Check(count == (value == 0 ? 0 : 4));
+    Check(read[count..].IndexOfAnyExcept((byte)0xA5) < 0);
+    Check(count == 0 || Commands.Classify(read[..count]) == Route.Read && read[2] == value);
     Check(Commands.Classify([1, 1, (byte)value, 10]) == (value == 0 ? Route.Reject : Route.Read));
     Check(Commands.Classify([(byte)value, 1, 7, 10]) == (value == 1 ? Route.Read : Route.Reject));
     Check(Commands.Classify([1, (byte)value, 7, 10]) == (value == 1 ? Route.Read : Route.Reject));
@@ -43,6 +51,28 @@ for (int value = 0; value <= byte.MaxValue; value++)
 int cases = 0;
 for (int size = 0; size <= byte.MaxValue + 1; size++)
 {
+    // A client can construct the frame in place even if the header
+    // overlaps the source. A failed attempt must not consume the body.
+    byte[] buffer = new byte[size + 8];
+    buffer.AsSpan().Fill(0xA5);
+    for (int i = 0; i < size; i++)
+    {
+        buffer[i] = (byte)i;
+    }
+
+    byte[] before = [.. buffer];
+    ReadOnlySpan<byte> body = buffer.AsSpan(0, size);
+    Check(Outgoing.WriteProposal(body, buffer.AsSpan(0, size + 3)) == 0);
+    Check(buffer.AsSpan().SequenceEqual(before));
+    int count = Outgoing.WriteProposal(body, buffer);
+    Check(count == (size is > 0 and <= byte.MaxValue ? size + 4 : 0));
+    Check(buffer.AsSpan(count).SequenceEqual(before.AsSpan(count)));
+    if (count != 0)
+    {
+        Check(Commands.Classify(buffer.AsSpan(0, count)) == Route.Review);
+        Check(buffer.AsSpan(3, size).SequenceEqual(before.AsSpan(0, size)));
+    }
+
     byte[] frame = new byte[size + 4];
     frame[0] = 1;
     frame[1] = 2;
@@ -64,6 +94,7 @@ for (int size = 0; size <= byte.MaxValue + 1; size++)
 }
 
 Console.WriteLine($"Checked {cases} proposal lengths. Masked the audit copy and preserved the request.");
+Console.WriteLine("Round-tripped all read IDs and legal body sizes, including in-place framing.");
 
 static void Check(bool condition)
 {

@@ -168,13 +168,16 @@ public sealed class StackBufferTests : VerificationTest
             """, dialect: true);
     }
 
-    [Fact]
-    public void DetectsAnEditedDataFieldWithoutChangingAnyInstructions()
+    [Theory]
+    [InlineData("ReadOnlySpan<int> data = stackalloc[] { 142, 91, 10, 117 };")]
+    [InlineData("int[] data = [142, 91, 10, 117];")]
+    [InlineData("int[] data = { 142, 91, 10, 117 };")]
+    public void DetectsAnEditedDataFieldWithoutChangingAnyInstructions(string allocation)
     {
-        var source = Compile("""
+        var source = Compile($$"""
             static verified int First()
             {
-                ReadOnlySpan<int> data = stackalloc[] { 142, 91, 10, 117 };
+                {{allocation}}
                 return data[0];
             }
             """);
