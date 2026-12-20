@@ -52,6 +52,12 @@ The [checker](../src/Compilers/Proofs/Zephyr.ProofChecking/ResolutionChecker.cs)
 
 This is a restricted form of [reverse unit propagation](https://www.cs.utexas.edu/~marijn/drup/) with ordered hints inspired by [LRAT](https://arxiv.org/abs/1612.02353). The JSON format is specific to Zephyr. It permits no additional axioms from the producer, deletion commands or fresh variables. The [producer](../src/Compilers/CommandLine/Zephyr.CommandLine/Certificates) uses conflict-driven search, probes for equivalent gates, restarts and trims unused derivations. Those heuristics have no authority to accept a result.
 
+### Rechecking older certificates
+
+Clause and variable numbers depend on circuit construction. An older checker always copied the extracted bits of a widened word. The current checker [recovers the original word](self-verification.md#bit-vector-layout) when the extraction selects it exactly. That can cancel a later arithmetic operation, so later gates can have different numbers even though the formulas agree.
+
+The three certificate formats predate this optimization. If a fully reconstructed query reused a low word and its assignment or refutation fails, the checker restarts from the first query once with the original numbering. The entire certificate must pass with one layout. Both layouts use the same checks and limits for assignments, hints, quantified models and requested instances. There is no retry for malformed input during parsing or a digest mismatch. [Compatibility tests](../tests/Zephyr.IntegrationTests/CertificateLayoutTests.cs) include mixed layouts and deliberate corruption.
+
 ### Compact certificates
 
 The compiler uses `zephyr.rup/v3` if a proof needs a quantified model or additional predicate instances. For the remaining certificates it writes `zephyr.rup/v1` whenever it fits in 32 MiB. Otherwise it tries `zephyr.rup/v2` under the same size limit. Use a checker with v2 support for these larger proofs. The [stream example](../examples/AgentStream/README.md#verify-and-replay-the-repair) exercises this path. The archive, domain witnesses, order of literals and hints, and resolution rules all stay the same.

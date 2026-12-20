@@ -18,10 +18,11 @@ internal sealed partial class FormulaReader
     // The resulting circuit searches for any reason the witness fails.
     // Its refutation is mandatory, even if the searcher's original sample
     // happened to satisfy every finite constraint.
-    internal static FormulaReader Challenge(string source, DomainModel model, CancellationToken token)
+    internal static FormulaReader Challenge(string source, DomainModel model, CancellationToken token,
+        bool reuseLowWords = true)
     {
         Require(model is { Symbols: not null, Predicates.Length: > 0 and <= 16 }, "Invalid quantified domain model.");
-        var reader = new FormulaReader(source, token) { _model = model };
+        var reader = new FormulaReader(source, token, reuseLowWords) { _model = model };
         reader.ReadFormula();
         return reader;
     }

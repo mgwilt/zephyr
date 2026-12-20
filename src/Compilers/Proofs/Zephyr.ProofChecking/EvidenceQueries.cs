@@ -158,53 +158,83 @@ internal sealed partial record Certificate(string Schema, string EvidenceSha256,
             throw new CertificateException("The certificate does not match this evidence archive.");
         }
 
+        // The original certificate formats predate recovery of an exact
+        // low word. That optimization can change variable and clause
+        // numbers, which the proof references by position. If resolution
+        // fails on an affected query, check the entire archive once using
+        // the original numbering. Never mix layouts within a certificate.
+        bool reuseLowWords = true;
+        string? originalError = null;
+        int completed = 0;
         int steps = 0;
-        for (int i = 0; i < Proofs.Length; i++)
+        while (completed < Proofs.Length)
         {
-            EvidenceQuery query = evidence.Queries[i];
+            token.ThrowIfCancellationRequested();
+            EvidenceQuery query = evidence.Queries[completed];
+            FormulaReader? reader = null;
             try
             {
-                QueryProof proof = Proofs[i] ?? throw new CertificateException("Missing query proof.");
-                if (proof.Model is { } model)
-                {
-                    if (!query.Domain || proof.Assignment != null || proof.Instances != null)
-                    {
-                        throw new CertificateException("Unexpected domain model.");
-                    }
-
-                    FormulaReader challenge = FormulaReader.Challenge(query.Formula, model, token);
-                    ResolutionChecker.Check(challenge.Circuit, false, new QueryProof(null, proof.Steps), token);
-                }
-                else if (proof.Instances is { } instances)
-                {
-                    if (query.Domain || proof.Assignment != null || instances.Length is 0 or > 512)
-                    {
-                        throw new CertificateException("Unexpected predicate instances.");
-                    }
-
-                    FormulaReader reader = FormulaReader.Observe(query.Formula, token);
-                    foreach (Instance instance in instances)
-                    {
-                        token.ThrowIfCancellationRequested();
-                        reader.ObserveIndex(instance);
-                    }
-
-                    ResolutionChecker.Check(reader.Circuit, false, new QueryProof(null, proof.Steps), token);
-                }
-                else
-                {
-                    BooleanCircuit formula = FormulaReader.Parse(query.Formula, token, forRefutation: !query.Domain);
-                    ResolutionChecker.Check(formula, query.Domain, proof, token);
-                }
-
-                steps += proof.Steps?.Length ?? 0;
+                QueryProof proof = Proofs[completed] ?? throw new CertificateException("Missing query proof.");
+                (reader, bool domain, QueryProof body) = Reconstruct(query, proof, reuseLowWords, token);
+                ResolutionChecker.Check(reader.Circuit, domain, body, token);
+                steps += body.Steps?.Length ?? 0;
+                completed++;
             }
             catch (CertificateException error)
             {
-                throw new CertificateException($"Obligation {i + 1} ({query.Method}, {query.Layer}): {error.Message}");
+                string message = $"Obligation {completed + 1} ({query.Method}, {query.Layer}): {error.Message}";
+                if (reuseLowWords && reader is { ReusedLowWord: true })
+                {
+                    originalError = message;
+                    reuseLowWords = false;
+                    completed = 0;
+                    steps = 0;
+                    continue;
+                }
+
+                if (originalError != null && originalError != message)
+                {
+                    message = $"{originalError} Original circuit numbering also failed. {message}";
+                }
+
+                throw new CertificateException(message);
             }
         }
 
         return steps;
+    }
+
+    private static (FormulaReader Reader, bool Domain, QueryProof Body) Reconstruct(
+        EvidenceQuery query, QueryProof proof, bool reuseLowWords, CancellationToken token)
+    {
+        if (proof.Model is { } model)
+        {
+            if (!query.Domain || proof.Assignment != null || proof.Instances != null)
+            {
+                throw new CertificateException("Unexpected domain model.");
+            }
+
+            FormulaReader challenge = FormulaReader.Challenge(query.Formula, model, token, reuseLowWords);
+            return (challenge, false, new QueryProof(null, proof.Steps));
+        }
+
+        if (proof.Instances is { } instances)
+        {
+            if (query.Domain || proof.Assignment != null || instances.Length is 0 or > 512)
+            {
+                throw new CertificateException("Unexpected predicate instances.");
+            }
+
+            FormulaReader reader = FormulaReader.Observe(query.Formula, token, reuseLowWords);
+            foreach (Instance instance in instances)
+            {
+                token.ThrowIfCancellationRequested();
+                reader.ObserveIndex(instance);
+            }
+
+            return (reader, false, new QueryProof(null, proof.Steps));
+        }
+
+        return (FormulaReader.ReadQuery(query.Formula, token, forRefutation: !query.Domain, reuseLowWords), query.Domain, proof);
     }
 }

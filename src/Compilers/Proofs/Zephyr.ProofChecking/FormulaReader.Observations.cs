@@ -12,14 +12,13 @@ internal sealed partial class FormulaReader
 
     // The candidate circuit is a relaxation. A satisfying assignment
     // suggests concrete inputs but cannot certify a quantified domain.
-    internal static FormulaReader Observe(string source, CancellationToken token)
+    internal static FormulaReader Observe(string source, CancellationToken token, bool reuseLowWords = true)
     {
-        var reader = new FormulaReader(source, token) { _forRefutation = true, _symbols = [], _positions = [] };
+        var reader = new FormulaReader(source, token, reuseLowWords) { _forRefutation = true, _symbols = [], _positions = [] };
         reader.ReadFormula();
         return reader;
     }
 
-    internal BooleanCircuit Circuit => _circuit;
     internal int PredicateCount => _universals.Count;
     internal IReadOnlyList<int[]> Positions => _positions!;
 

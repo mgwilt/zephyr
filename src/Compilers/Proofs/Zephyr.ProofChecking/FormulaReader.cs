@@ -16,6 +16,7 @@ internal sealed partial class FormulaReader
     private readonly string _source;
     private readonly BooleanCircuit _circuit;
     private readonly BitVectors _vectors;
+    private readonly bool _reuseLowWords;
     private Dictionary<string, Term> _environment = new(StringComparer.Ordinal);
     private int _cursor;
     private int _tokens;
@@ -31,17 +32,28 @@ internal sealed partial class FormulaReader
         public int[] Vector => !IsBoolean ? Bits : throw new CertificateException("Expected a bit vector.");
     }
 
-    private FormulaReader(string source, CancellationToken token)
+    private FormulaReader(string source, CancellationToken token, bool reuseLowWords)
     {
         _source = source;
+        _reuseLowWords = reuseLowWords;
         _circuit = new BooleanCircuit(token);
         _vectors = new BitVectors(_circuit);
     }
 
-    internal static BooleanCircuit Parse(string source, CancellationToken token = default, bool forRefutation = false) =>
-        new FormulaReader(source, token) { _forRefutation = forRefutation }.ReadFormula();
+    internal BooleanCircuit Circuit => _circuit;
+    internal bool ReusedLowWord { get; private set; }
 
-    private BooleanCircuit ReadFormula()
+    internal static BooleanCircuit Parse(string source, CancellationToken token = default, bool forRefutation = false) =>
+        ReadQuery(source, token, forRefutation, reuseLowWords: true).Circuit;
+
+    internal static FormulaReader ReadQuery(string source, CancellationToken token, bool forRefutation, bool reuseLowWords)
+    {
+        var reader = new FormulaReader(source, token, reuseLowWords) { _forRefutation = forRefutation };
+        reader.ReadFormula();
+        return reader;
+    }
+
+    private void ReadFormula()
     {
         while (true)
         {
@@ -62,7 +74,7 @@ internal sealed partial class FormulaReader
                     AssertCounterexample(assertion);
                 }
 
-                return _circuit;
+                return;
             }
 
             Require(command == "declare-fun", $"Unsupported SMT-LIB command '{command}'.");
@@ -203,8 +215,9 @@ internal sealed partial class FormulaReader
             Require(last <= first && first < term.Length, "Invalid bit-vector extraction.");
             // Restore arithmetic information only for the exact original
             // word. No carries are moved through a width change.
-            if (last == 0 && first + 1 == operand.Low?.Length)
+            if (_reuseLowWords && last == 0 && first + 1 == operand.Low?.Length)
             {
+                ReusedLowWord = true;
                 return new Term(operand.Low);
             }
 
