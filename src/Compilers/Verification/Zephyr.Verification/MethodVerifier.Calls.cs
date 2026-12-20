@@ -101,6 +101,9 @@ internal sealed partial class MethodVerifier
                 case "System.MemoryExtensions" when SpanComparison.Resolve(method) is { } comparison:
                     return CompareSpan(comparison.Name, GetBuffer(arguments[0], call), arguments[1], state,
                         call.Syntax.GetLocation(), specification: frame != null);
+                case "System.MemoryExtensions" when SpanSearch.Resolve(method) is { } search:
+                    return SearchSpan(search, GetBuffer(arguments[0], call), arguments[1..], state,
+                        call.Syntax.GetLocation(), specification: frame != null);
                 case "System.MemoryExtensions" when ArraySpan.Resolve(method) is { } slice &&
                     arguments[0].Buffer is { IsArray: true } array:
                     return ArrayView(array, slice.Start == null ? _numbers.Constant(0, Word.Int32) : arguments[1],
@@ -463,8 +466,10 @@ internal sealed partial class MethodVerifier
                     Value.Number(Read(state, view, i == 1 && second != null ? second : index), view.Element));
             }
 
+            int search = _prover.SearchCount;
             BoolExpr condition = Eval(predicate, body, frame with { Entry = old }).Condition;
-            return exists ? Z.MkNot(condition) : condition;
+            BoolExpr bound = _prover.BindSearches(search, condition);
+            return exists ? Z.MkNot(bound) : bound;
 
             void Bind(Value value)
             {

@@ -21,6 +21,7 @@ public sealed class ExampleTests : CliFixture
     [InlineData("AgentFrames/Policy", 1, true)]
     [InlineData("AgentFrames/Managed", 3, true)]
     [InlineData("AgentHandoff", 3, true)]
+    [InlineData("AgentInbox/Policy", 5, true)]
     [InlineData("AgentProofs", 2, true)]
     [InlineData("AgentQuotas", 1, true)]
     [InlineData("AgentReplay", 3, true)]
@@ -45,6 +46,25 @@ public sealed class ExampleTests : CliFixture
         Assert.Equal(count, run.Json.GetProperty("methods").GetArrayLength());
         Assert.True(run.Json.GetProperty("success").GetBoolean());
         Assert.Equal(il ? "csharp+cil" : "csharp", run.Json.GetProperty("target").GetString());
+    }
+
+    [Fact]
+    public async Task ReturningTheLastTerminatorMergesTwoRequests()
+    {
+        string source = File.ReadAllText(Example("AgentInbox/Policy/Records.zcs"));
+        string patch = FilePath("Records.zcs");
+        File.WriteAllText(patch, source.Replace("=> batch.IndexOf(", "=> batch.LastIndexOf(", StringComparison.Ordinal));
+        var broken = await Run(1, "verify", patch, "--all", "--il", "--checked",
+            "--lock", Example("AgentInbox/contracts.lock.json"), "--format", "agent");
+        var issue = Assert.Single(broken.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2001", issue.GetProperty("code").GetString());
+        Assert.Contains("Records.NextBytes", issue.GetProperty("method").GetString());
+        JsonElement witness = issue.GetProperty("counterexample");
+        Assert.Equal("2", witness.GetProperty("batch.Length").GetString());
+        Assert.Equal("10", witness.GetProperty("batch[0]").GetString());
+        Assert.Equal("10", witness.GetProperty("batch[1]").GetString());
+        Assert.Equal("0", witness.GetProperty("$index").GetString());
+        Assert.Equal("2", witness.GetProperty("$result").GetString());
     }
 
     [Fact]

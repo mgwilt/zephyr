@@ -106,6 +106,19 @@ internal sealed partial class MethodVerifier
             return;
         }
 
+        if (image.ResolveSpanSearch(index) is { } search)
+        {
+            var items = new Value[search.Count];
+            for (int i = items.Length - 1; i >= 0; i--)
+            {
+                items[i] = popValue(new CilType(search.Input.Element));
+            }
+
+            BufferView input = RequireReference(pop(), search.Input, state).View!;
+            stack.Add(PushValue(SearchSpan(search, input, items, state, location, specification: false)));
+            return;
+        }
+
         if (image.ResolveArraySpan(index) is { } arraySpan)
         {
             ExecuteArraySpan(arraySpan, frame, pop, popValue);

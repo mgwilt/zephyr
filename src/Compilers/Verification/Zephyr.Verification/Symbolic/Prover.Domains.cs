@@ -9,12 +9,13 @@ internal sealed partial class Prover
 {
     public void RequireConsistent(State state, Location location)
     {
-        if (TryUniformDomain(state, location))
+        BoolExpr path = WithSearchFacts(state.Path, null, out _);
+        if (TryUniformDomain(path, location))
         {
             return;
         }
 
-        Status status = Check(state.Path, "domain", "The input domain has a witness.", location, out _);
+        Status status = Check(path, "domain", "The input domain has a witness.", location, out _);
         if (status == Status.UNSATISFIABLE)
         {
             throw new VerificationFailure("ZPH1004", "The preconditions exclude every input.", location,
@@ -24,7 +25,7 @@ internal sealed partial class Prover
 
     // Satisfiability here establishes existence only. Every other check
     // keeps the original symbolic inputs, including possible aliasing.
-    private bool TryUniformDomain(State state, Location location)
+    private bool TryUniformDomain(BoolExpr path, Location location)
     {
         if (!_hasPair)
         {
@@ -69,7 +70,7 @@ internal sealed partial class Prover
             return false;
         }
 
-        BoolExpr candidate = (BoolExpr)state.Path.Substitute([.. symbols], [.. choices]);
+        BoolExpr candidate = (BoolExpr)path.Substitute([.. symbols], [.. choices]);
         using Solver solver = Context.MkSolver();
         using Params bounds = Context.MkParams();
         bounds.Add("timeout", (uint)Math.Min(_options.TimeoutMilliseconds, 500));

@@ -16,6 +16,8 @@ The CLI returns a single line in the `zephyr.agent/v1` format shared with MCP. `
 
 `files.report` names the full report if requested. `files.binary` and `files.lock` describe inputs. Only successful checks can return `files.artifact`, `files.evidence` or `files.certificate`. An old file at a requested destination may still exist after a failure. Check the current exit code and `success` before selecting an artifact. In `watch --format agent`, consume one response per line.
 
+In [AgentInbox](../examples/AgentInbox/README.md#review-an-agents-patch), an agent changes the first-match search to a last-match search. The report shows two LF bytes, `$result` of 2 and `$index` of 0. A useful regression test feeds those bytes in one read and then in separate reads. Both must produce two rejections. A change to the separator also invalidates the dependent classifier. Resolve the earliest failed contract before treating downstream diagnostics as separate bugs.
+
 ## Choose a trusted baseline
 
 Review the method signatures, effects, exceptional cases and predicates separately from a proposed implementation. The checker cannot discover an unstated requirement. Use a behavioral comparison when a refactor should preserve even the choices left open by the contract.

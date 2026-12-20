@@ -1,0 +1,65 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentInbox;
+
+public enum AuditEvent : byte
+{
+    Reject,
+    Read,
+    Review
+}
+
+public static partial class Records
+{
+    // A receive buffer can end with a partial request. Only release bytes
+    // through the final newline. The rest belongs to the next read.
+    [Total, Pure, NoAlloc]
+    public static verified int ReadyBytes(ReadOnlySpan<byte> batch)
+        ensures result >= 0 && result <= batch.Length;
+        ensures result == 0 || batch[result - 1] == '\n';
+        ensures ForAll(batch, (i, b) => i < result || b != '\n');
+        => batch.LastIndexOf((byte)'\n') + 1;
+
+    // Return exactly one complete request, including its terminator.
+    [Total, Pure, NoAlloc, CheckedEntryPoint]
+    private static verified int NextBytes(ReadOnlySpan<byte> batch)
+        requires batch.Contains((byte)'\n');
+        ensures result > 0 && result <= batch.Length;
+        ensures batch[result - 1] == '\n';
+        ensures ForAll(batch, (i, b) => i >= result - 1 || b != '\n');
+        => batch.IndexOf((byte)'\n') + 1;
+
+    // The name ends at the first space or tab. Arguments may contain
+    // either separator, so a split at the last one can disclose private data.
+    [Total, Pure, NoAlloc]
+    public static verified int Separator(ReadOnlySpan<byte> line)
+        ensures result >= -1 && result < line.Length;
+        ensures result < 0 || line[result] == ' ' || line[result] == '\t';
+        ensures ForAll(line, (i, b) => result >= 0 && i >= result || b != ' ' && b != '\t');
+        => line.IndexOfAny((byte)' ', (byte)'\t');
+
+    [Total, Pure, NoAlloc]
+    public static verified bool SingleLine(ReadOnlySpan<byte> line)
+        ensures result == (line.Length > 0 && ForAll(line, b => b != 0 && b != '\r' && b != '\n'));
+        => !line.IsEmpty && !line.ContainsAny((byte)0, (byte)'\r', (byte)'\n');
+
+    // A public audit entry can identify the requested operation but
+    // never carries an argument, an unknown token or an invalid line.
+    [Total, Pure, NoAlloc]
+    public static verified AuditEvent Classify(ReadOnlySpan<byte> line)
+        ensures (result == AuditEvent.Read) == (line.Length > 5 && !line.ContainsAny((byte)0, (byte)'\r', (byte)'\n') &&
+            line.StartsWith("read"u8) && (line[4] == ' ' || line[4] == '\t'));
+        ensures (result == AuditEvent.Review) == (line.Length > 12 && !line.ContainsAny((byte)0, (byte)'\r', (byte)'\n') &&
+            line.StartsWith("apply_patch"u8) && (line[11] == ' ' || line[11] == '\t'));
+        ensures result == AuditEvent.Reject || result == AuditEvent.Read || result == AuditEvent.Review;
+    {
+        if (!SingleLine(line)) return AuditEvent.Reject;
+        int split = Separator(line);
+        if (split <= 0 || split == line.Length - 1) return AuditEvent.Reject;
+        if (line[..split].SequenceEqual("read"u8)) return AuditEvent.Read;
+        if (line[..split].SequenceEqual("apply_patch"u8)) return AuditEvent.Review;
+        return AuditEvent.Reject;
+    }
+}

@@ -20,7 +20,7 @@ internal sealed partial class MethodVerifier
         Arm64Instruction[] instructions;
         try
         {
-            instructions = Arm64Instruction.DecodeBody(words.AsSpan(), allowLoop: _sourceLoops.Count != 0 || _hasBulkWrite || _hasSpanComparison);
+            instructions = Arm64Instruction.DecodeBody(words.AsSpan(), allowLoop: _sourceLoops.Count != 0 || HasBulkLoop);
         }
         catch (InvalidDataException error)
         {
@@ -151,7 +151,7 @@ internal sealed partial class MethodVerifier
             SignExtend or ZeroExtend => _numbers.Resize(Z.MkExtract(instruction.HighestBit, 0, left),
                 instruction.Operation == SignExtend, width),
             Add or AddImmediate => Z.MkBVAdd(left, right),
-            Subtract or SubtractImmediate => Z.MkBVSub(left, right),
+            Subtract or SubtractImmediate => SearchPosition(machine, Z.MkBVSub(left, right), right, 1),
             Multiply => Z.MkBVMul(left, right),
             And => Z.MkBVAND(left, right),
             Or => Z.MkBVOR(left, right),
@@ -163,7 +163,7 @@ internal sealed partial class MethodVerifier
             ShiftRightArithmetic => Z.MkBVASHR(left, Shift()),
             ShiftRightLogical => Z.MkBVLSHR(left, Shift()),
             Set => (BitVecExpr)Z.MkITE(Test(machine, instruction.Test), Z.MkBV(0, 32), Z.MkBV(1, 32)),
-            Select => (BitVecExpr)Z.MkITE(Test(machine, instruction.Test), left, right),
+            Select => SearchPosition(machine, (BitVecExpr)Z.MkITE(Test(machine, instruction.Test), left, right), right, uint.MaxValue),
             _ => throw NativeFailure("Unexpected register instruction.")
         };
 

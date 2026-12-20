@@ -1,0 +1,76 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentInbox.Records.Classify(System.ReadOnlySpan<byte>)",
+      "signature": "public static AgentInbox.AuditEvent AgentInbox.Records.Classify(System.ReadOnlySpan<byte> line)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "enum AgentInbox.AuditEvent : byte { Read = 1, Reject = 0, Review = 2 }",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<AuditEvent>() == AuditEvent.Read) == (line.Length > 5 && !line.ContainsAny((byte)0, (byte)'\\r', (byte)'\\n') && line.StartsWith(\"read\"u8) && (line[4] == ' ' || line[4] == '\\t')))",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<AuditEvent>() == AuditEvent.Review) == (line.Length > 12 && !line.ContainsAny((byte)0, (byte)'\\r', (byte)'\\n') && line.StartsWith(\"apply_patch\"u8) && (line[11] == ' ' || line[11] == '\\t')))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<AuditEvent>() == AuditEvent.Reject || global::Zephyr.Contract.Result<AuditEvent>() == AuditEvent.Read || global::Zephyr.Contract.Result<AuditEvent>() == AuditEvent.Review)"
+      ],
+      "contractHash": "858581610abd3c5916ae9e03ce0edbcaf04648935188c68696f0e2cd832ad609"
+    },
+    {
+      "method": "AgentInbox.Records.NextBytes(System.ReadOnlySpan<byte>)",
+      "signature": "private static int AgentInbox.Records.NextBytes(System.ReadOnlySpan<byte> batch)",
+      "contracts": [
+        "CheckedEntryPoint",
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(batch.Contains((byte)'\\n'))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() > 0 && global::Zephyr.Contract.Result<int>() <= batch.Length)",
+        "global::Zephyr.Contract.Ensures(batch[global::Zephyr.Contract.Result<int>() - 1] == '\\n')",
+        "global::Zephyr.Contract.Ensures(ForAll(batch, (i, b) => i >= global::Zephyr.Contract.Result<int>() - 1 || b != '\\n'))"
+      ],
+      "contractHash": "d035450a7b481f77a01a48be01dd11c3e09c3f689fb4ba26b22663f10218fb4f"
+    },
+    {
+      "method": "AgentInbox.Records.ReadyBytes(System.ReadOnlySpan<byte>)",
+      "signature": "public static int AgentInbox.Records.ReadyBytes(System.ReadOnlySpan<byte> batch)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() >= 0 && global::Zephyr.Contract.Result<int>() <= batch.Length)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == 0 || batch[global::Zephyr.Contract.Result<int>() - 1] == '\\n')",
+        "global::Zephyr.Contract.Ensures(ForAll(batch, (i, b) => i < global::Zephyr.Contract.Result<int>() || b != '\\n'))"
+      ],
+      "contractHash": "4e1fb572c6f4c9c5a993ea227865f938ee435a6cda9db4195edcf30ec2a790b5"
+    },
+    {
+      "method": "AgentInbox.Records.Separator(System.ReadOnlySpan<byte>)",
+      "signature": "public static int AgentInbox.Records.Separator(System.ReadOnlySpan<byte> line)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() >= -1 && global::Zephyr.Contract.Result<int>() < line.Length)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() < 0 || line[global::Zephyr.Contract.Result<int>()] == ' ' || line[global::Zephyr.Contract.Result<int>()] == '\\t')",
+        "global::Zephyr.Contract.Ensures(ForAll(line, (i, b) => global::Zephyr.Contract.Result<int>() >= 0 && i >= global::Zephyr.Contract.Result<int>() || b != ' ' && b != '\\t'))"
+      ],
+      "contractHash": "52e6e535fec6ec828756644c5ae42930906f67965c601a42f003ed18201c57ea"
+    },
+    {
+      "method": "AgentInbox.Records.SingleLine(System.ReadOnlySpan<byte>)",
+      "signature": "public static bool AgentInbox.Records.SingleLine(System.ReadOnlySpan<byte> line)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == (line.Length > 0 && ForAll(line, b => b != 0 && b != '\\r' && b != '\\n')))"
+      ],
+      "contractHash": "91afae422df393e987765722c5355347dbb9b81436d4d1c31e05ad3cc3eb51c8"
+    }
+  ]
+}

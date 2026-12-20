@@ -145,9 +145,9 @@ internal sealed partial class ManagedBindings
                             return $"global::System.Buffers.Binary.BinaryPrimitives.{target.Name}({list})";
                         }
 
-                        if (SpanComparison.Resolve(target) is { } comparison)
+                        if (SpanComparison.Resolve(target) != null || SpanSearch.Resolve(target) != null)
                         {
-                            return $"global::System.MemoryExtensions.{comparison.Name}<{Display(target.TypeArguments[0])}>({list})";
+                            return $"global::System.MemoryExtensions.{target.Name}<{Display(target.TypeArguments[0])}>({list})";
                         }
 
                         if (target.ContainingType.ToDisplayString() == "System.Math" &&

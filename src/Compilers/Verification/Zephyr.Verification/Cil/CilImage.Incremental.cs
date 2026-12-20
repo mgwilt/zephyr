@@ -150,6 +150,13 @@ internal sealed partial class CilImage
             WriteType(writer, comparison.Input);
             WriteType(writer, comparison.Pattern);
         }
+        else if (ResolveSpanSearch(token) is { } search)
+        {
+            writer.Write("span-search");
+            writer.Write(search.Name);
+            WriteType(writer, search.Input);
+            writer.Write(search.Count);
+        }
         else if (ResolveArraySpan(token) is { } arraySpan)
         {
             writer.Write("array-span");

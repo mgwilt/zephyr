@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using static Zephyr.Generated.NativeMethods;
+using AuditEvent = Zephyr.Generated.NativeEnums.AgentInbox_AuditEvent;
 using CommandRoute = Zephyr.Generated.NativeEnums.AgentCommands_Route;
 using Lease = Zephyr.Generated.NativeRecords.AgentLeases_Lease;
 using Permission = Zephyr.Generated.NativeEnums.AgentDispatch_Permission;
@@ -33,6 +34,7 @@ internal static class Program
         }
 
         CheckReconnectedStream();
+        CheckInbox();
 
         Check(AgentCommands_Protocol_Classify("read"u8) == CommandRoute.Read);
         Check(AgentCommands_Protocol_Classify("read.more"u8) == CommandRoute.Reject);
@@ -251,6 +253,26 @@ internal static class Program
         {
             throw new InvalidOperationException("The native kernel returned an unexpected result.");
         }
+    }
+
+    private static void CheckInbox()
+    {
+        ReadOnlySpan<byte> batch = "read x\napply_patch\ty\nread incomplete"u8;
+        int ready = AgentInbox_Records_ReadyBytes(batch);
+        ReadOnlySpan<byte> records = batch[..ready];
+        Check(batch[ready..].SequenceEqual("read incomplete"u8));
+        int first = AgentInbox_Records_NextBytes(records);
+        Check(first == 7);
+        Check(AgentInbox_Records_Classify(records[..(first - 1)]) == AuditEvent.Read);
+        Check(AgentInbox_Records_Classify(records[first..^1]) == AuditEvent.Review);
+        Check(AgentInbox_Records_Classify("read x\0y"u8) == AuditEvent.Reject);
+        Check(AgentInbox_Records_Separator("read\tx y"u8) == 4);
+        Check(AgentInbox_Records_Separator([]) == -1);
+        Check(!AgentInbox_Records_SingleLine("read x\r"u8));
+        Check(AgentInbox_Records_SingleLine("read x"u8));
+        Check(AgentInbox_Records_ReadyBytes([]) == 0);
+        Reject(() => AgentInbox_Records_NextBytes("read x"u8));
+        Reject(() => AgentInbox_Records_NextBytes([]));
     }
 
     private static void CheckReconnectedStream()

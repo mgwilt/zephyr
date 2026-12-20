@@ -113,6 +113,19 @@ The dialect lowers a [ghost declaration](language.md#proof-only-locals) to a con
 
 Induction forgets a mutable ghost just like an executable variable. The proof must restore its relationship to concrete state. Ghosts take no position in the compiled loop mapping. [Erasure tests](../tests/Zephyr.Tests/GhostTests.cs) compare CIL instruction hashes and entire native objects for a loop with and without bookkeeping. A proof-only snapshot shows a fact at a source program point. It makes no promise about the timing or observability of intermediate stores in an optimized binary.
 
+### Span searches
+
+[Searches](language.md#span-searches) use the input snapshot, relative offset, length and all scalar keys at the call site. A [signature check](../src/Compilers/Verification/Zephyr.Verification/Cil/CilImage.SpanSearches.cs) separately identifies the Roslyn symbol and compiled generic method reference. Calls in a checked wrapper or generated native binding have the same restrictions. The actual .NET implementation is trusted. Native validation checks [decoded instructions](native.md#span-searches).
+
+The [symbolic model](../src/Compilers/Verification/Zephyr.Verification/Symbolic/Prover.Search.cs) expands a short fixed width directly, including a width proved by an equality guard on the current path. A dynamic search uses a fresh signed 32-bit position with two requirements.
+
+1. The position is −1 or an in-range match.
+2. If the position is −1, no valid index matches. Otherwise no earlier position in traversal order matches.
+
+Every finite input has exactly one such result. This permits a shared expression for membership and the corresponding forward search. Different representations can share a result only after proving equal lengths and equal match decisions at every valid position. A mutation gives later reads a different snapshot. Each obligation includes the definitions it uses, including earlier searches in a key, offset or length. Domain checks also need those definitions so that contradictory search preconditions cannot establish a vacuous proof.
+
+Inside an element predicate the key may vary with the bound element. Bind the result **inside** that predicate. A failure of a universal claim can choose the outer index and the matching search result together. A nested hypothesis still binds its own result. [Tests](../tests/Zephyr.Tests/SpanSearchTests.cs) check the distinction on an array with two different values. Some combinations of nested quantifiers can exceed the solver or certificate checker's supported fragment.
+
 ### Aggregate semantics
 
 [CountOf and Sum](../src/Compilers/Verification/Zephyr.Verification/Symbolic/Prover.Aggregates.cs) use a function of the store, start address, length, element representation and, for counts, the key. Equal store tokens require the same simplified read at a fresh arbitrary address. The empty prefix contributes zero. A prefix extended by one adds either a matching indicator or the widened element value. The checker instantiates the equations at zero, one and each observed length. It also bounds each count by the length and each sum by the largest possible integral extent.

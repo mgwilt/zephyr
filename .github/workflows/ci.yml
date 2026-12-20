@@ -53,6 +53,7 @@ jobs:
           ./examples/AgentCompiler/review.sh
           ./examples/AgentCommands/review.sh
           ./examples/AgentDispatch/review.sh
+          ./examples/AgentInbox/review.sh
           ./examples/AgentPlan/review.sh
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         if: matrix.os == 'ubuntu-latest'

@@ -100,40 +100,4 @@ internal sealed partial class CilImage
             FrameworkType(signature.ReadTypeHandle(), "System") == "RuntimeFieldHandle" && signature.RemainingBytes == 0
             ? span : null;
     }
-
-    private CilType? ReadSpanMethod(int token, out MemberReference member)
-    {
-        member = default;
-        EntityHandle handle = MetadataTokens.EntityHandle(token);
-        if (handle.Kind != HandleKind.MethodSpecification)
-        {
-            return null;
-        }
-
-        MethodSpecification method = _reader.GetMethodSpecification((MethodSpecificationHandle)handle);
-        BlobReader args = _reader.GetBlobReader(method.Signature);
-        if (method.Method.Kind != HandleKind.MemberReference ||
-            args.ReadSignatureHeader().RawValue != (byte)SignatureKind.MethodSpecification || args.ReadCompressedInteger() != 1 ||
-            ReadElement(ref args, null) is not { } element || element.Element == SignatureTypeCode.Boolean || args.RemainingBytes != 0)
-        {
-            return null;
-        }
-
-        member = _reader.GetMemberReference((MemberReferenceHandle)method.Method);
-        return element with { Kind = CilKind.ReadOnlySpan };
-    }
-
-    private static bool StaticGeneric(ref BlobReader signature, int parameters) =>
-        signature.ReadSignatureHeader().RawValue == (byte)SignatureAttributes.Generic &&
-        signature.ReadCompressedInteger() == 1 && signature.ReadCompressedInteger() == parameters;
-
-    private bool ReadOnlySpanOfMethodParameter(ref BlobReader signature) =>
-        SpanOfMethodParameter(ref signature, "ReadOnlySpan`1");
-
-    private bool SpanOfMethodParameter(ref BlobReader signature, string name, int parameter = 0) =>
-        signature.ReadSignatureTypeCode() == SignatureTypeCode.GenericTypeInstance &&
-        signature.ReadByte() == (byte)SignatureTypeKind.ValueType &&
-        FrameworkType(signature.ReadTypeHandle(), "System") == name &&
-        signature.ReadCompressedInteger() == 1 && signature.ReadSignatureTypeCode() == SignatureTypeCode.GenericMethodParameter &&
-        signature.ReadCompressedInteger() == parameter;
 }

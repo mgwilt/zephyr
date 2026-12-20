@@ -11,13 +11,11 @@ internal readonly record struct SpanComparison(string Name, CilType Input, CilTy
     {
         if (method is not
             {
-                IsStatic: true, Arity: 1, RefKind: RefKind.None, ReturnType.SpecialType: SpecialType.System_Boolean,
                 Name: "SequenceEqual" or "StartsWith" or "EndsWith",
-                Parameters: [{ RefKind: RefKind.None } first, { RefKind: RefKind.None } second]
+                ReturnType.SpecialType: SpecialType.System_Boolean,
+                Parameters: [_, { RefKind: RefKind.None } second]
             } ||
-            !MethodContract.IsFrameworkType(method.ContainingType) ||
-            method.ContainingType.ToDisplayString() != "System.MemoryExtensions" ||
-            CilImage.ParameterType(first.Type) is not { IsSpan: true, EnumName: null, Element: not SignatureTypeCode.Boolean } input ||
+            CilImage.MemoryExtensionsInput(method) is not { } input ||
             CilImage.ParameterType(second.Type) is not { } pattern)
         {
             return null;
@@ -47,21 +45,13 @@ internal sealed partial class CilImage
             return null;
         }
 
-        CilType input = type;
-        BlobReader start = blob;
-        if (!ReadOnlySpanOfMethodParameter(ref blob))
+        if (ReadSpanInput(ref blob, type) is not { } input)
         {
-            blob = start;
-            if (!SpanOfMethodParameter(ref blob, "Span`1"))
-            {
-                return null;
-            }
-
-            input = type with { Kind = CilKind.Span };
+            return null;
         }
 
         CilType pattern = type;
-        start = blob;
+        BlobReader start = blob;
         if (!ReadOnlySpanOfMethodParameter(ref blob))
         {
             blob = start;

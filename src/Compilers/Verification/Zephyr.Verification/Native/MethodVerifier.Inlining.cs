@@ -102,6 +102,7 @@ internal sealed partial class MethodVerifier
         _expansion.Active.Remove(callee);
         _hasBulkWrite |= child._hasBulkWrite;
         _hasSpanComparison |= child._hasSpanComparison;
+        _hasSpanSearch |= child._hasSpanSearch;
         List<SourceReturn> returns = child._sourceReturns;
         if (returns.Count == 0)
         {

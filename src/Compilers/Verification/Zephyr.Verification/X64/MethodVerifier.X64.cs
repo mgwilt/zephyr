@@ -20,7 +20,7 @@ internal sealed partial class MethodVerifier
         X64Instruction[] code;
         try
         {
-            code = X64Instruction.Decode(bytes.AsSpan(), allowLoop: _sourceLoops.Count != 0 || _hasBulkWrite || _hasSpanComparison);
+            code = X64Instruction.Decode(bytes.AsSpan(), allowLoop: _sourceLoops.Count != 0 || HasBulkLoop);
         }
         catch (InvalidDataException error)
         {
@@ -119,7 +119,8 @@ internal sealed partial class MethodVerifier
                 registers[0] = Z.MkConcat(Z.MkExtract(63, 8, registers[0]), low);
                 return;
             case Op.Select:
-                Write(0, (BitVecExpr)Z.MkITE(TestX64(machine, op.Condition), Read(1), Read(0)));
+                Write(0, SearchPosition(machine, (BitVecExpr)Z.MkITE(TestX64(machine, op.Condition), Read(1), Read(0)),
+                    Read(0), uint.MaxValue));
                 return;
             case Op.SignHigh:
                 Write(2, SignHigh(Read(0)));
@@ -151,7 +152,7 @@ internal sealed partial class MethodVerifier
         Write(0, op.Operation switch
         {
             Op.Add => Z.MkBVAdd(left, right),
-            Op.Subtract => Z.MkBVSub(left, right),
+            Op.Subtract => SearchPosition(machine, Z.MkBVSub(left, right), right, 1),
             Op.Multiply => Z.MkBVMul(left, right),
             Op.And => Z.MkBVAND(left, right),
             Op.Or => Z.MkBVOR(left, right),

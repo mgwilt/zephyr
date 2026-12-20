@@ -24,7 +24,7 @@ internal sealed partial class Prover
     public void ObserveIndex(BitVecExpr index)
     {
         if (_positions.Count < 4 && index.SortSize == 32 &&
-            (index is BitVecNum || _hasPair && _loopIndices.Count == 0) && !_positions.Contains(index))
+            (index is BitVecNum || (_hasPair || _searches.Count != 0) && _loopIndices.Count == 0) && !_positions.Contains(index))
         {
             _positions.Add(index);
         }
@@ -91,7 +91,8 @@ internal sealed partial class Prover
         }
     }
 
-    private bool TryInstantiate(BoolExpr path, BoolExpr property, out BoolExpr reduced, out IndexedGoal? goal)
+    private bool TryInstantiate(BoolExpr path, BoolExpr property, BitVecExpr[] searches,
+        out BoolExpr reduced, out IndexedGoal? goal)
     {
         goal = null;
         reduced = property;
@@ -110,6 +111,7 @@ internal sealed partial class Prover
 
         BitVecExpr index = Context.MkBVConst("proof.index", 32);
         BitVecExpr? second = goals.Any(IsPair) ? Context.MkBVConst("proof.second", 32) : null;
+        int nested = 0;
         BoolExpr Instantiate(BoolExpr term, bool premise)
         {
             if (!IsIndex(term))
@@ -119,7 +121,31 @@ internal sealed partial class Prover
 
             // A goal over two independent views needs both coordinates.
             // A universal prefix hypothesis may describe either one.
-            BoolExpr At(BitVecExpr position) => (BoolExpr)((Quantifier)term).Body.SubstituteVars([position]);
+            BoolExpr At(BitVecExpr position)
+            {
+                BoolExpr body = (BoolExpr)((Quantifier)term).Body.SubstituteVars([position]);
+                if (premise)
+                {
+                    return body;
+                }
+
+                // A search in the body of a universal goal can itself
+                // depend on the index. A counterexample chooses both
+                // the element and its search result. Only open binders
+                // reached through the consequent of an implication.
+                while (body.IsImplies && body.Args is [BoolExpr guard, Quantifier
+                    { IsUniversal: true, BoundVariableSorts: [BitVecSort { Size: 32 }] } search])
+                {
+                    BitVecExpr result = Context.MkBVConst($"proof.position.{nested++}", 32);
+                    var predicate = (BoolExpr)search.Body.SubstituteVars([result]);
+                    body = predicate.IsImplies && predicate.Args is [BoolExpr definition, BoolExpr conclusion]
+                        ? Context.MkImplies(Context.MkAnd(guard, definition), conclusion)
+                        : Context.MkImplies(guard, predicate);
+                }
+
+                return body;
+            }
+
             if (IsPair(term))
             {
                 return At(Context.MkConcat(index, second ?? index));
@@ -140,6 +166,17 @@ internal sealed partial class Prover
                 foreach (BitVecExpr position in ObservedPairs())
                 {
                     facts = Context.MkAnd(facts, (BoolExpr)pair.Body.SubstituteVars([position]));
+                }
+            }
+        }
+
+        if (searches.Length != 0)
+        {
+            foreach (Quantifier predicate in premises.Where(p => IsIndex(p) && !IsPair(p)).Cast<Quantifier>())
+            {
+                foreach (BitVecExpr position in searches.Concat(_positions).Distinct())
+                {
+                    facts = Context.MkAnd(facts, (BoolExpr)predicate.Body.SubstituteVars([position]));
                 }
             }
         }
@@ -177,11 +214,11 @@ internal sealed partial class Prover
     // for each false predicate. True predicates hold at every chosen point,
     // so that assignment satisfies this weaker query as well. Only UNSAT
     // transfers back to the original. SAT always needs the full query.
-    private bool TryExpandPredicates(BoolExpr path, BoolExpr property, out BoolExpr reduced)
+    private bool TryExpandPredicates(BoolExpr path, BoolExpr property, BitVecExpr[] searches, out BoolExpr reduced)
     {
         const int MaxPredicates = 6;
         reduced = property;
-        if (_quantifiedViews.Count == 0 && _loopIndices.Count == 0)
+        if (_quantifiedViews.Count == 0 && _loopIndices.Count == 0 && searches.Length == 0)
         {
             return false;
         }
@@ -189,7 +226,7 @@ internal sealed partial class Prover
         var seen = new HashSet<Expr>();
         var predicates = new List<Quantifier>();
         Collect(property);
-        if (predicates.Count == 0)
+        if (predicates.Count == 0 && searches.Length == 0)
         {
             return false;
         }
@@ -204,7 +241,7 @@ internal sealed partial class Prover
             return false;
         }
 
-        var indices = new List<BitVecExpr>();
+        var indices = new List<BitVecExpr>(searches);
         // A search can return an index saved on an earlier iteration.
         // When the goal refers to that index outside a binder, include
         // the corresponding read as a candidate failure witness.

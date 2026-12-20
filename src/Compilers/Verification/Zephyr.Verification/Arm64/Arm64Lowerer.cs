@@ -485,6 +485,10 @@ internal sealed partial class Arm64Lowerer
                 {
                     SpanComparisonCall(comparison);
                 }
+                else if (_image.ResolveSpanSearch(index) is { } search)
+                {
+                    SpanSearchCall(search);
+                }
                 else if (_image.DirectCall(index) is { } callee)
                 {
                     InlineCall(callee);

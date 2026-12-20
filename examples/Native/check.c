@@ -437,6 +437,78 @@ static void check_commands(uint8_t *end)
     }
 }
 
+static void check_inbox_line(const uint8_t *data, int32_t n)
+{
+    int32_t first = 0, ready = 0, split = -1;
+    bool clean = n > 0;
+    for (int32_t i = 0; i < n; i++)
+    {
+        if (data[i] == '\n')
+        {
+            if (first == 0) first = i + 1;
+            ready = i + 1;
+        }
+        if (split < 0 && (data[i] == ' ' || data[i] == '\t')) split = i;
+        if (data[i] == 0 || data[i] == '\n' || data[i] == '\r') clean = false;
+    }
+    assert(zephyr_AgentInbox_Records_ReadyBytes(data, n) == ready);
+    // The C export relies on the caller to establish this precondition.
+    if (first != 0) assert(zephyr_AgentInbox_Records_NextBytes(data, n) == first);
+    assert(zephyr_AgentInbox_Records_Separator(data, n) == split);
+    assert(zephyr_AgentInbox_Records_SingleLine(data, n) == clean);
+
+    int expected = 0;
+    if (clean && split > 0 && split + 1 < n)
+    {
+        if (split == 4 && memcmp(data, "read", 4) == 0) expected = 1;
+        if (split == 11 && memcmp(data, "apply_patch", 11) == 0) expected = 2;
+    }
+    assert(zephyr_AgentInbox_Records_Classify(data, n) == expected);
+}
+
+static void check_inbox(uint8_t *page, size_t size)
+{
+    check_inbox_line(NULL, 0);
+    for (size_t n = 0; n <= 273; n++)
+    {
+        // For each length place the first or last byte against a guard.
+        // Include misses, repeated hits and separators in private arguments.
+        for (int side = 0; side < 2; side++)
+        {
+            uint8_t *data = side == 0 ? page : page + size - n;
+            if (n > 0) memset(data, 'x', n);
+            check_inbox_line(data, (int32_t)n);
+            if (n == 0) continue;
+            data[n / 2] = '\n';
+            check_inbox_line(data, (int32_t)n);
+            data[0] = data[n - 1] = '\n';
+            check_inbox_line(data, (int32_t)n);
+            memset(data, 'x', n);
+            data[n - 1] = ' ';
+            data[n / 3] = '\t';
+            check_inbox_line(data, (int32_t)n);
+        }
+    }
+
+    const char *requests[] = { "read x", "apply_patch\tpending diff" };
+    for (size_t i = 0; i < sizeof requests / sizeof requests[0]; i++)
+    {
+        size_t n = strlen(requests[i]);
+        uint8_t *data = page + size - n;
+        memcpy(data, requests[i], n);
+        for (size_t at = 0; at < n; at++)
+        {
+            uint8_t original = data[at];
+            for (int byte = 0; byte <= UINT8_MAX; byte++)
+            {
+                data[at] = (uint8_t)byte;
+                check_inbox_line(data, (int32_t)n);
+            }
+            data[at] = original;
+        }
+    }
+}
+
 static void check_guard_pages(void)
 {
     // Give both buffers their own page, separated and surrounded by
@@ -450,6 +522,7 @@ static void check_guard_pages(void)
     assert(mprotect(base + page, page, PROT_READ | PROT_WRITE) == 0);
     assert(mprotect(base + 3 * page, page, PROT_READ | PROT_WRITE) == 0);
     check_commands(base + 4 * page);
+    check_inbox(base + 3 * page, page);
     check_tool_names(base + 4 * page);
     memset(base + page, '\n', page);
     assert(mprotect(base + page, page, PROT_READ) == 0);

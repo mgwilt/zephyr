@@ -38,6 +38,7 @@ dotnet run --project examples/AgentHost -c Release --no-build
 dotnet run --project examples/AgentAllowance -c Release --no-build
 dotnet run --project examples/AgentCertificates -c Release --no-build
 dotnet run --project examples/AgentCommands -c Release --no-build
+dotnet run --project examples/AgentInbox -c Release --no-build
 dotnet run --project examples/AgentPlan -c Release --no-build
 dotnet run --project examples/AgentContext -c Release --no-build
 dotnet run --project examples/AgentDecisions -c Release --no-build
@@ -74,6 +75,8 @@ For continuous feedback, [watch a working copy](docs/build.md#watch-a-working-co
 The [ordered scheduling example](examples/AgentDecisions) proves relationships across named tuple fields, including the number of calls to run, their exact charge and the balance. Generated guards protect its public entry points. The same policy can run in .NET or as a [native library](docs/native.md#tuple-layout) called from C or C#.
 
 [AgentCommands](examples/AgentCommands) routes `read` and `apply_patch` by exact name. Follow [an agent's patch](examples/AgentCommands/README.md#review-an-agents-patch) through a prefix bug, a broken caller, a changed contract and a verified repair. The host checks 8,192 single-byte edits to the two names.
+
+[AgentInbox](examples/AgentInbox) reads chunked requests and logs only `Read`, `Review` or `Reject`. Run [the review](examples/AgentInbox/README.md#review-an-agents-patch) to catch merged requests, misplaced separators and a tool-name prefix bug. Then check an equivalent parser against the compiled code.
 
 [AgentPlan](examples/AgentPlan) checks the entire response from a plan reviewer before allowing a step. Try removing that scan. Zephyr shows why a valid index alone cannot justify the call, and the [standalone checker](docs/certificates.md#quantified-domains) checks the proof about every decision byte.
 

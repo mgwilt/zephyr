@@ -17,6 +17,8 @@
     <PropertyGroup>
       <_Claim>artifacts/obj/AgentCertificates/$(Configuration.ToLowerInvariant())/zephyr-native/AgentCertificates.native</_Claim>
       <_ClaimReport>artifacts/reports/claim-$(Configuration)</_ClaimReport>
+      <_InboxReport>artifacts/reports/inbox-$(Configuration)</_InboxReport>
+      <_InboxBinary>artifacts/bin/AgentInbox/$(Configuration.ToLowerInvariant())/AgentInbox.dll</_InboxBinary>
       <_PlanReport>artifacts/reports/plan-$(Configuration)</_PlanReport>
       <_PlanBinary>artifacts/bin/AgentPlan/$(Configuration.ToLowerInvariant())/AgentPlan.dll</_PlanBinary>
     </PropertyGroup>
@@ -32,6 +34,8 @@
     <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentDispatch/$(Configuration.ToLowerInvariant())/AgentDispatch.dll" />
     <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentEnvelope/$(Configuration.ToLowerInvariant())/AgentEnvelope.dll" />
     <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentFrames/$(Configuration.ToLowerInvariant())/AgentFrames.dll" />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/Zephyr.ProofChecker/$(Configuration.ToLowerInvariant())/zephyr-check.dll $(_InboxReport).proof.json $(_InboxReport).rup.json --binary $(_InboxBinary) --lock examples/AgentInbox/contracts.lock.json" />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet $(_InboxBinary)" />
     <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentJournal/$(Configuration.ToLowerInvariant())/AgentJournal.dll" />
     <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentLeases/$(Configuration.ToLowerInvariant())/AgentLeases.dll" />
     <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentRunner/$(Configuration.ToLowerInvariant())/AgentRunner.dll" />

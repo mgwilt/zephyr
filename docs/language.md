@@ -535,6 +535,32 @@ static verified bool IsRead(ReadOnlySpan<byte> name)
 
 [AgentCommands](../examples/AgentCommands) shows why a prefix alone cannot identify a tool and how to compare a complete reviewed proposal with its pending version. See [native comparisons](native.md#span-comparisons) for machine-code checks.
 
+### Span searches
+
+Use `System.MemoryExtensions` on `Span<T>` and `ReadOnlySpan<T>` with a built-in integral element type or `char`. The following scalar overloads work in implementations, contracts, models and checked guards.
+
+| Desired result | One scalar key | Two or three scalar keys |
+| --- | --- | --- |
+| First matching index | [`IndexOf`](https://learn.microsoft.com/en-us/dotnet/api/system.memoryextensions.indexof?view=net-10.0) | [`IndexOfAny`](https://learn.microsoft.com/en-us/dotnet/api/system.memoryextensions.indexofany?view=net-10.0) |
+| Last matching index | [`LastIndexOf`](https://learn.microsoft.com/en-us/dotnet/api/system.memoryextensions.lastindexof?view=net-10.0) | [`LastIndexOfAny`](https://learn.microsoft.com/en-us/dotnet/api/system.memoryextensions.lastindexofany?view=net-10.0) |
+| Any match | [`Contains`](https://learn.microsoft.com/en-us/dotnet/api/system.memoryextensions.contains?view=net-10.0) | [`ContainsAny`](https://learn.microsoft.com/en-us/dotnet/api/system.memoryextensions.containsany?view=net-10.0) |
+
+The index counts elements from the start of the supplied view. A miss, including an empty input, gives −1 or `false`. Repeated keys have no effect. A `char` search sees UTF-16 code units. A byte search sees individual bytes, including embedded zeros.
+
+```csharp
+[Total, Pure, NoAlloc]
+static verified int NextRecord(ReadOnlySpan<byte> data)
+    requires data.Contains((byte)'\n');
+    ensures result > 0 && result <= data.Length;
+    ensures data[result - 1] == '\n';
+    ensures ForAll(data, (i, b) => i >= result - 1 || b != '\n');
+    => data.IndexOf((byte)'\n') + 1;
+```
+
+The last clause rules out skipping an earlier newline. The precondition rules out a missing one. When absence is legal, test the returned index before indexing or slicing. To retain an incomplete suffix, search from the other end as in [AgentInbox](../examples/AgentInbox).
+
+The whole view must be readable and initialized. A known first match does not permit exposing uninitialized stack cells or a region under an active writer. `old(data.IndexOf(key))` searches the entry snapshot. Overloads taking a subsequence, a collection of candidates, `SearchValues<T>`, a comparer or a `StringComparison` remain outside this model. See [search semantics](verification.md#span-searches) and [native validation](native.md#span-searches).
+
 ### Moves and scoped borrows
 
 The [envelope example](../examples/AgentHandoff/Envelope.zcs) transfers a work buffer, lends the header to a writer and shares the payload with a reader. At the end of the block, the owner can read the header again.

@@ -24,10 +24,11 @@ internal sealed partial class Prover
 
         // A failed preservation goal usually observes the element at the
         // cursor. At loop exit that same cursor is one past the element.
-        // An adjacent pair needs position one even for a single view.
+        // A search may distinguish the first and last hits or depend
+        // on a key read at position one, even outside an explicit loop.
         return TryPosition(0, 0, out witness) ||
-            _loopIndices.Count > 0 && (TryPosition(0, 1, out witness) ||
-                TryPosition(1, 1, out witness));
+            _loopIndices.Count > 0 && TryPosition(0, 1, out witness) ||
+            (_loopIndices.Count > 0 || _nextSearch > 0) && TryPosition(1, 1, out witness);
 
         bool TryPosition(int position, int cursor, out Dictionary<string, string>? example)
         {
@@ -209,7 +210,10 @@ internal sealed partial class Prover
             bool pair = IsPair(term);
             BitVecExpr position = pair ? Context.MkConcat(goal.Index, goal.Second!) : goal.Index;
             Expr proposition = term.Body.SubstituteVars([position]).Simplify();
-            if (!model.Evaluate(proposition, true).IsFalse)
+            // A nested predicate can remain quantified in the model.
+            // A single negated goal already identifies the failing term.
+            if (!model.Evaluate(proposition, true).IsFalse &&
+                (goal.Terms.Length != 1 || Conjuncts(goal.Conclusion).Skip(1).Any()))
             {
                 continue;
             }

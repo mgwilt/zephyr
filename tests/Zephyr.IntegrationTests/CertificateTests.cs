@@ -239,6 +239,62 @@ public sealed class CertificateTests : CliFixture
     }
 
     [Fact]
+    public async Task ReplaysASearchWithADifferentKeyForEachElement()
+    {
+        string source = FilePath("Keys.zcs");
+        string archive = FilePath("keys.json");
+        string certificate = FilePath("keys.rup.json");
+        File.WriteAllText(source, """
+            using System;
+            using Zephyr;
+            using static Zephyr.Contract;
+            public static class Keys
+            {
+                static verified bool Each(int[] data)
+                    requires data != null;
+                    ensures ForAll(data, value => data.AsSpan().Contains(value));
+                    ensures ForAll(data, (i, value) => data.AsSpan().IndexOf(value) <= i);
+                    => true;
+            }
+            """);
+        string[] options = [source, "--all", "--il", "--checked", "--evidence", archive, "--certificate", certificate];
+        await Run(0, ["verify", .. options]);
+        await Run(0, ["replay", .. options]);
+        Standalone(0, archive, certificate);
+    }
+
+    [Theory]
+    [InlineData("linux-arm64")]
+    [InlineData("linux-x64")]
+    public async Task ChecksSearchPositionsUsedToComputeALaterAddress(string target)
+    {
+        string source = FilePath("Fields.zcs");
+        string archive = FilePath("fields.json");
+        string certificate = FilePath("fields.rup.json");
+        string binary = FilePath("fields.o");
+        string bindings = FilePath("Fields.g.cs");
+        File.WriteAllText(source, """
+            using System;
+            using Zephyr;
+            public static class Fields
+            {
+                [Total, Pure, NoAlloc]
+                static verified int Split(ReadOnlySpan<byte> line)
+                    requires line.IndexOf((byte)'=') >= 0;
+                    ensures result >= -1;
+                    => line[(line.IndexOf((byte)'=') + 1)..].IndexOfAny((byte)9, (byte)32);
+            }
+            """);
+        string[] options = [source, "--all", "--target", target, "--checked",
+            "--evidence", archive, "--certificate", certificate, "--bindings", bindings];
+        await Run(0, ["native", .. options, "-o", binary]);
+        await Run(0, ["replay", .. options, "--binary", binary]);
+        JsonElement report = Standalone(0, archive, certificate, "--binary", binary, "--bindings", bindings);
+        Assert.True(report.GetProperty("quantifiedDomains").GetInt32() > 0);
+        Assert.Contains("The decoded counter recovers the search position", File.ReadAllText(archive));
+    }
+
+    [Fact]
     public async Task BindsAStatefulGateToItsReviewedLockAndGeneratedInterop()
     {
         string archive = FilePath("claim.proof.json");

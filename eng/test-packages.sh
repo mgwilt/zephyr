@@ -108,7 +108,7 @@ build_policy_consumer() {
     local project="$1" folder="$2"
     local source="$root/examples/$project"
     mkdir -p "$folder/Policy"
-    cp "$source"/{Program.cs,contracts.lock.json} "$folder/"
+    cp "$source"/*.cs "$source/contracts.lock.json" "$folder/"
     cp "$source"/Policy/*.zcs "$folder/Policy/"
     sed -e 's|<Import Project=.*|<ItemGroup><PackageReference Include="Zephyr.Sdk" Version="0.1.0" /></ItemGroup>|' \
         -e 's|$(ArtifactsPath)|$(MSBuildProjectDirectory)|g' \
@@ -131,6 +131,12 @@ build_policy_consumer AgentPlan plan
     --binary plan/bin/Release/net10.0/AgentPlan.dll --lock plan/contracts.lock.json --json > plan/checked.json
 grep -Fq '"quantifiedDomains":1' plan/checked.json
 dotnet plan/bin/Release/net10.0/AgentPlan.dll
+
+# This consumer has two host files and a verified kernel using span searches.
+build_policy_consumer AgentInbox inbox
+"$work/tool/zephyr-check" inbox/reports/inbox-Release.proof.json inbox/reports/inbox-Release.rup.json \
+    --binary inbox/bin/Release/net10.0/AgentInbox.dll --lock inbox/contracts.lock.json
+dotnet inbox/bin/Release/net10.0/AgentInbox.dll
 
 # Verify a second assembly using the actual ProjectReference implementation.
 # A successful publication must not ship the companion's source text.
@@ -188,15 +194,18 @@ cat > Native.csproj <<'EOF'
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Zephyr.Sdk" Version="0.1.0" />
-    <ZephyrNativeCompile Include="*.zcs" />
+    <ZephyrNativeCompile Include="examples/**/*.zcs" />
   </ItemGroup>
 </Project>
 EOF
-# Keep the standalone consumer in sync when NativeClient adds another verified input.
+# Preserve the layout relative to NativeClient. Unrelated kernels can have
+# the same filename, such as AgentInbox and NativeBuffers' Records.zcs.
 cat > "$work/StageNativeInputs.targets" <<'EOF'
 <Project>
   <Target Name="StageNativeInputs">
-    <Copy SourceFiles="@(ZephyrNativeCompile);Program.cs" DestinationFolder="$(StageDirectory)" />
+    <Copy SourceFiles="Program.cs" DestinationFolder="$(StageDirectory)" />
+    <Copy SourceFiles="@(ZephyrNativeCompile)"
+          DestinationFiles="@(ZephyrNativeCompile->'$(StageDirectory)/examples/NativeClient/%(Identity)')" />
   </Target>
 </Project>
 EOF
@@ -214,10 +223,11 @@ if [[ "$(uname -s)-$(uname -m)" == Darwin-arm64 ]]; then
 elif [[ "$(uname -s)-$(uname -m)" == Linux-x86_64 ]]; then
     target=linux-x64
 fi
-"$work/tool/zephyr" replay ./*.zcs --checked --all --target "$target" --binary "$prefix.o" \
+"$work/tool/zephyr" replay ./examples --checked --all --target "$target" --binary "$prefix.o" \
     --bindings "$prefix.g.cs" --evidence native.proof.json
-sed 's/ensures result == next;/ensures result != next;/' Channels.zcs > Channels.tmp
-mv Channels.tmp Channels.zcs
+channels=examples/NativeClient/Channels.zcs
+sed 's/ensures result == next;/ensures result != next;/' "$channels" > Channels.tmp
+mv Channels.tmp "$channels"
 if dotnet build Native.csproj -c Release --no-restore -m:1 --nologo -p:RunAnalyzers=false > rejected.log 2>&1; then
     echo "A broken native contract passed verification." >&2
     exit 1

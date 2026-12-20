@@ -11,7 +11,7 @@ internal sealed partial class MethodVerifier
     private Value CompareSpan(string operation, BufferView input, Value pattern, State state, Location location,
         bool specification)
     {
-        _hasSpanComparison |= !specification;
+        _hasSpanComparison |= !specification || _activeModels.Count != 0;
         BufferView? other = pattern.Buffer;
         BitVecExpr length = other?.Length ?? Z.MkBV(1, 32);
         bool bulk = (input.Snapshot ?? state.Memory[input.Element]) is Lambda ||

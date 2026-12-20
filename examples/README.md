@@ -7,10 +7,11 @@ Run commands from the repository root after `./build.sh` or `build.cmd`. The exa
 | Example | What to inspect | Run |
 | --- | --- | --- |
 | [AgentWorkflow](AgentWorkflow/TASK.md) | Reproduce an overflow, hold the postconditions fixed, repair the method and replay its evidence | `./zephyr verify examples/AgentWorkflow/Repair.zcs --il --lock examples/AgentWorkflow/contracts.lock.json` |
-| [AgentCompiler](AgentCompiler/README.md) | Review an Arm64 change and edits to the proof checker. Catch a stale DLL, changed truth table, overflowing integer and overlapping table bytes | `./examples/AgentCompiler/review.sh` |
+| [AgentCompiler](AgentCompiler/README.md) | Review an Arm64 change and edits to the proof checker. Catch a stale DLL, changed truth table, overflowing integer, wrong sign bit and overlapping table bytes | `./examples/AgentCompiler/review.sh` |
 | [AgentAllowance](AgentAllowance) | Reuse named bounds across token grants and queue windows. Let an agent tune batching while preserving capacity and progress | `dotnet run --project examples/AgentAllowance -c Release --no-build` |
 | [AgentCertificates](AgentCertificates) | Have an agent change a single-use patch policy. Verify the native object, generated bindings and lock, then check the archived logic without a solver | `dotnet run --project examples/AgentCertificates -c Release --no-build` |
 | [AgentCommands](AgentCommands) | Catch a prefix bug in a command parser, follow the error into a caller and prove a repair equivalent | `./examples/AgentCommands/review.sh` |
+| [AgentInbox](AgentInbox) | Keep partial requests between reads. Verify the first and last terminators, classify without logging arguments and review a parser rewrite | `./examples/AgentInbox/review.sh` |
 | [AgentPlan](AgentPlan) | Reject a malformed approval anywhere in a plan. Independently check the caller's proof and the private helper's quantified precondition | `./examples/AgentPlan/review.sh` |
 | [AgentUpgrade](AgentUpgrade) | Review a wider input domain while retaining previous budget guarantees | `./zephyr refine examples/AgentUpgrade/Reviewed.zcs examples/AgentUpgrade/Expanded.zcs --lock examples/AgentUpgrade/contracts.lock.json --il` |
 | [AgentEvents](AgentEvents) | Check byte framing, count completed lines, and [validate before rewriting](AgentEvents/Normalization.zcs) in two passes | `./zephyr verify examples/AgentEvents --all --target linux-x64` |

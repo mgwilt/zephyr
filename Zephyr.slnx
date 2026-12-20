@@ -21,6 +21,7 @@
     <Project Path="examples/AgentEnvelope/AgentEnvelope.csproj" />
     <Project Path="examples/AgentFrames/AgentFrames.csproj" />
     <Project Path="examples/AgentHost/AgentHost.csproj" />
+    <Project Path="examples/AgentInbox/AgentInbox.csproj" />
     <Project Path="examples/AgentJournal/AgentJournal.csproj" />
     <Project Path="examples/AgentLeases/AgentLeases.csproj" />
     <Project Path="examples/AgentLibraries/Policy/AgentPolicy.csproj" />

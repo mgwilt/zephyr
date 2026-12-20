@@ -31,6 +31,9 @@ public sealed class BindingValidationTests
             public static verified int Read(ReadOnlySpan<byte> message)
                 requires message.SequenceEqual("re\"ad\r\n\0"u8);
                 => message.Length;
+            public static verified int Split(ReadOnlySpan<byte> message)
+                requires message.IndexOf((byte)10) == 0;
+                => message[0];
             public static verified void Copy(Span<int> source, exclusive Span<int> output)
                 requires source.Length > 0 && output.Length > 0;
                 requires source[0] >= 1;
@@ -104,6 +107,7 @@ public sealed class BindingValidationTests
     [InlineData("!global::System.MemoryExtensions.Overlaps<int>(arg1, arg0)", "true")]
     [InlineData("arg1 <= (arg0).@Limit", "arg1 <= (arg0).@Used")]
     [InlineData("SequenceEqual<byte>(", "StartsWith<byte>(")]
+    [InlineData("IndexOf<byte>(", "LastIndexOf<byte>(")]
     [InlineData("\"re\\\"ad\\r\\n\\0\"u8", "\"re\\\"ad\\r\\n\"u8")]
     public void ChangedDomainProducesAConcreteWitness(string before, string after)
     {

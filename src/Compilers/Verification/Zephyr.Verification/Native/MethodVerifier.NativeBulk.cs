@@ -12,12 +12,18 @@ internal sealed partial class MethodVerifier
     // source or CIL loop. Accept only a straight-line scalar body with
     // one conditional back edge and no jumps into its interior.
     private bool _hasBulkWrite;
+    private bool HasBulkLoop => _hasBulkWrite || _hasSpanComparison || _hasSpanSearch;
     private readonly Dictionary<int, int> _bulkLoops = [];
 
     private const int NoWrite = -1;
     private const int NotScalar = -2;
 
     private static ulong Slot(int index) => 1UL << index;
+
+    private BitVecExpr SearchPosition(Machine machine, BitVecExpr value, BitVecExpr right, uint constant) =>
+        _hasSpanSearch && machine.Transfers == null && value.SortSize == 32 &&
+        right.Simplify() is BitVecNum number && number.UInt64 == constant
+            ? _prover.RecoverPosition(value, _method.Location) : value;
 
     // Register allocation may put the countdown in any volatile register
     // or red-zone slot. Look for the only updated value that is read before
@@ -44,7 +50,7 @@ internal sealed partial class MethodVerifier
 
     private bool IsBulkLoop(NativeControl[] code, int start, int branch, List<(int Pc, int Target)> edges)
     {
-        if (!_hasBulkWrite && !_hasSpanComparison || code[branch].Condition == null ||
+        if (!HasBulkLoop || code[branch].Condition == null ||
             edges.Any(e => e.Target > start && e.Target <= branch))
         {
             return false;
@@ -69,7 +75,7 @@ internal sealed partial class MethodVerifier
         Action<Machine, int> execute, Func<Machine, int, BoolExpr> test)
     {
         if (machine.VectorAccesses != null || machine.Search != null || machine.Reduced != null ||
-            _nativeBuffers.Count == 0 && !_hasSpanComparison)
+            _nativeBuffers.Count == 0 && !_hasSpanComparison && !_hasSpanSearch)
         {
             throw NativeFailure("A bulk loop needs scalar registers and span storage.");
         }
@@ -125,9 +131,10 @@ internal sealed partial class MethodVerifier
 
         BitVecExpr next = Z.MkBVSub(remaining, one);
         BoolExpr again = test(step, code[branch].Condition!.Value);
-        bool comparison = _hasSpanComparison &&
+        bool search = _hasSpanSearch && step.Transfers is [] or [{ Store: false }];
+        bool comparison = !search && _hasSpanComparison &&
             step.Transfers is [] or [{ Store: false }] or [{ Store: false }, { Store: false }];
-        if (!comparison && step.Transfers is not ([{ Store: true }] or [{ Store: false }, { Store: true }]))
+        if (!comparison && !search && step.Transfers is not ([{ Store: true }] or [{ Store: false }, { Store: true }]))
         {
             throw NativeFailure("Expected a transfer or a read-only span comparison.");
         }
@@ -135,12 +142,15 @@ internal sealed partial class MethodVerifier
         // Infer offsets and direction from decoded accesses. These are
         // only candidates. Substitute entry values to remove all fresh
         // step symbols and prove the result for an arbitrary iteration.
-        bool descending = comparison;
-        if (!comparison)
+        bool descending = comparison || step.Transfers.Count == 0;
+        if (!descending)
         {
             BitVecExpr offset = step.Transfers[^1].Offset;
-            Expr atZero = offset.Substitute(remaining, zero);
-            descending = Z.MkBVAdd((BitVecExpr)atZero, remaining).Simplify().Equals(offset.Simplify());
+            BitVecExpr atZero = (BitVecExpr)offset.Substitute(remaining, zero);
+            // Compare values at adjacent positions to avoid relying on
+            // the simplifier's ordering of symbolic additions. CheckView
+            // proves the inferred direction for every remaining count.
+            descending = Z.MkEq(Z.MkBVAdd(atZero, one), offset.Substitute(remaining, one)).Simplify().IsTrue;
         }
 
         BitVecExpr index = descending ? next : Z.MkBVSub(count, remaining);
@@ -150,6 +160,12 @@ internal sealed partial class MethodVerifier
         Expr[] variables = [.. unknown];
         Expr[] values = [.. initial];
         BitVecExpr updated = Z.MkExtract(31, 0, step.Registers[cursor]);
+        if (search)
+        {
+            CheckScalarSearch();
+            return;
+        }
+
         if (comparison)
         {
             CheckComparison();
@@ -220,6 +236,39 @@ internal sealed partial class MethodVerifier
         // the entire resulting store and the observable return value.
         ReplaceRegion(machine.State, destination, replacement);
         ExitLoop();
+
+        // A read-only search can terminate early at any position. Infer
+        // both its stopping condition and the value left in the counter
+        // from the decoded instructions. A comparison with a literal can
+        // also have this shape, with a fixed negative exit value.
+        void CheckScalarSearch()
+        {
+            if (step.Transfers is [var load])
+            {
+                CheckView(load);
+            }
+
+            BitVecExpr candidate = (BitVecExpr)updated.Substitute(variables[1..^1], values[1..^1]);
+            // An index search encodes the remaining count by negating
+            // it. A literal comparison can instead leave a fixed -1.
+            // Accept the more general negative exit when both shapes
+            // can occur and retain its exact value in that case.
+            BoolExpr stopped = _hasSpanComparison ? Z.MkBVSLT(updated, zero) : Z.MkEq(updated, Z.MkBVNeg(remaining));
+            Prove(step.State, Z.MkAnd(Z.MkEq(updated, candidate),
+                Z.MkOr(Z.MkEq(updated, next), stopped),
+                Z.MkEq(again, Z.MkBVSGT(updated, zero))),
+                "the search stops with a negative value or advances exactly one position");
+
+            // There are no writes. The entry memory is still current.
+            BitVecExpr transition = (BitVecExpr)candidate.Substitute(arbitrary, original);
+            BitVecExpr Remaining(BitVecExpr i) => descending ? Z.MkBVAdd(i, one) : Z.MkBVSub(count, i);
+            BitVecExpr At(BitVecExpr i) => (BitVecExpr)transition.Substitute(remaining, Remaining(i));
+            BitVecExpr found = _prover.Find(machine.State, count, descending, i => Z.MkBVSLT(At(i), zero), _method.Location);
+            BitVecExpr value = _hasSpanComparison ? At(found) : Z.MkBVNeg(Remaining(found));
+            BitVecExpr exit = (BitVecExpr)Z.MkITE(Z.MkBVSLT(found, zero), zero, value);
+            ExitLoop();
+            machine.Registers[cursor] = Z.MkConcat(Z.MkExtract(63, 32, machine.Registers[cursor]), exit);
+        }
 
         // A comparison has no writes. Each step must either decrement
         // the positive counter on a match or leave -1 on a mismatch. Thus

@@ -147,7 +147,7 @@ public static verified ushort RetryDelayMs(byte attempt)
 
 The [CIL check](verification.md#fixed-span-storage) first validates the embedded bytes. Then the [lowerer](../src/Compilers/Verification/Zephyr.Verification/Arm64/Arm64Lowerer.Tables.cs) places up to eight bytes at a time into instruction immediates. A lookup selects a word, shifts the element into place and applies its signed or unsigned interpretation. The [encoder](../src/Compilers/Verification/Zephyr.Verification/Verified/TableEncoding.zcs) has its own proof. The native validator decodes the emitted instructions and compares their behavior with the source. [Tests](../tests/Zephyr.Tests/NativeTableTests.cs) flip a bit in an immediate on each architecture, even for a method with no postcondition.
 
-Tables support indexing, slicing, `foreach`, `CopyTo`, `TryCopyTo` and inlined helpers. Byte tables also support binary field reads. These rules apply to [UTF-8 literals](language.md#utf-8-literals), including concatenations. Code size grows with table length at each lookup. Use a span argument for large data sets. Mutable span literals and tables with runtime elements still need the managed path.
+Tables support indexing, slicing, [searches](#span-searches), `foreach`, `CopyTo`, `TryCopyTo` and inlined helpers. Byte tables also support binary field reads. These rules apply to [UTF-8 literals](language.md#utf-8-literals), including concatenations. Code size grows with table length at each lookup. Use a span argument for large data sets. Mutable span literals and tables with runtime elements still need the managed path.
 
 ### Span comparisons
 
@@ -156,6 +156,14 @@ The [lowerer](../src/Compilers/Verification/Zephyr.Verification/Arm64/Arm64Lower
 For two variable-length views, the loop visits the selected windows from the end. A match decrements the count. A mismatch sets it to -1. Zero means every element matched. The [loop validator](../src/Compilers/Verification/Zephyr.Verification/Native/MethodVerifier.NativeBulk.cs) checks one arbitrary positive remaining count, arbitrary register contents for temporary values and arbitrary memory. It proves the corresponding element offsets, the transition and the exact back edge. The loop must issue no stores. For a table operand the validator derives the comparison from the decoded immediates and proves independence from scratch values. At exit the resulting predicate must agree with the C# method.
 
 The [mutation tests](../tests/Zephyr.Tests/NativeSpanComparisonTests.cs) reverse the mismatch condition, change the loop exit and replace an equality test with a length bound. The [C client](../examples/Native/check.c) checks the last accessible byte of a page. Runtime depends on the data. This comparison offers no timing guarantee.
+
+### Span searches
+
+The [lowerer](../src/Compilers/Verification/Zephyr.Verification/Arm64/Arm64Lowerer.SpanSearches.cs) emits a scalar loop for the [supported framework searches](language.md#span-searches) on both architectures. An empty view skips the loop. With `r` elements remaining in a view of length `n`, a forward scan inspects `n - r` and a reverse scan inspects `r - 1`. Keys are compared at the element width. A miss leaves `r - 1` and a hit leaves `-r`. Only a positive count repeats. At exit a negative value identifies the matching position. Zero represents exhaustion.
+
+The [validator](../src/Compilers/Verification/Zephyr.Verification/Native/MethodVerifier.NativeBulk.cs) derives the read position, stop test and counter transition from the decoded operations. For an arbitrary positive remaining count it checks the load, rules out writes, checks the branch condition and proves the transition independent of temporary registers. It reconstructs the first stop in traversal order on the unchanged entry memory. For packed tables, the decoded lookup can use only registers. A method mixing comparisons with searches can also contain a comparison that exits with a fixed negative marker. The validator preserves its exact value.
+
+The [position proof](../src/Compilers/Verification/Zephyr.Verification/Symbolic/Prover.Search.cs) can replace the final register arithmetic with a search index only after checking equality for every possible result, including −1. A second search can then use that index to compute a slice. The final result and memory must still match the C# implementation. [Mutation tests](../tests/Zephyr.Tests/NativeSpanSearchTests.cs) reverse the traversal or a conditional instruction without changing the source. The [C tests](../examples/Native/check.c) place the ends of the [inbox](../examples/AgentInbox) against guard pages.
 
 ### Overlapping span operations
 

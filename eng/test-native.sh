@@ -15,7 +15,8 @@ inputs=(examples/Native examples/AgentPolicies/ToolPolicy.zcs examples/AgentPoli
         examples/Buffers/Copy.zcs examples/Buffers/Redaction.zcs examples/AgentBufferReview/Reference.zcs
         examples/NativeBuffers examples/AgentRules examples/AgentAccounting examples/AgentCommands/Policy
         examples/AgentEnvelope/Policy
-        examples/AgentEvents examples/AgentFrames/Policy examples/AgentHandoff examples/AgentReplay examples/AgentStream
+        examples/AgentEvents examples/AgentFrames/Policy examples/AgentHandoff examples/AgentInbox/Policy
+        examples/AgentReplay examples/AgentStream
         examples/AgentProofs examples/AgentPermissions examples/AgentQuotas examples/AgentLeases/Policy
         examples/AgentAllowance/Policy examples/AgentDecisions/Policy "$dispatch/Dispatch.zcs" examples/NativeTuples)
 for target in linux-arm64 osx-arm64 linux-x64; do

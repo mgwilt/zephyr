@@ -113,6 +113,37 @@ public sealed class CilGuardTests
     }
 
     [Fact]
+    public void RejectsAChangedTerminatorInTheCompiledWrapper()
+    {
+        const string Code = """
+            using System;
+            using Zephyr;
+            public static partial class Budget
+            {
+                [CheckedEntryPoint, Total, Pure, NoAlloc]
+                private static verified int First(ReadOnlySpan<byte> data)
+                    requires data.Contains((byte)10);
+                    ensures result >= 0;
+                    => data.IndexOf((byte)10);
+            }
+            """;
+        const string Wrapper = """
+            public static int FirstChecked(System.ReadOnlySpan<byte> data)
+            {
+                if (!System.MemoryExtensions.Contains<byte>(data, 10))
+                    throw new System.ArgumentException("Rejected");
+                return First(data);
+            }
+            """;
+        Assert.True(Check(Wrapper, Code).Success);
+        var result = Check(Wrapper.Replace("data, 10", "data, 13"), Code);
+        var failure = Assert.Single(result.Diagnostics);
+        Assert.Equal("ZPH4003", failure.Code);
+        Assert.NotNull(failure.Counterexample);
+        Assert.Empty(result.VerifiedImage);
+    }
+
+    [Fact]
     public void GuardCannotCycleEvenForRejectedInputs()
     {
         var result = Check(Guard.Replace("throw new System.ArgumentException(\"Rejected\");", "while (true) { }"));
