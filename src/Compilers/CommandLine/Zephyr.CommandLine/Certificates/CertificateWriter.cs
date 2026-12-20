@@ -44,10 +44,10 @@ internal static class CertificateWriter
         }
 
         var result = new Certificate(Certificate.Format, evidence.Digest, [.. proofs]);
-        byte[] bytes = result.Serialize();
+        byte[] bytes = result.Serialize(token);
         // Check exactly the bytes that will be published. Generation is
         // fallible and does not authorize a proof on its own.
-        Certificate.Parse(bytes).Check(evidence, token);
+        Certificate.Parse(bytes, token).Check(evidence, token);
         return bytes;
     }
 }

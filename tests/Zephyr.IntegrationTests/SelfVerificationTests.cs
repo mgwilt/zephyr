@@ -43,9 +43,11 @@ public sealed class SelfVerificationTests : CliFixture
         }
     }
 
-    private string CopyVerifierSources()
+    private string CopyVerifierSources() => CopyCompilerSources("Verification", "Zephyr.Verification");
+
+    private string CopyCompilerSources(string area, string project)
     {
-        string directory = Path.Combine(Root, "src", "Compilers", "Verification", "Zephyr.Verification", "Verified");
+        string directory = Path.Combine(Root, "src", "Compilers", area, project, "Verified");
         foreach (string source in Directory.GetFiles(directory, "*.zcs"))
         {
             File.Copy(source, FilePath(Path.GetFileName(source)));
@@ -114,13 +116,26 @@ public sealed class SelfVerificationTests : CliFixture
     }
 
     [Fact]
+    public async Task RejectsAFifthGroupThatWouldDiscardAnOverflowingBit()
+    {
+        string reviewed = CopyCompilerSources("Proofs", "Zephyr.ProofChecking");
+        string candidate = FilePath("ProofEncoding.zcs");
+        File.WriteAllText(candidate, File.ReadAllText(candidate).Replace("input[4] > 15",
+            "input[4] > 16", StringComparison.Ordinal));
+        Execution broken = await Run(1, "verify", FilePath("."), "--all", "--lock", reviewed, "--format", "agent");
+        JsonElement failure = Assert.Single(broken.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2001", failure.GetProperty("code").GetString());
+        Assert.Contains("ProofEncoding.Read", failure.GetProperty("method").GetString());
+        Assert.Equal("16", failure.GetProperty("counterexample").GetProperty("input[4]").GetString());
+    }
+
+    [Fact]
     public async Task RejectsGateEditsAndChangesToTheTruthTables()
     {
-        string directory = Path.Combine(Root, "src", "Compilers", "Proofs", "Zephyr.ProofChecking", "Verified");
+        string reviewed = CopyCompilerSources("Proofs", "Zephyr.ProofChecking");
         string gate = FilePath("GateEncoding.zcs");
-        string original = File.ReadAllText(Path.Combine(directory, "GateEncoding.zcs"));
-        string[] arguments = ["verify", gate, Path.Combine(directory, "ClauseRules.zcs"),
-            "--lock", Path.Combine(directory, "contracts.lock.json"), "--all", "--il", "--format", "agent"];
+        string original = File.ReadAllText(gate);
+        string[] arguments = ["verify", FilePath("."), "--lock", reviewed, "--all", "--il", "--format", "agent"];
 
         // A sign error in a consensus clause can rule out valid
         // assignments without making a single clause malformed.

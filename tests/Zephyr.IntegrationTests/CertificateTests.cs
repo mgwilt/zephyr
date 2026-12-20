@@ -40,6 +40,34 @@ public sealed class CertificateTests : CliFixture
     }
 
     [Fact]
+    public async Task PackedProofsUndergoTheSameResolutionChecksAsPlainSteps()
+    {
+        string source = FilePath("Budget.zcs");
+        string archive = FilePath("budget.json");
+        string certificate = FilePath("budget.rup.json");
+        File.WriteAllText(source, """
+            static class Policy
+            {
+                static verified int Limit(int value) ensures result >= 0; => value < 0 ? 0 : value;
+            }
+            """);
+        string[] options = [source, "--all", "--il", "--evidence", archive, "--certificate", certificate];
+        await Run(0, ["verify", .. options]);
+        Certificate original = Certificate.Parse(File.ReadAllBytes(certificate));
+        Assert.Equal(Certificate.Format, original.Schema);
+        Certificate packed = original with { Schema = Certificate.PackedFormat };
+        File.WriteAllBytes(certificate, packed.Serialize());
+        Standalone(0, archive, certificate);
+        await Run(0, ["replay", .. options]);
+
+        QueryProof refutation = packed.Proofs.First(proof => proof.Steps != null);
+        refutation.Steps![^1][^1] = int.MaxValue;
+        File.WriteAllBytes(certificate, packed.Serialize());
+        Assert.Contains("hint", Standalone(1, archive, certificate).GetProperty("error").GetString());
+        Assert.Contains("ZPH3008", (await Run(1, ["replay", .. options])).Output);
+    }
+
+    [Fact]
     public async Task MalformedUnicodeProducesStructuredFailures()
     {
         string archive = FilePath("policy.proof.json");

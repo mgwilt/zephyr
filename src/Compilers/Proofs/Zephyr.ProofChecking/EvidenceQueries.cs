@@ -16,7 +16,7 @@ internal sealed record EvidenceQueries(
     string? LockDigest,
     IReadOnlyList<EvidenceQuery> Queries)
 {
-    private const int MaxQueries = 10_000;
+    internal const int MaxQueries = 10_000;
     internal const int MaxBytes = 32 * 1024 * 1024;
 
     internal static byte[] ReadFile(string path)
@@ -136,7 +136,7 @@ internal sealed record EvidenceQueries(
 
 internal sealed record EvidenceQuery(string Method, string Layer, bool Domain, string Formula);
 
-internal sealed record Certificate(string Schema, string EvidenceSha256, QueryProof[] Proofs)
+internal sealed partial record Certificate(string Schema, string EvidenceSha256, QueryProof[] Proofs)
 {
     internal const string Format = "zephyr.rup/v1";
 
@@ -149,15 +149,10 @@ internal sealed record Certificate(string Schema, string EvidenceSha256, QueryPr
         MaxDepth = 8
     };
 
-    internal byte[] Serialize() => JsonSerializer.SerializeToUtf8Bytes(this, s_json);
-
-    internal static Certificate Parse(ReadOnlySpan<byte> bytes) =>
-        bytes.Length is > 0 and <= EvidenceQueries.MaxBytes && JsonSerializer.Deserialize<Certificate>(bytes, s_json) is { } value
-            ? value : throw new CertificateException("Expected a certificate of at most 32 MiB.");
-
     internal int Check(EvidenceQueries evidence, CancellationToken token = default)
     {
-        if (Schema != Format || EvidenceSha256 != evidence.Digest || Proofs == null || Proofs.Length != evidence.Queries.Count)
+        if (Schema is not (Format or PackedFormat) || EvidenceSha256 != evidence.Digest ||
+            Proofs == null || Proofs.Length != evidence.Queries.Count)
         {
             throw new CertificateException("The certificate does not match this evidence archive.");
         }

@@ -88,7 +88,7 @@ internal static class Program
             CheckFile("--bindings", bindings, evidence.BindingsDigest);
             CheckFile("--lock", review, evidence.LockDigest, asText: true);
 
-            Certificate certificate = Certificate.Parse(EvidenceQueries.ReadFile(args[1]));
+            Certificate certificate = Certificate.Parse(EvidenceQueries.ReadFile(args[1]), token);
             int derived = certificate.Check(evidence, token);
             int domains = evidence.Queries.Count(q => q.Domain);
             output.WriteLine(json ? JsonSerializer.Serialize(new

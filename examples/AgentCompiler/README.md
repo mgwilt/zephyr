@@ -26,11 +26,15 @@ The same script reviews two edits to [GateEncoding.zcs](../../src/Compilers/Proo
 * `consensus.json` contains `ZPH2001`. The edit negates the last literal of the clause `!B || !C || output` for `A ? B : C`. When both alternatives are true, the output must be true for either value of A. The new clause forbids that output. The [truth table](../../docs/self-verification.md#boolean-gates) catches the error even though the clause is well formed.
 * `truth-table.json` contains `ZPH3001`. The edit flips the mask for A throughout the model. The equations still hold under the relabeling. The text of each `ensures` clause is identical, but the lock also covers the values of referenced constants.
 
+The `packed-overflow.json` review changes the largest allowed fifth byte in [ProofEncoding.Read](../../src/Compilers/Proofs/Zephyr.ProofChecking/Verified/ProofEncoding.zcs) from 15 to 16. Four groups have already consumed 28 bits, so only four bits remain. With `80 80 80 80 10` in hex, the extra bit would disappear when shifted into a 32-bit word. The contract requires a rejection. `ZPH2001` identifies the input and the incorrectly accepted length. See the [wire format](../../docs/certificates.md#compact-certificates).
+
 To reproduce the source checks without the simulated edits, run `./zephyr verify src/Compilers/Proofs/Zephyr.ProofChecking/Verified --all --il --lock src/Compilers/Proofs/Zephyr.ProofChecking/Verified/contracts.lock.json`.
 
 ## Check the compiler's interpretation of a lookup table
 
 In `byte-order.json` an edit to [OperandReader.ReadElement](../../src/Compilers/Verification/Zephyr.Verification/Verified/OperandReader.zcs) interprets two bytes of embedded data in big-endian order. The postcondition spells out the shifts independently. Look at `bytes[0]`, `bytes[1]` and `$result` in the counterexample. For example, the bytes `[1, 0]` represent the value 1 in the assembly. The changed reader reports 256. An agent changing the decoder can fix just that case without changing any contracts.
+
+Next, `table-shift.json` changes the spacing between bytes in [TableEncoding.Pack](../../src/Compilers/Verification/Zephyr.Verification/Verified/TableEncoding.zcs) from eight bits to seven. `ZPH2009` points at the loop invariant that must recover **every** byte already packed. Two neighboring bytes can now overlap. Keep the eight-bit spacing, including for tables whose current values happen to be small.
 
 ## Review a change to control flow
 

@@ -269,7 +269,8 @@ internal static class Program
                 if (options.Command == "replay")
                 {
                     evidence = EvidenceQueries.ReadFile(options.Evidence!);
-                    Certificate.Parse(EvidenceQueries.ReadFile(options.Certificate)).Check(EvidenceQueries.Parse(evidence), cancellation);
+                    Certificate.Parse(EvidenceQueries.ReadFile(options.Certificate), cancellation)
+                        .Check(EvidenceQueries.Parse(evidence), cancellation);
                     replay = Output.Parse<ProofArchive>(Encoding.UTF8.GetString(evidence));
                 }
                 else

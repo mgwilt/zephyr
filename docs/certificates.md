@@ -43,14 +43,26 @@ The evidence digest covers every byte of the archive. Binary and binding hashes 
 
 ## Proof format
 
-[EvidenceQueries](../src/Compilers/Proofs/Zephyr.ProofChecking/EvidenceQueries.cs) reads `zephyr.evidence/v2` and a separate `zephyr.rup/v1` JSON document. The latter has `schema`, `evidenceSha256` and `proofs`. Each entry corresponds to exactly one obligation, in method order and then obligation order. The checker rejects duplicate JSON properties with the .NET [document](https://learn.microsoft.com/en-us/dotnet/api/system.text.json.jsondocumentoptions.allowduplicateproperties?view=net-10.0) and [serializer](https://learn.microsoft.com/en-us/dotnet/api/system.text.json.jsonserializeroptions.allowduplicateproperties?view=net-10.0) options. It also rejects unknown certificate properties. Version 1 depends on the checker's deterministic circuit encoding. Regenerate proofs after changing that encoding.
+[EvidenceQueries](../src/Compilers/Proofs/Zephyr.ProofChecking/EvidenceQueries.cs) reads `zephyr.evidence/v2` and a separate JSON certificate. The certificate has `schema`, `evidenceSha256` and `proofs`. Each entry corresponds to exactly one obligation, in method order and then obligation order. The checker rejects duplicate JSON properties with the .NET [document](https://learn.microsoft.com/en-us/dotnet/api/system.text.json.jsondocumentoptions.allowduplicateproperties?view=net-10.0) and [serializer](https://learn.microsoft.com/en-us/dotnet/api/system.text.json.jsonserializeroptions.allowduplicateproperties?view=net-10.0) options. It also rejects unknown certificate properties. Both certificate versions depend on the checker's deterministic circuit encoding. Regenerate proofs after changing that encoding.
 
 * A `domain` query must be satisfiable. `assignment` is a string of zeros and ones, one per Boolean variable in construction order, and `steps` is null. Every clause must have at least one true literal. This guards against proofs based on an impossible entry condition.
-* Every other query describes a potential failure and must be unsatisfiable. `assignment` is null and `steps` is an array of integer arrays. Each line contains the proposed literals, a zero separator and positive clause identifiers. Positive literals mean true. Negative literals mean false. Clause IDs start at one with the original circuit clauses and extend in proof order.
+* Every other query describes a potential failure and must be unsatisfiable. `assignment` is null and `steps` contains ordered proof lines. In `zephyr.rup/v1` these are arrays of integers. Each line contains the proposed literals, a zero separator and positive clause identifiers. Positive literals mean true. Negative literals mean false. Clause IDs start at one with the original circuit clauses and extend in proof order.
 
 The [checker](../src/Compilers/Proofs/Zephyr.ProofChecking/ResolutionChecker.cs) negates each proposed clause and visits the indicated antecedents in order. Each intermediate antecedent must force exactly one new literal. The last must contradict the accumulated assignments. Only then may later steps cite the new clause. The last derived clause must be empty. For instance, if clauses 2 and 3 are `x` and `¬x`, the step `[0,2,3]` finishes the proof.
 
 This is a restricted form of [reverse unit propagation](https://www.cs.utexas.edu/~marijn/drup/) with ordered hints inspired by [LRAT](https://arxiv.org/abs/1612.02353). The JSON format is specific to Zephyr. It permits no additional axioms from the producer, deletion commands or fresh variables. The [producer](../src/Compilers/CommandLine/Zephyr.CommandLine/Certificates) uses conflict-driven search, probes for equivalent gates, restarts and trims unused derivations. Those heuristics have no authority to accept a result.
+
+### Compact certificates
+
+The compiler writes `zephyr.rup/v1` whenever it fits in 32 MiB. Otherwise it tries `zephyr.rup/v2` under the same size limit. Use a checker with v2 support for these larger proofs. The [stream example](../examples/AgentStream/README.md#verify-and-replay-the-repair) exercises this path. The archive, domain witnesses, order of literals and hints, and resolution rules all stay the same.
+
+In v2, each refutation's `steps` is a base64 string. Decode it to bytes, then read complete lines until the bytes run out.
+
+1. Read the number of integers in the line as an unsigned 32-bit integer. Count the zero separator and all hints. The minimum is two.
+2. Start `previous` at zero for **each** line. Read that many unsigned integers. Each one represents the signed difference from the previous word, wrapping at 32 bits. Even codes `2k` mean `k` and odd codes `2k + 1` mean `-k - 1`. Add the difference to `previous` with 32-bit wraparound and use this signed result as both the next word and the new `previous`.
+3. For both the count and the differences, read seven bits per byte, least significant group first. Bit 7 indicates another byte follows. Reject an incomplete integer, a redundant final zero group or a fifth byte greater than 15.
+
+For example, `[0,2,3]` becomes `03 00 04 02` in hex, or `AwAEAg==` in base64. The [decoder](../src/Compilers/Proofs/Zephyr.ProofChecking/Certificate.Packed.cs) checks the remaining bytes and the archive-wide budgets of 16,777,216 integers and 1,048,576 lines before allocating each line. Zephyr [verifies the integer operations](self-verification.md#proof-integers) in the checker itself.
 
 ## Formula boundary
 

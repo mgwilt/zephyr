@@ -189,6 +189,69 @@
         "global::Zephyr.Contract.Ensures(((Rows(wires, literals[0]) | Rows(wires, literals[1]) | Rows(wires, literals[2])) & (Rows(wires, literals[3]) | Rows(wires, literals[4]) | Rows(wires, literals[5])) & (Rows(wires, literals[6]) | Rows(wires, literals[7]) | Rows(wires, literals[8])) & (Rows(wires, literals[9]) | Rows(wires, literals[10]) | Rows(wires, literals[11]))) == (AllRows ^ (OutputRows ^ (ARows ^ BRows))))"
       ],
       "contractHash": "ed266d9517590a1fd215dee622b94e31220f37072c7b3ed0e2e2fdb423193615"
+    },
+    {
+      "method": "Zephyr.ProofChecking.ProofEncoding.DecodeDelta(int, uint)",
+      "signature": "internal static int Zephyr.ProofChecking.ProofEncoding.DecodeDelta(int previous, uint bits)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(unchecked((uint)(((global::Zephyr.Contract.Result<int>() - previous) << 1) ^ ((global::Zephyr.Contract.Result<int>() - previous) >> 31))) == bits)",
+        "global::Zephyr.Contract.Ensures(unchecked(global::Zephyr.Contract.Result<int>() - previous) == ((bits & 1) == 0 ? (int)(bits >> 1) : ~(int)(bits >> 1)))"
+      ],
+      "contractHash": "9ed7bb0d2cceb770bd52df9a13ee71a11a5058be823f155a09cb139e94be3257"
+    },
+    {
+      "method": "Zephyr.ProofChecking.ProofEncoding.EncodeDelta(int, int)",
+      "signature": "internal static uint Zephyr.ProofChecking.ProofEncoding.EncodeDelta(int previous, int value)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(unchecked(previous + ((int)(global::Zephyr.Contract.Result<uint>() >> 1) ^ -(int)(global::Zephyr.Contract.Result<uint>() & 1))) == value)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<uint>() & 1) == (unchecked(value - previous) < 0 ? 1u : 0u))"
+      ],
+      "contractHash": "6b31a53c229be0cc6a807ac3d781abc957689905992f16b7e444c75a20263768"
+    },
+    {
+      "method": "Zephyr.ProofChecking.ProofEncoding.FirstByte(uint)",
+      "signature": "internal static byte Zephyr.ProofChecking.ProofEncoding.FirstByte(uint value)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<byte>() & 127) == (value & 127))",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<byte>() >= 128) == (value >= 128))",
+        "global::Zephyr.Contract.Ensures(((value >> 7) << 7 | (uint)(global::Zephyr.Contract.Result<byte>() & 127)) == value)"
+      ],
+      "contractHash": "ddaf9ed9b41d05f25ac823b3e2466688f1c6412a751f253f95fa6a98348d094e"
+    },
+    {
+      "method": "Zephyr.ProofChecking.ProofEncoding.Read(System.ReadOnlySpan<byte>)",
+      "signature": "internal static (uint Value, int Length) Zephyr.ProofChecking.ProofEncoding.Read(System.ReadOnlySpan<byte> input)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(uint Value, int Length)>().Length >= 0 && global::Zephyr.Contract.Result<(uint Value, int Length)>().Length <= 5 && global::Zephyr.Contract.Result<(uint Value, int Length)>().Length <= input.Length)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<(uint Value, int Length)>().Length == 1) == (input.Length > 0 && input[0] < 128))",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<(uint Value, int Length)>().Length == 2) == (input.Length > 1 && input[0] >= 128 && input[1] > 0 && input[1] < 128))",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<(uint Value, int Length)>().Length == 3) == (input.Length > 2 && input[0] >= 128 && input[1] >= 128 && input[2] > 0 && input[2] < 128))",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<(uint Value, int Length)>().Length == 4) == (input.Length > 3 && input[0] >= 128 && input[1] >= 128 && input[2] >= 128 && input[3] > 0 && input[3] < 128))",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<(uint Value, int Length)>().Length == 5) == (input.Length > 4 && input[0] >= 128 && input[1] >= 128 && input[2] >= 128 && input[3] >= 128 && input[4] > 0 && input[4] < 16))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(uint Value, int Length)>().Length == 0 || (global::Zephyr.Contract.Result<(uint Value, int Length)>().Value & 127u) == (input[0] & 127))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(uint Value, int Length)>().Length <= 1 || (global::Zephyr.Contract.Result<(uint Value, int Length)>().Value >> 7 & 127u) == (input[1] & 127))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(uint Value, int Length)>().Length <= 2 || (global::Zephyr.Contract.Result<(uint Value, int Length)>().Value >> 14 & 127u) == (input[2] & 127))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(uint Value, int Length)>().Length <= 3 || (global::Zephyr.Contract.Result<(uint Value, int Length)>().Value >> 21 & 127u) == (input[3] & 127))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(uint Value, int Length)>().Length <= 4 || (global::Zephyr.Contract.Result<(uint Value, int Length)>().Value >> 28 & 127u) == (input[4] & 127))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(uint Value, int Length)>().Length == 5 || (global::Zephyr.Contract.Result<(uint Value, int Length)>().Value >> (7 * global::Zephyr.Contract.Result<(uint Value, int Length)>().Length)) == 0)"
+      ],
+      "contractHash": "8c0f59f1e22fd373bd5fce9e60316b0bdabf9a8b2fdb1968bb09487c18ee36e8"
     }
   ]
 }

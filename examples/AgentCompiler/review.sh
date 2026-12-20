@@ -64,6 +64,11 @@ expect_failure ZPH2001 consensus "$work/checker"
 # of the model used on both sides. Keep the reviewed masks pinned.
 sed 's/0xAAAA/0x5555/' "$original" > "$patch"
 expect_failure ZPH3001 truth-table "$work/checker"
+cp "$original" "$patch"
+
+# A fifth byte can contribute only four bits to a 32-bit value.
+sed 's/input\[4\] > 15/input[4] > 16/' "$source_dir/ProofEncoding.zcs" > "$work/checker/ProofEncoding.zcs"
+expect_failure ZPH2001 packed-overflow "$work/checker"
 
 # A two-byte field must use the byte order specified by the file format.
 source_dir=src/Compilers/Verification/Zephyr.Verification/Verified
@@ -73,6 +78,10 @@ cp "$source_dir"/*.zcs "$work/decoder/"
 sed 's/ReadUInt16LittleEndian(bytes)/ReadUInt16BigEndian(bytes)/' "$source_dir/OperandReader.zcs" > "$work/decoder/OperandReader.zcs"
 expect_failure ZPH2001 byte-order "$work/decoder"
 cp "$source_dir/OperandReader.zcs" "$work/decoder/"
+
+sed 's/bytes\[i\] << (8 \* i)/bytes[i] << (7 * i)/' "$source_dir/TableEncoding.zcs" > "$work/decoder/TableEncoding.zcs"
+expect_failure ZPH2009 table-shift "$work/decoder"
+cp "$source_dir/TableEncoding.zcs" "$work/decoder/"
 
 # Relaxing the comparison permits a branch to its own instruction.
 sed 's/rank\[target\] <= current/rank[target] < current/' "$source_dir/ControlFlow.zcs" > "$work/decoder/ControlFlow.zcs"
