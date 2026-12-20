@@ -1,0 +1,189 @@
+using System;
+using Zephyr;
+
+namespace Zephyr.ProofChecking;
+
+internal enum GateAction
+{
+    Keep,
+    Literal,
+    And,
+    Or,
+    Xor
+}
+
+internal readonly record struct GatePlan(GateAction Kind, int A, int B);
+
+internal static class GateReduction
+{
+    private static model bool Valid(int x) => x != 0 && x != int.MinValue;
+
+    private static model bool Independent(int a, int b)
+        requires b != int.MinValue;
+        => a != 1 && a != -1 && b != 1 && b != -1 && a != b && a != -b;
+
+    private static model bool Known(int a, int b, int c, int x)
+        requires a != int.MinValue && b != int.MinValue && c != int.MinValue;
+        => x == 1 || x == -1 || x == a || x == -a || x == b || x == -b || x == c || x == -c;
+
+    // Three input columns across the eight possible rows. Constants take
+    // priority. An alias or its complement always uses the first column
+    // for that variable, even if it appears with the opposite sign.
+    // The contracts check membership separately before using the mask.
+    private static model int Rows(int a, int b, int c, int x)
+        requires a != int.MinValue && b != int.MinValue && c != int.MinValue;
+        => x == 1 ? 0xFF : x == -1 ? 0 :
+           x == a ? 0xAA : x == -a ? 0x55 :
+           x == b ? 0xCC : x == -b ? 0x33 :
+           x == c ? 0xF0 : 0x0F;
+
+    private static model int Apply(GateAction kind, int a, int b)
+        => kind == GateAction.Literal ? a : kind == GateAction.And ? a & b :
+           kind == GateAction.Or ? a | b : a ^ b;
+
+    // A binary result of zero requests a new gate. No literal is zero.
+    [Total, Pure, NoAlloc]
+    internal static verified int And(int a, int b)
+        requires Valid(a) && Valid(b);
+        ensures (result == 0) == Independent(a, b);
+        ensures result == 0 || Known(a, b, 1, result);
+        ensures result == 0 || Rows(a, b, 1, result) == (Rows(a, b, 1, a) & Rows(a, b, 1, b));
+    {
+        if (a == -1 || b == -1 || a == -b)
+        {
+            return -1;
+        }
+
+        if (a == 1)
+        {
+            return b;
+        }
+
+        if (b == 1 || a == b)
+        {
+            return a;
+        }
+
+        return 0;
+    }
+
+    [Total, Pure, NoAlloc]
+    internal static verified int Xor(int a, int b)
+        requires Valid(a) && Valid(b);
+        ensures (result == 0) == Independent(a, b);
+        ensures result == 0 || Known(a, b, 1, result);
+        ensures result == 0 || Rows(a, b, 1, result) == (Rows(a, b, 1, a) ^ Rows(a, b, 1, b));
+    {
+        if (a == b)
+        {
+            return -1;
+        }
+
+        if (a == -b)
+        {
+            return 1;
+        }
+
+        if (a == 1)
+        {
+            return -b;
+        }
+
+        if (a == -1)
+        {
+            return b;
+        }
+
+        if (b == 1)
+        {
+            return -a;
+        }
+
+        if (b == -1)
+        {
+            return a;
+        }
+
+        return 0;
+    }
+
+    // Try the reductions in certificate order. Assign columns to yes
+    // and no first so that complementary alternatives share a variable.
+    // Only independent wires reach the full three-input encoding. Use
+    // eager Boolean OR on these total comparisons so the Debug CIL
+    // branches once per reduction.
+    [Total, Pure, NoAlloc]
+    internal static verified GatePlan Select(int condition, int yes, int no)
+        requires Valid(condition) && Valid(yes) && Valid(no);
+        ensures result.Kind == GateAction.Keep || result.Kind == GateAction.Literal ||
+            result.Kind == GateAction.And || result.Kind == GateAction.Or || result.Kind == GateAction.Xor;
+        ensures (result.Kind == GateAction.Keep) ==
+            (Independent(condition, yes) && Independent(condition, no) && Independent(yes, no));
+        ensures Known(condition, yes, no, result.A) && Known(condition, yes, no, result.B);
+        ensures result.Kind == GateAction.Keep ||
+            Apply(result.Kind, Rows(yes, no, condition, result.A), Rows(yes, no, condition, result.B)) ==
+            ((Rows(yes, no, condition, condition) & Rows(yes, no, condition, yes)) |
+             (~Rows(yes, no, condition, condition) & Rows(yes, no, condition, no)));
+    {
+        if (condition == 1 | yes == no)
+        {
+            return new GatePlan(GateAction.Literal, yes, 1);
+        }
+
+        if (condition == -1)
+        {
+            return new GatePlan(GateAction.Literal, no, 1);
+        }
+
+        if (yes == -no)
+        {
+            return new GatePlan(GateAction.Xor, condition, no);
+        }
+
+        if (yes == 1 | yes == condition)
+        {
+            return new GatePlan(GateAction.Or, condition, no);
+        }
+
+        if (yes == -1 | yes == -condition)
+        {
+            return new GatePlan(GateAction.And, -condition, no);
+        }
+
+        if (no == 1 | no == -condition)
+        {
+            return new GatePlan(GateAction.Or, -condition, yes);
+        }
+
+        if (no == -1 | no == condition)
+        {
+            return new GatePlan(GateAction.And, condition, yes);
+        }
+
+        return new GatePlan(GateAction.Keep, yes, no);
+    }
+
+    // Both binary operations are commutative. Order the cache key only.
+    // Existing certificates depend on the original clause operand order.
+    [Total, Pure, NoAlloc]
+    internal static verified (int A, int B) Order(int a, int b)
+        ensures result.A <= result.B;
+        ensures (result.A == a && result.B == b) || (result.A == b && result.B == a);
+        => (Math.Min(a, b), Math.Max(a, b));
+
+    [Total, Pure, NoAlloc]
+    internal static verified (int A, int B, bool Invert) NormalizeXor(int a, int b)
+        requires Valid(a) && Valid(b);
+        ensures result.A > 0 && result.B > 0;
+        ensures (result.A == a || result.A == -a) && (result.B == b || result.B == -b);
+        ensures result.Invert == ((a != result.A) != (b != result.B));
+        => (Math.Abs(a), Math.Abs(b), (a < 0) != (b < 0));
+
+    [Total, Pure, NoAlloc]
+    internal static verified (int Condition, int Yes, int No) NormalizeSelect(int condition, int yes, int no)
+        requires Valid(condition) && Valid(yes) && Valid(no);
+        ensures result.Condition == (condition > 0 ? condition : -condition);
+        ensures result.Yes == (condition > 0 ? yes : no);
+        ensures result.No == (condition > 0 ? no : yes);
+        => condition > 0 ? (condition, yes, no) : (-condition, no, yes);
+}

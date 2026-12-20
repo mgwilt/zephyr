@@ -51,17 +51,14 @@ internal sealed class BooleanCircuit(CancellationToken cancellation)
     internal int And(int a, int b)
     {
         Step();
-        if (a == False || b == False || a == -b)
+        int reduced = GateReduction.And(a, b);
+        if (reduced != 0)
         {
-            return False;
+            return reduced;
         }
 
-        if (a == True || b == True || a == b)
-        {
-            return a == True ? b : a;
-        }
-
-        var key = ('&', Math.Min(a, b), Math.Max(a, b), 0);
+        (int first, int second) = GateReduction.Order(a, b);
+        var key = ('&', first, second, 0);
         if (!_gates.TryGetValue(key, out int gate))
         {
             _gates.Add(key, gate = Variable());
@@ -80,20 +77,16 @@ internal sealed class BooleanCircuit(CancellationToken cancellation)
     internal int Xor(int a, int b)
     {
         Step();
-        if (a == b || a == -b)
+        int reduced = GateReduction.Xor(a, b);
+        if (reduced != 0)
         {
-            return a == b ? False : True;
+            return reduced;
         }
 
-        if (Math.Abs(a) == True || Math.Abs(b) == True)
-        {
-            return -a * b;
-        }
-
-        bool invert = (a < 0) != (b < 0);
-        a = Math.Abs(a);
-        b = Math.Abs(b);
-        var key = ('^', Math.Min(a, b), Math.Max(a, b), 0);
+        bool invert;
+        (a, b, invert) = GateReduction.NormalizeXor(a, b);
+        (int first, int second) = GateReduction.Order(a, b);
+        var key = ('^', first, second, 0);
         if (!_gates.TryGetValue(key, out int gate))
         {
             _gates.Add(key, gate = Variable());
@@ -108,42 +101,25 @@ internal sealed class BooleanCircuit(CancellationToken cancellation)
     internal int Select(int condition, int yes, int no)
     {
         Step();
-        if (condition == True || yes == no)
+        GatePlan plan = GateReduction.Select(condition, yes, no);
+        switch (plan.Kind)
         {
-            return yes;
+            case GateAction.Literal:
+                return plan.A;
+            case GateAction.Xor:
+                return Xor(plan.A, plan.B);
+            case GateAction.Or:
+                return Or(plan.A, plan.B);
+            case GateAction.And:
+                return And(plan.A, plan.B);
+            case GateAction.Keep:
+                break;
+            default:
+                throw new CertificateException("Invalid gate reduction.");
         }
 
-        if (condition == False)
-        {
-            return no;
-        }
-
-        if (yes == -no)
-        {
-            return Xor(condition, no);
-        }
-
-        if (yes == True || yes == condition)
-        {
-            return Or(condition, no);
-        }
-
-        if (yes == False || yes == -condition)
-        {
-            return And(-condition, no);
-        }
-
-        if (no == True || no == -condition)
-        {
-            return Or(-condition, yes);
-        }
-
-        if (no == False || no == condition)
-        {
-            return And(condition, yes);
-        }
-
-        var key = condition > 0 ? ('?', condition, yes, no) : ('?', -condition, no, yes);
+        var normalized = GateReduction.NormalizeSelect(condition, yes, no);
+        var key = ('?', normalized.Condition, normalized.Yes, normalized.No);
         if (!_gates.TryGetValue(key, out int gate))
         {
             _gates.Add(key, gate = Variable());

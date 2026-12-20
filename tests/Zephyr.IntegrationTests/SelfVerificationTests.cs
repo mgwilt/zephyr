@@ -178,6 +178,41 @@ public sealed class SelfVerificationTests : CliFixture
     }
 
     [Fact]
+    public async Task RejectsAnInvertedChoiceBeforeTheGateWriterRuns()
+    {
+        string reviewed = CopyCompilerSources("Proofs", "Zephyr.ProofChecking");
+        string candidate = FilePath("GateReduction.zcs");
+        string original = File.ReadAllText(candidate);
+        string[] arguments = ["verify", FilePath("."), "--all", "--il", "--lock", reviewed, "--format", "agent"];
+
+        // If the alternatives are complements, using yes in place of
+        // no inverts the result on every row of the truth table.
+        File.WriteAllText(candidate, original.Replace("GateAction.Xor, condition, no",
+            "GateAction.Xor, condition, yes", StringComparison.Ordinal));
+        Execution choice = await Run(1, arguments);
+        JsonElement failure = Assert.Single(choice.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2001", failure.GetProperty("code").GetString());
+        Assert.Contains("GateReduction.Select", failure.GetProperty("method").GetString());
+        JsonElement witness = failure.GetProperty("counterexample");
+        Assert.Equal(-Value("yes"), Value("no"));
+        Assert.True(Math.Abs(Value("condition")) > 1);
+
+        // Dropping the swap makes the cache identify opposite choices.
+        File.WriteAllText(candidate, original.Replace("(-condition, no, yes)", "(-condition, yes, no)",
+            StringComparison.Ordinal));
+        Execution ordering = await Run(1, arguments);
+        failure = Assert.Single(ordering.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2001", failure.GetProperty("code").GetString());
+        Assert.Contains("GateReduction.NormalizeSelect", failure.GetProperty("method").GetString());
+        witness = failure.GetProperty("counterexample");
+        Assert.True(Value("condition") < 0);
+        Assert.NotEqual(Value("yes"), Value("no"));
+
+        int Value(string name) => int.Parse(witness.GetProperty(name).GetString()!,
+            System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    [Fact]
     public async Task RejectsGateEditsAndChangesToTheTruthTables()
     {
         string reviewed = CopyCompilerSources("Proofs", "Zephyr.ProofChecking");

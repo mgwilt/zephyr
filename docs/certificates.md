@@ -80,7 +80,7 @@ The checker allows at most 1,024 exceptional rows per symbol, 1,048,576 symbol b
 
 ## Formula boundary
 
-The compiler build checks the [truth tables of the clause writers](self-verification.md#boolean-gates) against the actual checker DLL. Each new AND, XOR or selection gate must preserve exactly the satisfying assignments for that operator. This covers one part of the translation from a formula to clauses.
+The compiler build checks the [gate reductions, cache keys and truth tables of the clause writers](self-verification.md#boolean-gates) against the actual checker DLL. Each new AND, XOR or selection gate must preserve exactly the satisfying assignments for that operator. This covers one part of the translation from a formula to clauses.
 
 The [reader](../src/Compilers/Proofs/Zephyr.ProofChecking/FormulaReader.cs) accepts a bounded fragment of the SMT-LIB printed by Zephyr. It expects declarations followed by one assertion. Unknown commands, names, sorts and operations are errors. Program variables have a separate prefix so that the printer's local `let` bindings cannot capture a parameter named `a`.
 

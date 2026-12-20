@@ -191,6 +191,151 @@
       "contractHash": "ed266d9517590a1fd215dee622b94e31220f37072c7b3ed0e2e2fdb423193615"
     },
     {
+      "method": "Zephyr.ProofChecking.GateReduction.And(int, int)",
+      "signature": "internal static int Zephyr.ProofChecking.GateReduction.And(int a, int b)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(Valid(a) && Valid(b))",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<int>() == 0) == Independent(a, b))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == 0 || Known(a, b, 1, global::Zephyr.Contract.Result<int>()))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == 0 || Rows(a, b, 1, global::Zephyr.Contract.Result<int>()) == (Rows(a, b, 1, a) & Rows(a, b, 1, b)))"
+      ],
+      "contractHash": "d72c3deeb9e00a82495acee20a609570a750236d7148f1ada267f7da4688ded6"
+    },
+    {
+      "method": "Zephyr.ProofChecking.GateReduction.Apply(Zephyr.ProofChecking.GateAction, int, int)",
+      "signature": "private static int Zephyr.ProofChecking.GateReduction.Apply(Zephyr.ProofChecking.GateAction kind, int a, int b)",
+      "contracts": [
+        "Model",
+        "Verified",
+        "enum Zephyr.ProofChecking.GateAction : int { And = 2, Keep = 0, Literal = 1, Or = 3, Xor = 4 }",
+        "model => kind == GateAction.Literal ? a : kind == GateAction.And ? a & b : kind == GateAction.Or ? a | b : a ^ b"
+      ],
+      "contractHash": "0e7f13acd8e01e43111687e459688342733c9172ded55f26f2c3aba809ba228d"
+    },
+    {
+      "method": "Zephyr.ProofChecking.GateReduction.Independent(int, int)",
+      "signature": "private static bool Zephyr.ProofChecking.GateReduction.Independent(int a, int b)",
+      "contracts": [
+        "Model",
+        "Verified",
+        "global::Zephyr.Contract.Requires(b != int.MinValue)",
+        "model => a != 1 && a != -1 && b != 1 && b != -1 && a != b && a != -b"
+      ],
+      "contractHash": "ee9331e56013d4ba8ccf38efcc90cb89f39bcac94526e753180d240adab70d2b"
+    },
+    {
+      "method": "Zephyr.ProofChecking.GateReduction.Known(int, int, int, int)",
+      "signature": "private static bool Zephyr.ProofChecking.GateReduction.Known(int a, int b, int c, int x)",
+      "contracts": [
+        "Model",
+        "Verified",
+        "global::Zephyr.Contract.Requires(a != int.MinValue && b != int.MinValue && c != int.MinValue)",
+        "model => x == 1 || x == -1 || x == a || x == -a || x == b || x == -b || x == c || x == -c"
+      ],
+      "contractHash": "de714dcf9b50656c65d6f4ecd3b6086bce362e9681b9ba39918e32929c5e050a"
+    },
+    {
+      "method": "Zephyr.ProofChecking.GateReduction.NormalizeSelect(int, int, int)",
+      "signature": "internal static (int Condition, int Yes, int No) Zephyr.ProofChecking.GateReduction.NormalizeSelect(int condition, int yes, int no)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(Valid(condition) && Valid(yes) && Valid(no))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int Condition, int Yes, int No)>().Condition == (condition > 0 ? condition : -condition))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int Condition, int Yes, int No)>().Yes == (condition > 0 ? yes : no))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int Condition, int Yes, int No)>().No == (condition > 0 ? no : yes))"
+      ],
+      "contractHash": "93a87afd27b3275f962c3f50a8fe581e7ac6826a23aa446f8a267e8538fced11"
+    },
+    {
+      "method": "Zephyr.ProofChecking.GateReduction.NormalizeXor(int, int)",
+      "signature": "internal static (int A, int B, bool Invert) Zephyr.ProofChecking.GateReduction.NormalizeXor(int a, int b)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(Valid(a) && Valid(b))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int A, int B, bool Invert)>().A > 0 && global::Zephyr.Contract.Result<(int A, int B, bool Invert)>().B > 0)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<(int A, int B, bool Invert)>().A == a || global::Zephyr.Contract.Result<(int A, int B, bool Invert)>().A == -a) && (global::Zephyr.Contract.Result<(int A, int B, bool Invert)>().B == b || global::Zephyr.Contract.Result<(int A, int B, bool Invert)>().B == -b))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int A, int B, bool Invert)>().Invert == ((a != global::Zephyr.Contract.Result<(int A, int B, bool Invert)>().A) != (b != global::Zephyr.Contract.Result<(int A, int B, bool Invert)>().B)))"
+      ],
+      "contractHash": "2572b2efaeb3d8877c02e4c911c5f9ab3a2234045cda896ed39fb7549baaa1b9"
+    },
+    {
+      "method": "Zephyr.ProofChecking.GateReduction.Order(int, int)",
+      "signature": "internal static (int A, int B) Zephyr.ProofChecking.GateReduction.Order(int a, int b)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int A, int B)>().A <= global::Zephyr.Contract.Result<(int A, int B)>().B)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<(int A, int B)>().A == a && global::Zephyr.Contract.Result<(int A, int B)>().B == b) || (global::Zephyr.Contract.Result<(int A, int B)>().A == b && global::Zephyr.Contract.Result<(int A, int B)>().B == a))"
+      ],
+      "contractHash": "0c5f1953be7bd031b2804093cc06125cb868a24a3ffd4e9e6e54d4ebc812b91d"
+    },
+    {
+      "method": "Zephyr.ProofChecking.GateReduction.Rows(int, int, int, int)",
+      "signature": "private static int Zephyr.ProofChecking.GateReduction.Rows(int a, int b, int c, int x)",
+      "contracts": [
+        "Model",
+        "Verified",
+        "global::Zephyr.Contract.Requires(a != int.MinValue && b != int.MinValue && c != int.MinValue)",
+        "model => x == 1 ? 0xFF : x == -1 ? 0 : x == a ? 0xAA : x == -a ? 0x55 : x == b ? 0xCC : x == -b ? 0x33 : x == c ? 0xF0 : 0x0F"
+      ],
+      "contractHash": "f40efc08c0c4404ec73cdc801f57923ac152a8eae97357a6a3a65b14cca49a4a"
+    },
+    {
+      "method": "Zephyr.ProofChecking.GateReduction.Select(int, int, int)",
+      "signature": "internal static Zephyr.ProofChecking.GatePlan Zephyr.ProofChecking.GateReduction.Select(int condition, int yes, int no)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "enum Zephyr.ProofChecking.GateAction : int { And = 2, Keep = 0, Literal = 1, Or = 3, Xor = 4 }",
+        "readonly record struct Zephyr.ProofChecking.GatePlan(Zephyr.ProofChecking.GateAction Kind, int A, int B)",
+        "global::Zephyr.Contract.Requires(Valid(condition) && Valid(yes) && Valid(no))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<GatePlan>().Kind == GateAction.Keep || global::Zephyr.Contract.Result<GatePlan>().Kind == GateAction.Literal || global::Zephyr.Contract.Result<GatePlan>().Kind == GateAction.And || global::Zephyr.Contract.Result<GatePlan>().Kind == GateAction.Or || global::Zephyr.Contract.Result<GatePlan>().Kind == GateAction.Xor)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<GatePlan>().Kind == GateAction.Keep) == (Independent(condition, yes) && Independent(condition, no) && Independent(yes, no)))",
+        "global::Zephyr.Contract.Ensures(Known(condition, yes, no, global::Zephyr.Contract.Result<GatePlan>().A) && Known(condition, yes, no, global::Zephyr.Contract.Result<GatePlan>().B))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<GatePlan>().Kind == GateAction.Keep || Apply(global::Zephyr.Contract.Result<GatePlan>().Kind, Rows(yes, no, condition, global::Zephyr.Contract.Result<GatePlan>().A), Rows(yes, no, condition, global::Zephyr.Contract.Result<GatePlan>().B)) == ((Rows(yes, no, condition, condition) & Rows(yes, no, condition, yes)) | (~Rows(yes, no, condition, condition) & Rows(yes, no, condition, no))))"
+      ],
+      "contractHash": "8ce30a7005405c2494fff13729c00d23005a670262d55b8d64afc087fb0cb8f5"
+    },
+    {
+      "method": "Zephyr.ProofChecking.GateReduction.Valid(int)",
+      "signature": "private static bool Zephyr.ProofChecking.GateReduction.Valid(int x)",
+      "contracts": [
+        "Model",
+        "Verified",
+        "model => x != 0 && x != int.MinValue"
+      ],
+      "contractHash": "bf8b92583aa6c5b80aca3d1a9bacabf1aad9ab0ad706ef242ed6d0e235f5f3b8"
+    },
+    {
+      "method": "Zephyr.ProofChecking.GateReduction.Xor(int, int)",
+      "signature": "internal static int Zephyr.ProofChecking.GateReduction.Xor(int a, int b)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(Valid(a) && Valid(b))",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<int>() == 0) == Independent(a, b))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == 0 || Known(a, b, 1, global::Zephyr.Contract.Result<int>()))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == 0 || Rows(a, b, 1, global::Zephyr.Contract.Result<int>()) == (Rows(a, b, 1, a) ^ Rows(a, b, 1, b)))"
+      ],
+      "contractHash": "d9feaffa744940c9acf96673927188713bb1b513e237d0691c409aead18ca90c"
+    },
+    {
       "method": "Zephyr.ProofChecking.ModelRules.Decode(System.ReadOnlySpan<char>, System.Span<int>)",
       "signature": "internal static bool Zephyr.ProofChecking.ModelRules.Decode(System.ReadOnlySpan<char> bits, System.Span<int> literals)",
       "contracts": [

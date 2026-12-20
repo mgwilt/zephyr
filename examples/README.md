@@ -7,7 +7,7 @@ Run commands from the repository root after `./build.sh` or `build.cmd`. The exa
 | Example | What to inspect | Run |
 | --- | --- | --- |
 | [AgentWorkflow](AgentWorkflow/TASK.md) | Reproduce an overflow, hold the postconditions fixed, repair the method and replay its evidence | `./zephyr verify examples/AgentWorkflow/Repair.zcs --il --lock examples/AgentWorkflow/contracts.lock.json` |
-| [AgentCompiler](AgentCompiler/README.md) | Review an Arm64 change and edits to the proof checker. Catch a stale DLL, changed truth table, overflowing integer, wrong sign bit and overlapping table bytes | `./examples/AgentCompiler/review.sh` |
+| [AgentCompiler](AgentCompiler/README.md) | Review an Arm64 change and edits to the proof checker. Catch a stale DLL, inverted gate, invalid cache key, changed truth table, wrong sign bit and overlapping table bytes | `./examples/AgentCompiler/review.sh` |
 | [AgentAllowance](AgentAllowance) | Reuse named bounds across token grants and queue windows. Let an agent tune batching while preserving capacity and progress | `dotnet run --project examples/AgentAllowance -c Release --no-build` |
 | [AgentCertificates](AgentCertificates) | Have an agent change a single-use patch policy. Verify the native object, generated bindings and lock, then check the archived logic without a solver | `dotnet run --project examples/AgentCertificates -c Release --no-build` |
 | [AgentCommands](AgentCommands) | Catch a prefix bug in a command parser, follow the error into a caller and prove a repair equivalent | `./examples/AgentCommands/review.sh` |

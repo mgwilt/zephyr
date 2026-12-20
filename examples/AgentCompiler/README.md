@@ -26,6 +26,11 @@ The same script reviews two edits to [GateEncoding.zcs](../../src/Compilers/Proo
 * `consensus.json` contains `ZPH2001`. The edit negates the last literal of the clause `!B || !C || output` for `A ? B : C`. When both alternatives are true, the output must be true for either value of A. The new clause forbids that output. The [truth table](../../docs/self-verification.md#boolean-gates) catches the error even though the clause is well formed.
 * `truth-table.json` contains `ZPH3001`. The edit flips the mask for A throughout the model. The equations still hold under the relabeling. The text of each `ensures` clause is identical, but the lock also covers the values of referenced constants.
 
+Two more edits to [GateReduction.zcs](../../src/Compilers/Proofs/Zephyr.ProofChecking/Verified/GateReduction.zcs) change what happens before any clauses are written. Both fail with `ZPH2001`.
+
+* In `gate-choice.json`, inspect `yes` and `no`. They name the same variable with opposite signs. For `condition ? !no : no` the correct reduction is `condition ^ no`. Using `yes` as the second operand flips the result for either truth value of the selector.
+* In `gate-key.json`, look for a negative `condition` and two different alternatives. A cache that stores only positive selectors must treat `!c ? yes : no` as `c ? no : yes`. Removing the swap makes two different choices share a cache entry.
+
 The `packed-overflow.json` review changes the largest allowed fifth byte in [ProofEncoding.Read](../../src/Compilers/Proofs/Zephyr.ProofChecking/Verified/ProofEncoding.zcs) from 15 to 16. Four groups have already consumed 28 bits, so only four bits remain. With `80 80 80 80 10` in hex, the extra bit would disappear when shifted into a 32-bit word. The contract requires a rejection. `ZPH2001` identifies the input and the incorrectly accepted length. See the [wire format](../../docs/certificates.md#compact-certificates).
 
 The `model-bit.json` review reverses the two Boolean values in [ModelRules.Decode](../../src/Compilers/Proofs/Zephyr.ProofChecking/Verified/ModelRules.zcs). The checker pins literal 1 to true. Reading the character `0` must therefore yield literal `-1`. `ZPH2009` reports the first disagreement between a character and the decoded prefix. [AgentPlan](../AgentPlan) uses this decoder when checking an approval over the whole batch.

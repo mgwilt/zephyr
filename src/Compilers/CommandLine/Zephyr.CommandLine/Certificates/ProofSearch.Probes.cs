@@ -43,22 +43,21 @@ internal sealed partial class ProofSearch
             int candidate = output;
             if (gate.Kind == '^')
             {
-                candidate *= Math.Sign(a) * Math.Sign(b);
-                a = Math.Abs(a);
-                b = Math.Abs(b);
+                bool invert;
+                (a, b, invert) = GateReduction.NormalizeXor(a, b);
+                if (invert)
+                {
+                    candidate = -candidate;
+                }
             }
 
             if (gate.Kind == '?')
             {
-                if (a < 0)
-                {
-                    a = -a;
-                    (b, c) = (c, b);
-                }
+                (a, b, c) = GateReduction.NormalizeSelect(a, b, c);
             }
-            else if (a > b)
+            else
             {
-                (a, b) = (b, a);
+                (a, b) = GateReduction.Order(a, b);
             }
 
             var key = (gate.Kind, a, b, c);

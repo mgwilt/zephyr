@@ -66,6 +66,16 @@ sed 's/0xAAAA/0x5555/' "$original" > "$patch"
 expect_failure ZPH3001 truth-table "$work/checker"
 cp "$original" "$patch"
 
+# A complementary pair reduces to condition XOR no. Choosing yes flips
+# every row. A negative selector must also swap the cache operands.
+original="$source_dir/GateReduction.zcs"
+patch="$work/checker/GateReduction.zcs"
+sed 's/GateAction.Xor, condition, no/GateAction.Xor, condition, yes/' "$original" > "$patch"
+expect_failure ZPH2001 gate-choice "$work/checker"
+sed 's/(-condition, no, yes)/(-condition, yes, no)/' "$original" > "$patch"
+expect_failure ZPH2001 gate-key "$work/checker"
+cp "$original" "$patch"
+
 # A fifth byte can contribute only four bits to a 32-bit value.
 sed 's/input\[4\] > 15/input[4] > 16/' "$source_dir/ProofEncoding.zcs" > "$work/checker/ProofEncoding.zcs"
 expect_failure ZPH2001 packed-overflow "$work/checker"
