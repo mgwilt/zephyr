@@ -133,6 +133,13 @@ internal sealed class X64Lowerer
                     _code.Or(wide);
                     Write(op.Destination);
                     break;
+                case Reverse or ReverseHalfWords:
+                    // Only the low halfword is consumed by a 16-bit store
+                    // or by the following sign/zero extension.
+                    Read(op.Left, Rax, wide);
+                    _code.Reverse(op.Operation == ReverseHalfWords ? 16u : op.Width);
+                    Write(op.Destination);
+                    break;
                 case SignExtend or ZeroExtend:
                     Read(op.Left, Rax, false);
                     _code.Extend(wide, op.HighestBit + 1, op.Operation == SignExtend);
@@ -169,7 +176,7 @@ internal sealed class X64Lowerer
                         Read(op.Destination, Rax, true);
                     }
 
-                    _code.Access(op.Operation == Store, op.ElementWidth, op.Operation == LoadSigned);
+                    _code.Access(op.Operation == Store, op.ElementWidth, op.Operation == LoadSigned, op.ByteIndex);
                     if (op.Operation != Store)
                     {
                         Write(op.Destination);

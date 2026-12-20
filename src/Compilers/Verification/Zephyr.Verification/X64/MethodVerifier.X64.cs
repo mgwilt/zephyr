@@ -90,6 +90,12 @@ internal sealed partial class MethodVerifier
             case Op.LoadVector or Op.StoreVector:
                 RecordVectorAccess(machine, op.Operation == Op.StoreVector, registers[2], registers[1]);
                 return;
+            case Op.Reverse:
+                Write(0, ReverseBytes(Read(0)));
+                return;
+            case Op.SwapLowBytes:
+                registers[0] = Z.MkConcat(Z.MkExtract(63, 16, registers[0]), ReverseBytes(Z.MkExtract(15, 0, registers[0])));
+                return;
             case Op.Extend:
                 Write(0, _numbers.Resize(Z.MkExtract(op.ElementWidth - 1, 0, registers[0]), op.Signed, width));
                 return;
@@ -191,7 +197,7 @@ internal sealed partial class MethodVerifier
         bool store = op.Operation == Op.Store;
         foreach ((BufferView view, bool writable) in _nativeBuffers.Values)
         {
-            if (view.Element.Width != op.ElementWidth || store && !writable ||
+            if (view.Element.Width != (op.ByteIndex ? 8u : op.ElementWidth) || store && !writable ||
                 !pointer.Equals(ByteAddress(view, view.Address)))
             {
                 continue;
@@ -202,9 +208,9 @@ internal sealed partial class MethodVerifier
             BitVecExpr offset = Z.MkExtract(31, 0, index);
             _prover.Prove(machine.State, Z.MkEq(index, Z.MkZeroExt(32, offset)), "ZPH5002",
                 $"The x64 index at byte offset {op.Offset} can have nonzero high bits.", _method.Location);
-            BitVecExpr displacement = Z.MkBVMul(index, Z.MkBV(op.ElementWidth / 8, 64));
+            BitVecExpr displacement = op.ByteIndex ? index : Z.MkBVMul(index, Z.MkBV(op.ElementWidth / 8, 64));
             BitVecExpr? loaded = NativeAccess(machine.State, view, pointer, displacement, offset,
-                op.Offset, store, op.Signed, registers[0]);
+                op.Offset, store, op.Signed, registers[0], op.ElementWidth);
             if (loaded != null)
             {
                 registers[0] = loaded;

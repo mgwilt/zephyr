@@ -1,0 +1,109 @@
+using System;
+using Zephyr;
+using static System.Buffers.Binary.BinaryPrimitives;
+using static Zephyr.Contract;
+
+namespace AgentEnvelope;
+
+public static class Patch
+{
+    // The host supplies the payload in place. Commit the entire header or
+    // leave the original bytes untouched, including on a short buffer.
+    [Total, NoAlloc]
+    public static verified bool TrySeal(Span<byte> frame, ulong request, uint revision)
+        modifies frame[..Math.Min(frame.Length, 16)];
+        ensures result == (request != 0 && frame.Length >= 17 && frame.Length <= 65551);
+        ensures !result || frame[0] == 1 && frame[15] == 2;
+        ensures !result || ReadUInt16BigEndian(frame[1..]) == frame.Length - 16;
+        ensures !result || ReadUInt32LittleEndian(frame[3..]) == revision;
+        ensures !result || ReadUInt64BigEndian(frame[7..]) == request;
+        ensures UnchangedFrom(frame, result ? 16 : 0);
+    {
+        if (request == 0 || frame.Length <= 16 || frame.Length - 16 > ushort.MaxValue)
+        {
+            return false;
+        }
+
+        frame[0] = 1;
+        WriteUInt16BigEndian(frame[1..], (ushort)(frame.Length - 16));
+        WriteUInt32LittleEndian(frame[3..], revision);
+        WriteUInt64BigEndian(frame[7..], request);
+        frame[15] = 2;
+        return true;
+    }
+
+    // Compare the received frame with a trusted approval record. A matching
+    // revision and request ID alone do not authorize a different patch.
+    [Total, Pure, NoAlloc]
+    public static verified bool Matches(ReadOnlySpan<byte> frame, ReadOnlySpan<byte> reviewed,
+        ulong request, uint revision)
+        ensures result == (request != 0 && frame.Length > 16 && reviewed.Length == frame.Length - 16 &&
+            frame[0] == 1 && frame[15] == 2 &&
+            ReadUInt16BigEndian(frame[1..]) == reviewed.Length &&
+            ReadUInt32LittleEndian(frame[3..]) == revision &&
+            ReadUInt64BigEndian(frame[7..]) == request &&
+            PrefixEquals(frame[16..], reviewed));
+    {
+        if (frame.Length <= 16 || frame[0] != 1 || frame[15] != 2 || request == 0)
+        {
+            return false;
+        }
+
+        if (ReadUInt64BigEndian(frame[7..]) != request || ReadUInt32LittleEndian(frame[3..]) != revision)
+        {
+            return false;
+        }
+
+        if (frame.Length - 16 != reviewed.Length || ReadUInt16BigEndian(frame[1..]) != reviewed.Length)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < reviewed.Length; i++)
+        {
+            invariant PrefixEquals(frame[16..], reviewed[..i]);
+            if (frame[16 + i] != reviewed[i])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // The receipt has a one-byte status followed by the request ID. Set
+    // the status only after writing all eight bytes of the identifier.
+    [Total, NoAlloc]
+    public static verified bool TryAcknowledge(Span<byte> receipt, ulong request)
+        modifies receipt[..Math.Min(receipt.Length, 9)];
+        ensures result == (request != 0 && receipt.Length >= 9);
+        ensures !result || receipt[0] == 1 && ReadUInt64BigEndian(receipt[1..]) == request;
+        ensures UnchangedFrom(receipt, result ? 9 : 0);
+    {
+        if (request == 0 || receipt.IsEmpty)
+        {
+            return false;
+        }
+
+        if (!TryWriteUInt64BigEndian(receipt[1..], request))
+        {
+            return false;
+        }
+
+        receipt[0] = 1;
+        return true;
+    }
+
+    [Total, Pure, NoAlloc]
+    public static verified ulong Acknowledged(ReadOnlySpan<byte> receipt)
+        ensures result == (receipt.Length >= 9 && receipt[0] == 1 ? ReadUInt64BigEndian(receipt[1..]) : 0);
+    {
+        if (receipt.IsEmpty || receipt[0] != 1)
+        {
+            return 0;
+        }
+
+        TryReadUInt64BigEndian(receipt[1..], out var request);
+        return request;
+    }
+}

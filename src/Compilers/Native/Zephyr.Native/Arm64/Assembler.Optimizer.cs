@@ -183,5 +183,5 @@ internal sealed partial class Assembler
     private static bool UsesLeft(uint word) => (word & 0x7F800000) is not (0x52800000 or 0x72800000);
     private static bool IsImmediate(uint word) => (word & 0x1F800000) == 0x11000000;
     private static bool UsesRight(uint word) => UsesLeft(word) && !IsImmediate(word) &&
-        (word & 0x7F000000) is not (0x13000000 or 0x53000000);
+        (word & 0x7F000000) is not (0x13000000 or 0x53000000 or 0x5A000000);
 }

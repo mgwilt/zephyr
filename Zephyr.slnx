@@ -16,6 +16,7 @@
     <Project Path="examples/AgentClient/AgentClient.csproj" />
     <Project Path="examples/AgentDecisions/AgentDecisions.csproj" />
     <Project Path="examples/AgentDispatch/AgentDispatch.csproj" />
+    <Project Path="examples/AgentEnvelope/AgentEnvelope.csproj" />
     <Project Path="examples/AgentHost/AgentHost.csproj" />
     <Project Path="examples/AgentJournal/AgentJournal.csproj" />
     <Project Path="examples/AgentLeases/AgentLeases.csproj" />

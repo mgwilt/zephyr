@@ -17,6 +17,8 @@ internal enum Arm64Operation
     MoveKeep,
     SignExtend,
     ZeroExtend,
+    ReverseHalfWords,
+    Reverse,
     Load,
     LoadSigned,
     Store,
@@ -48,6 +50,7 @@ internal readonly partial record struct Arm64Instruction(Arm64Operation Operatio
 {
     public uint Width => Bits >> 31 == 0 ? 32u : 64u;
     public uint ElementWidth => 8u << (int)(Bits >> 30);
+    public bool ByteIndex => ElementWidth > 8 && (Bits & 0x1000) == 0;
     public int Destination => (int)(Bits & 31);
     public int Left => (int)((Bits >> 5) & 31);
     public int Right => (int)((Bits >> 16) & 31);
@@ -97,7 +100,8 @@ internal readonly partial record struct Arm64Instruction(Arm64Operation Operatio
             if (kind is not (Arm64Operation.MoveZero or Arm64Operation.MoveKeep))
             {
                 CheckRegister(instruction.Left);
-                if (!immediate && kind is not (Arm64Operation.SignExtend or Arm64Operation.ZeroExtend))
+                if (!immediate && kind is not (Arm64Operation.SignExtend or Arm64Operation.ZeroExtend or
+                    Arm64Operation.Reverse or Arm64Operation.ReverseHalfWords))
                 {
                     CheckRegister(instruction.Right);
                 }
@@ -169,6 +173,14 @@ internal readonly partial record struct Arm64Instruction(Arm64Operation Operatio
             return (bits & 0x40000000) == 0 ? Arm64Operation.SignExtend : Arm64Operation.ZeroExtend;
         }
 
+        switch (bits & 0xFFFFFC00)
+        {
+            case 0x5AC00400:
+                return Arm64Operation.ReverseHalfWords;
+            case 0x5AC00800 or 0xDAC00C00:
+                return Arm64Operation.Reverse;
+        }
+
         // Only MOVI V0.16B, #imm8. The literal occupies abc:defgh.
         if ((bits & 0xFFF8FC1F) == 0x4F00E400)
         {
@@ -185,10 +197,12 @@ internal readonly partial record struct Arm64Instruction(Arm64Operation Operatio
         switch (bits & 0xFFE0FC00)
         {
             case 0x38604800 or 0x78605800 or 0xB8605800 or 0xF8605800:
+            case 0x78604800 or 0xB8604800 or 0xF8604800:
                 return Arm64Operation.Load;
             case 0x38E04800 or 0x78E05800:
                 return Arm64Operation.LoadSigned;
             case 0x38204800 or 0x78205800 or 0xB8205800 or 0xF8205800:
+            case 0x78204800 or 0xB8204800 or 0xF8204800:
                 return Arm64Operation.Store;
         }
 

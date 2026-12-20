@@ -30,6 +30,18 @@ internal static class Program
             throw new InvalidOperationException("Expected the generated platform guard.");
         }
 
+        Span<byte> frame = stackalloc byte[18];
+        frame[16] = 42;
+        frame[17] = 43;
+        Check(AgentEnvelope_Patch_TrySeal(frame, ulong.MaxValue, 0xF0000001));
+        Check(AgentEnvelope_Patch_Matches(frame, [42, 43], ulong.MaxValue, 0xF0000001));
+        Check(!AgentEnvelope_Patch_Matches(frame, [42, 44], ulong.MaxValue, 0xF0000001));
+        Check(!AgentEnvelope_Patch_Matches(frame, [42, 43], ulong.MaxValue, 0xF0000000));
+        Check(!AgentEnvelope_Patch_TryAcknowledge(frame[..8], 42));
+        Check(AgentEnvelope_Patch_TryAcknowledge(frame, 0x800000000000002A));
+        Check(AgentEnvelope_Patch_Acknowledged(frame) == 0x800000000000002A);
+        Check(AgentEnvelope_Patch_Acknowledged(frame[..8]) == 0);
+
         // A readonly record crosses the ABI as eight scalar arguments and
         // two result registers. Keep the high bits of both identity fields.
         var waiting = new Lease(0, uint.MaxValue - 2, ushort.MaxValue - 2, Phase.Waiting, false);

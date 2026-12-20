@@ -388,6 +388,26 @@ The [transcript queue](../examples/Buffers/TranscriptQueue.zcs) compacts overlap
 * [CopyTo](https://learn.microsoft.com/en-us/dotnet/api/system.span-1.copyto?view=net-10.0) requires enough space. The copied prefix equals the original source, even if the destination starts inside it. The suffix keeps its previous contents.
 * [TryCopyTo](https://learn.microsoft.com/en-us/dotnet/api/system.readonlyspan-1.trycopyto?view=net-10.0) returns `false` without writing anything when the destination is short. Otherwise it has the same effect as `CopyTo`. Use it directly in an `if`, local declaration, assignment to a variable, return or standalone statement. Keep mutations out of conditional subexpressions and specifications.
 
+### Binary fields
+
+Use [`System.Buffers.Binary.BinaryPrimitives`](https://learn.microsoft.com/en-us/dotnet/api/system.buffers.binary.binaryprimitives?view=net-10.0) to encode or decode signed and unsigned 16-, 32- and 64-bit integers in either byte order. The [agent patch example](../examples/AgentEnvelope) checks a length, a revision and a request ID at different offsets.
+
+```csharp
+[Total, NoAlloc]
+static verified bool TryPut(System.Span<byte> bytes, uint revision)
+    modifies bytes[..System.Math.Min(4, bytes.Length)];
+    ensures result == (bytes.Length >= 4);
+    ensures !result || System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(bytes) == revision;
+    ensures UnchangedFrom(bytes, result ? 4 : 0);
+    => System.Buffers.Binary.BinaryPrimitives.TryWriteUInt32LittleEndian(bytes, revision);
+```
+
+* `Read` and `Write` require enough space in the supplied view. A slice changes the starting byte and the available length. Zephyr checks the exact field against scoped borrows, stack initialization and write permissions.
+* `TryWrite` returns false and writes nothing on a short destination. `TryRead` returns false and assigns zero to the output on a short source. Use `out var field`, an ordinary integer local or a discard. Updating an existing local must preserve its refinements.
+* Only reads without an output argument and scalar `ReverseEndianness` calls can appear in specifications. Byte reversal also supports `byte` and `sbyte` as identity operations. Keep operations with outputs in a separate statement, local initializer, assignment, return or `if` condition. A short-circuited subexpression cannot perform the write.
+
+Floating-point, platform-sized, 128-bit and bulk reversal overloads are outside this model.
+
 ### Stack storage
 
 Use a local declaration such as `Span<byte> scratch = stackalloc byte[size];` outside a loop. [C# stack allocation](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/stackalloc) is compatible with `NoAlloc`. The count must be nonnegative and the byte extent must fit a signed 32-bit integer. The developer remains responsible for keeping allocations within the available stack. The [agent journal](../examples/AgentJournal/Journal.zcs) limits its payload to 512 bytes before allocating two extra bytes for metadata.

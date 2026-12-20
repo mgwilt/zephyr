@@ -137,6 +137,11 @@ internal sealed partial class ManagedBindings
 
                     if (MethodContract.IsFrameworkType(target.ContainingType))
                     {
+                        if (BinaryPrimitive.Resolve(target) is { Operation: BinaryOperation.Read or BinaryOperation.Reverse })
+                        {
+                            return $"global::System.Buffers.Binary.BinaryPrimitives.{target.Name}({list})";
+                        }
+
                         if (target.ContainingType.ToDisplayString() == "System.Math" &&
                             target.Name is "Min" or "Max" or "Clamp" or "Abs")
                         {

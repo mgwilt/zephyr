@@ -222,6 +222,62 @@ static void check_dispatch(void)
     }
 }
 
+static void check_envelope(uint32_t x, uint32_t y, uint32_t revision)
+{
+    // Use an independent byte-by-byte layout, arbitrary alignment and
+    // canaries around the header, payload and receipt.
+    uint8_t storage[320], expected[320], body[273];
+    uint64_t request = (uint64_t)x << 32 | y;
+    int32_t count = (int32_t)(revision % sizeof body) + 1;
+    int32_t length = 16 + count;
+    size_t start = 1 + (y & 15);
+    uint8_t *frame = storage + start;
+    uint8_t *header = expected + start;
+    memset(storage, 0xa5, sizeof storage);
+    for (int i = 0; i < count; i++)
+    {
+        body[i] = (uint8_t)(revision + (uint32_t)i);
+        frame[16 + i] = body[i];
+    }
+    memcpy(expected, storage, sizeof storage);
+    if (request != 0)
+    {
+        header[0] = 1;
+        header[1] = (uint8_t)(count >> 8);
+        header[2] = (uint8_t)count;
+        for (unsigned i = 0; i < 4; i++)
+        {
+            header[3 + i] = (uint8_t)(revision >> (8 * i));
+        }
+        for (unsigned i = 0; i < 8; i++)
+        {
+            header[7 + i] = (uint8_t)(request >> (56 - 8 * i));
+        }
+        header[15] = 2;
+    }
+    assert(zephyr_AgentEnvelope_Patch_TrySeal(frame, length, request, revision) == (request != 0));
+    assert(memcmp(storage, expected, sizeof storage) == 0);
+    assert(zephyr_AgentEnvelope_Patch_Matches(frame, length, body, count, request, revision) == (request != 0));
+    assert(!zephyr_AgentEnvelope_Patch_Matches(frame, length, body, count, request, revision ^ 1));
+    frame[16 + x % (uint32_t)count] ^= 1;
+    assert(!zephyr_AgentEnvelope_Patch_Matches(frame, length, body, count, request, revision));
+    memset(storage, 0xa5, sizeof storage);
+    memset(expected, 0xa5, sizeof expected);
+    int32_t size = (int32_t)(x & 15);
+    bool fits = request != 0 && size >= 9;
+    if (fits)
+    {
+        header[0] = 1;
+        for (unsigned i = 0; i < 8; i++)
+        {
+            header[1 + i] = (uint8_t)(request >> (56 - 8 * i));
+        }
+    }
+    assert(zephyr_AgentEnvelope_Patch_TryAcknowledge(frame, size, request) == fits);
+    assert(memcmp(storage, expected, sizeof storage) == 0);
+    assert(zephyr_AgentEnvelope_Patch_Acknowledged(frame, size) == (fits ? request : 0));
+}
+
 static void check_guard_pages(void)
 {
     // Give both buffers their own page, separated and surrounded by
@@ -240,6 +296,20 @@ static void check_guard_pages(void)
     {
         const uint8_t *input = base + 2 * page - length;
         uint8_t *output = base + 4 * page - length;
+        if (length != 0)
+        {
+            memset(output, 1, (size_t)length);
+        }
+        // Incomplete IDs must not trigger an eight-byte read or store,
+        // even when the leading status is valid.
+        assert(zephyr_AgentEnvelope_Patch_Acknowledged(output, length) ==
+            (length < 9 ? 0 : UINT64_C(0x0101010101010101)));
+        assert(zephyr_AgentEnvelope_Patch_TryAcknowledge(output, length, UINT64_MAX) == (length >= 9));
+        assert(zephyr_AgentEnvelope_Patch_TrySeal(output, length, UINT64_MAX, 0) == (length > 16));
+        if (length > 16)
+        {
+            assert(zephyr_AgentEnvelope_Patch_Matches(output, length, output + 16, length - 16, UINT64_MAX, 0));
+        }
         assert(zephyr_NativeBuffers_Scanner_FirstMarker(input, length, 0) == -1);
         assert(zephyr_NativeBuffers_Scanner_FirstMarker(input, length, '\n') == (length == 0 ? -1 : 0));
         assert(zephyr_AgentEvents_Framing_Completed(input, length) == length);
@@ -429,6 +499,7 @@ static void check_decisions(uint32_t x, uint32_t y, uint32_t z)
 
 static void check(uint32_t x, uint32_t y, uint32_t z)
 {
+    check_envelope(x, y, z);
     check_decisions(x, y, z);
     check_buffers(x, y, z);
     uint32_t charges[] = { x, y, z, ~x, ~y, ~z };

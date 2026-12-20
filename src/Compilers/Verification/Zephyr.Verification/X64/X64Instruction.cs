@@ -9,7 +9,7 @@ namespace Zephyr.Verification;
 internal enum X64Operation
 {
     Return, Branch, BranchIf, Set, Select, Compare,
-    Move, Immediate, Extend, ReadSlot, WriteSlot, Load, Store, LoadVector, StoreVector, Broadcast,
+    Move, Immediate, Extend, SwapLowBytes, Reverse, ReadSlot, WriteSlot, Load, Store, LoadVector, StoreVector, Broadcast,
     SumWords, CountBytes, FindByte,
     Add, Subtract, Multiply, Divide, SignHigh, ClearHigh,
     And, Or, InvertRight, Xor, LeftShift, RightShift
@@ -22,7 +22,7 @@ internal enum X64Operation
 internal readonly partial record struct X64Instruction(
     X64Operation Operation, int Offset, uint Width = 32, int Destination = 0, int Source = 0,
     ulong Constant = 0, int Target = 0, int Condition = 0, uint ElementWidth = 0, bool Signed = false,
-    int Displacement = 0)
+    int Displacement = 0, bool ByteIndex = false)
 {
     public static X64Instruction[] Decode(ReadOnlySpan<byte> text, bool allowLoop = false)
     {
@@ -232,6 +232,7 @@ internal readonly partial record struct X64Instruction(
 
             return (op, Take()) switch
             {
+                (0x86, 0xc4) when rex == 0 => new(SwapLowBytes, start),
                 (0x01, 0xc8) => new(Add, start, width),
                 (0x29, 0xc8) => new(Subtract, start, width),
                 (0x21, 0xc8) => new(And, start, width),
@@ -253,6 +254,11 @@ internal readonly partial record struct X64Instruction(
         private X64Instruction TwoByte(int start, uint width)
         {
             byte op = Take();
+            if (op == 0xc8)
+            {
+                return new(Reverse, start, width);
+            }
+
             if (op is >= 0x80 and <= 0x8f && width == 32)
             {
                 return new(BranchIf, start, Target: Target(), Condition: Test(op));
@@ -295,12 +301,13 @@ internal readonly partial record struct X64Instruction(
         private X64Instruction Memory(int start, X64Operation operation, uint size, bool signed = false)
         {
             byte sib = Take();
-            if ((sib & 63) != 0x0a || (8u << (sib >> 6)) != size)
+            bool byteIndex = sib == 0x0a && size > 8 && !signed;
+            if ((sib & 63) != 0x0a || !byteIndex && (8u << (sib >> 6)) != size)
             {
                 throw Invalid(start);
             }
 
-            return new(operation, start, size == 64 ? 64u : 32u, ElementWidth: size, Signed: signed);
+            return new(operation, start, size == 64 ? 64u : 32u, ElementWidth: size, Signed: signed, ByteIndex: byteIndex);
         }
 
         private static InvalidDataException Invalid(int start) =>

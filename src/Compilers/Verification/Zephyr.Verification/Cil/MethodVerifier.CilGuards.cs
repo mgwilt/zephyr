@@ -55,7 +55,8 @@ internal sealed partial class MethodVerifier
                     }
                 }
 
-                if (image.ResolveSpan(token) is { Name: "Fill" or "Clear" or "CopyTo" or "TryCopyTo" })
+                if (image.ResolveSpan(token) is { Name: "Fill" or "Clear" or "CopyTo" or "TryCopyTo" } ||
+                    image.ResolveBinaryPrimitive(token) is { Writes: true })
                 {
                     throw CilImage.InvalidGuard(_method, "A guard cannot write through a span.");
                 }

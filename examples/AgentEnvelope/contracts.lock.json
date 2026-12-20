@@ -1,0 +1,60 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentEnvelope.Patch.Acknowledged(System.ReadOnlySpan<byte>)",
+      "signature": "public static ulong AgentEnvelope.Patch.Acknowledged(System.ReadOnlySpan<byte> receipt)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<ulong>() == (receipt.Length >= 9 && receipt[0] == 1 ? ReadUInt64BigEndian(receipt[1..]) : 0))"
+      ],
+      "contractHash": "9feea8bef733a1e81353980ecb78c5ef311e26cb6a76a827ead33127df1d9701"
+    },
+    {
+      "method": "AgentEnvelope.Patch.Matches(System.ReadOnlySpan<byte>, System.ReadOnlySpan<byte>, ulong, uint)",
+      "signature": "public static bool AgentEnvelope.Patch.Matches(System.ReadOnlySpan<byte> frame, System.ReadOnlySpan<byte> reviewed, ulong request, uint revision)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == (request != 0 && frame.Length > 16 && reviewed.Length == frame.Length - 16 && frame[0] == 1 && frame[15] == 2 && ReadUInt16BigEndian(frame[1..]) == reviewed.Length && ReadUInt32LittleEndian(frame[3..]) == revision && ReadUInt64BigEndian(frame[7..]) == request && PrefixEquals(frame[16..], reviewed)))"
+      ],
+      "contractHash": "5fe759ca7efd676f96e02fff9834a08897a885fa5fc43afd46650496e76d10e4"
+    },
+    {
+      "method": "AgentEnvelope.Patch.TryAcknowledge(System.Span<byte>, ulong)",
+      "signature": "public static bool AgentEnvelope.Patch.TryAcknowledge(System.Span<byte> receipt, ulong request)",
+      "contracts": [
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Modifies(receipt[..Math.Min(receipt.Length, 9)])",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == (request != 0 && receipt.Length >= 9))",
+        "global::Zephyr.Contract.Ensures(!global::Zephyr.Contract.Result<bool>() || receipt[0] == 1 && ReadUInt64BigEndian(receipt[1..]) == request)",
+        "global::Zephyr.Contract.Ensures(UnchangedFrom(receipt, global::Zephyr.Contract.Result<bool>() ? 9 : 0))"
+      ],
+      "contractHash": "72cabfa2d88bc1f7a9383acbedcffa918c931b1807c8dfc5097c03da76ac1612"
+    },
+    {
+      "method": "AgentEnvelope.Patch.TrySeal(System.Span<byte>, ulong, uint)",
+      "signature": "public static bool AgentEnvelope.Patch.TrySeal(System.Span<byte> frame, ulong request, uint revision)",
+      "contracts": [
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Modifies(frame[..Math.Min(frame.Length, 16)])",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == (request != 0 && frame.Length >= 17 && frame.Length <= 65551))",
+        "global::Zephyr.Contract.Ensures(!global::Zephyr.Contract.Result<bool>() || frame[0] == 1 && frame[15] == 2)",
+        "global::Zephyr.Contract.Ensures(!global::Zephyr.Contract.Result<bool>() || ReadUInt16BigEndian(frame[1..]) == frame.Length - 16)",
+        "global::Zephyr.Contract.Ensures(!global::Zephyr.Contract.Result<bool>() || ReadUInt32LittleEndian(frame[3..]) == revision)",
+        "global::Zephyr.Contract.Ensures(!global::Zephyr.Contract.Result<bool>() || ReadUInt64BigEndian(frame[7..]) == request)",
+        "global::Zephyr.Contract.Ensures(UnchangedFrom(frame, global::Zephyr.Contract.Result<bool>() ? 16 : 0))"
+      ],
+      "contractHash": "185123cd40d9511c514c14c5fe87ba3ab362fab850f01747e89115e952f650c1"
+    }
+  ]
+}

@@ -120,6 +120,12 @@ internal sealed partial class MethodVerifier
             return;
         }
 
+        if (image.ResolveBinaryPrimitive(index) is { } primitive)
+        {
+            ExecuteCilBinaryPrimitive(primitive, frame, pop, popValue);
+            return;
+        }
+
         if (image.DirectCall(index) is { } target)
         {
             var actual = new Value[target.Symbol.Parameters.Length];
@@ -149,6 +155,37 @@ internal sealed partial class MethodVerifier
         if (signature.Result != SignatureTypeCode.Void)
         {
             stack.Add(PushValue(returned));
+        }
+    }
+
+    private void ExecuteCilBinaryPrimitive(BinaryPrimitive primitive, FrameState frame,
+        Func<CilSlot> pop, Func<CilType, Value> popValue)
+    {
+        int destination = -1;
+        if (primitive.Operation == BinaryOperation.TryRead)
+        {
+            CilSlot address = pop();
+            if (address.LocalAddress is not int local || address.Type != new CilType(primitive.Type, CilKind.OutAddress))
+            {
+                throw CilImage.Unsupported(_method, "TryRead requires a matching integer out local.");
+            }
+
+            destination = local;
+        }
+
+        Value second = primitive.Writes ? popValue(new CilType(primitive.Type)) : default;
+        Value first = primitive.Operation == BinaryOperation.Reverse
+            ? popValue(new CilType(primitive.Type))
+            : popValue(new CilType(SignatureTypeCode.Byte, primitive.Writes ? CilKind.Span : CilKind.ReadOnlySpan));
+        Value result = ExecuteBinaryPrimitive(primitive, frame.State, _method.Location, first, second, out Value output);
+        if (destination >= 0)
+        {
+            frame.Locals[destination] = PushScalar(output);
+        }
+
+        if (primitive.Operation != BinaryOperation.Write)
+        {
+            frame.Stack.Add(PushValue(result));
         }
     }
 }

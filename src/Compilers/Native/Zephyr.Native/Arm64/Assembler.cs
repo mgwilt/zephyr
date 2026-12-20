@@ -80,8 +80,9 @@ internal sealed partial class Assembler
 
     public void Move(bool wide, int destination, int source) => Or(wide, destination, ZeroOperand, source);
 
-    // Address = Xn + zero-extend(Wm) * sizeof(T). The index is in elements.
-    public void Access(bool store, int width, bool signed, int value, int pointer, int index)
+    // S scales the zero-extended Wm by the access size. A multi-byte
+    // integer in a byte span uses a byte index, including odd offsets.
+    public void Access(bool store, int width, bool signed, int value, int pointer, int index, bool byteIndex = false)
     {
         uint opcode = width switch
         {
@@ -96,7 +97,24 @@ internal sealed partial class Assembler
             opcode |= signed && width < 32 ? 0x00C00000u : 0x00400000u;
         }
 
+        if (byteIndex)
+        {
+            opcode &= ~0x1000u;
+        }
+
         _words.Add(opcode | EncodeRegisters(value, pointer, index));
+    }
+
+    public void Reverse(int width, int destination, int source)
+    {
+        uint opcode = width switch
+        {
+            16 => 0x5AC00400u, // rev16 Wd, Wn
+            32 => 0x5AC00800u, // rev Wd, Wn
+            64 => 0xDAC00C00u, // rev Xd, Xn
+            _ => throw new ArgumentOutOfRangeException(nameof(width))
+        };
+        _words.Add(opcode | EncodeRegisters(destination, source, 0));
     }
 
     public void Extend(bool wide, int destination, int source, int width, bool signed)

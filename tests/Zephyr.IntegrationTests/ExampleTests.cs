@@ -14,6 +14,7 @@ public sealed class ExampleTests : CliFixture
     [InlineData("AgentAllowance/Policy", 7, true)]
     [InlineData("AgentDecisions/Policy", 4, true)]
     [InlineData("AgentDispatch/Policy", 5, true)]
+    [InlineData("AgentEnvelope/Policy", 4, true)]
     [InlineData("AgentEvents", 3, true)]
     [InlineData("AgentHandoff", 3, true)]
     [InlineData("AgentProofs", 2, true)]
@@ -52,6 +53,23 @@ public sealed class ExampleTests : CliFixture
         Assert.Equal("2", witness.GetProperty("$rightIndex").GetString());
         Assert.Equal(witness.GetProperty("$left").GetString(), witness.GetProperty("$right").GetString());
         Assert.NotEqual(witness.GetProperty("ids[1]").GetString(), witness.GetProperty("$right").GetString());
+    }
+
+    [Fact]
+    public async Task ChangingTheRevisionByteOrderViolatesTheReviewedProtocol()
+    {
+        string source = File.ReadAllText(Example("AgentEnvelope/Policy/Patch.zcs"));
+        string candidate = FilePath("Patch.zcs");
+        File.WriteAllText(candidate, source.Replace("WriteUInt32LittleEndian(frame", "WriteUInt32BigEndian(frame"));
+        Execution broken = await Run(1, "verify", candidate, "--all", "--checked",
+            "--lock", Example("AgentEnvelope/contracts.lock.json"), "--format", "agent");
+        JsonElement issue = Assert.Single(broken.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2001", issue.GetProperty("code").GetString());
+        JsonElement witness = issue.GetProperty("counterexample");
+        Assert.Equal("true", witness.GetProperty("$result").GetString());
+        uint revision = uint.Parse(witness.GetProperty("revision").GetString()!, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.NotEqual(revision, System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(revision));
+        Assert.NotEqual("0", witness.GetProperty("request").GetString());
     }
 
     [Fact]

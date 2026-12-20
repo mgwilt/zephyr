@@ -92,7 +92,7 @@ internal sealed partial class MethodVerifier
 
     // Deconstruction is one source update. Check the final bindings after
     // all RHS evaluations and conversions, including tuple-field writes.
-    private void CheckUpdatedRefinements(IOperation expression, State state)
+    private void CheckUpdatedRefinements(IOperation expression, State state, ISymbol? output = null)
     {
         if (_refinements.Count == 0)
         {
@@ -106,7 +106,7 @@ internal sealed partial class MethodVerifier
             _ => null
         };
 
-        ISymbol? assigned = expression switch
+        ISymbol? assigned = output ?? expression switch
         {
             IInvocationOperation { TargetMethod.Name: "Ghost" } marker when MethodContract.IsMarker(marker.TargetMethod) =>
                 ReadGhost(marker).Target,

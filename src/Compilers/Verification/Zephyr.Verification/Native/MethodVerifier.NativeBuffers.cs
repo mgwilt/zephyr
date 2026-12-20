@@ -156,14 +156,36 @@ internal sealed partial class MethodVerifier
     // Verify the actual byte address against the logical access, including
     // after register writes and on an arbitrary loop iteration.
     private BitVecExpr? NativeAccess(State state, BufferView view, BitVecExpr pointer,
-        BitVecExpr displacement, BitVecExpr offset, int byteOffset, bool store, bool signed, BitVecExpr data)
+        BitVecExpr displacement, BitVecExpr offset, int byteOffset, bool store, bool signed, BitVecExpr data, uint width)
     {
-        CheckIndex(state, view, Value.Number(offset, Word.UInt32), _method.Location);
+        if (width == view.Element.Width)
+        {
+            CheckIndex(state, view, Value.Number(offset, Word.UInt32), _method.Location);
+        }
+        else
+        {
+            if (view.Element.Width != 8 || width is not (16 or 32 or 64) || signed)
+            {
+                throw NativeFailure("Expected an unscaled word access to a byte span.");
+            }
+
+            // Widen before adding the access size. A wrapped 32-bit index
+            // can never bring an out-of-range access back into the span.
+            BitVecExpr end = Z.MkBVAdd(Z.MkZeroExt(32, offset), Z.MkBV(width / 8, 64));
+            _prover.Prove(state, Z.MkBVULE(end, Z.MkZeroExt(32, view.Length)), "ZPH5002",
+                $"A {width}-bit access at byte offset {byteOffset} can cross the end of a byte span.", _method.Location);
+        }
+
         BitVecExpr effective = Z.MkBVAdd(pointer, displacement);
         _prover.Prove(state, Z.MkAnd(
             Z.MkEq(pointer, ByteAddress(view, view.Address)), Z.MkBVUGE(effective, pointer),
             Z.MkEq(effective, ByteAddress(view, Address(view, offset)))),
             "ZPH5002", $"The byte address at offset {byteOffset} can differ from the span access.", _method.Location);
+        if (width != view.Element.Width)
+        {
+            return NativeWordAccess(state, view, offset, store, data, width);
+        }
+
         if (store)
         {
             BitVecExpr bits = _numbers.Resize(data, false, view.Element.Width);
@@ -173,5 +195,50 @@ internal sealed partial class MethodVerifier
 
         BitVecExpr element = Read(state, view, offset);
         return _numbers.Resize(signed ? _numbers.Resize(element, true, 32) : element, false, 64);
+    }
+
+    // The machine is little-endian. Interpret the actual bytes independently
+    // of the framework method, including each byte of an unaligned store.
+    private BitVecExpr? NativeWordAccess(State state, BufferView view, BitVecExpr offset, bool store,
+        BitVecExpr data, uint width)
+    {
+        if (store)
+        {
+            BufferView word = view with { Offset = view.Relative(offset), Length = Z.MkBV(width / 8, 32) };
+            RequireWritable(state, word, _method.Location);
+            BitVecExpr address = Z.MkBVConst(FreshName("store"), 64);
+            BitVecExpr index = Z.MkBVSub(address, word.Address);
+            BitVecExpr value = Z.MkExtract(7, 0, data);
+            for (uint i = 1; i < width / 8; i++)
+            {
+                BitVecExpr cell = Z.MkExtract(i * 8 + 7, i * 8, data);
+                value = (BitVecExpr)Z.MkITE(Z.MkEq(index, Z.MkBV(i, 64)), cell, value);
+            }
+
+            ReplaceRegion(state, word, Z.MkLambda([address], value));
+            return null;
+        }
+
+        BitVecExpr bits = Z.MkBV(0, 64);
+        for (uint shift = 0; shift < width; shift += 8)
+        {
+            BitVecExpr index = Z.MkBVAdd(offset, Z.MkBV(shift / 8, 32));
+            BitVecExpr cell = Z.MkZeroExt(56, Read(state, view, index));
+            bits = Z.MkBVOR(bits, Z.MkBVSHL(cell, Z.MkBV(shift, 64)));
+        }
+
+        return bits;
+    }
+
+    private BitVecExpr ReverseBytes(BitVecExpr register)
+    {
+        uint high = register.SortSize;
+        BitVecExpr result = Z.MkExtract(high - 1, high - 8, register);
+        for (high -= 8; high != 0; high -= 8)
+        {
+            result = Z.MkConcat(Z.MkExtract(high - 1, high - 8, register), result);
+        }
+
+        return result;
     }
 }

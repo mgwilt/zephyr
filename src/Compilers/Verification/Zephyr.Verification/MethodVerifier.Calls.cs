@@ -41,6 +41,11 @@ internal sealed partial class MethodVerifier
             return Value.Boolean(EqualValues(Eval(record, state, frame), Eval(call.Arguments[0].Value, state, frame)));
         }
 
+        if (BinaryPrimitive.Resolve(method) is { } primitive)
+        {
+            return InvokeBinaryPrimitive(primitive, call, state, frame);
+        }
+
         bool framework = MethodContract.IsFrameworkType(method.ContainingType);
         if (frame == null && !_contracts.ContainsKey(method) && !IsSpan(method.ContainingType) &&
             !(framework && method.ContainingType.ToDisplayString() is "System.Math" or "System.MemoryExtensions"))

@@ -248,8 +248,8 @@ internal sealed partial class MethodVerifier
                 {
                     if (localTypes[index].IsScalar)
                     {
-                        // A synthesized record Deconstruct writes into typed
-                        // local temporaries. Only that operation consumes these.
+                        // Record deconstruction and BinaryPrimitives.TryRead
+                        // consume addresses of matching scalar out locals.
                         stack.Add(new CilSlot(null, localTypes[index] with { Kind = CilKind.OutAddress }, LocalAddress: index));
                         break;
                     }

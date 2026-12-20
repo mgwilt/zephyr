@@ -201,8 +201,20 @@ internal sealed partial class CodeWriter
     public void VectorAccess(bool store) =>
         _bytes.AddRange([0xf3, 0x0f, store ? (byte)0x7f : (byte)0x6f, 0x04, 0x0a]);
 
-    // The effective address is rdx + rcx * sizeof(T). Data passes through rax.
-    public void Access(bool store, uint width, bool signed)
+    public void Reverse(uint width)
+    {
+        if (width == 16)
+        {
+            _bytes.AddRange([0x86, 0xc4]); // xchg al, ah
+            return;
+        }
+
+        Prefix(width == 64);
+        _bytes.AddRange([0x0f, 0xc8]); // bswap eax or rax
+    }
+
+    // The effective address is rdx + rcx * scale. Data passes through rax.
+    public void Access(bool store, uint width, bool signed, bool byteIndex)
     {
         if (store && width == 16)
         {
@@ -225,7 +237,7 @@ internal sealed partial class CodeWriter
         }
 
         _bytes.Add(0x04);
-        _bytes.Add(width switch
+        _bytes.Add((byteIndex ? 8u : width) switch
         {
             8 => 0x0a,
             16 => 0x4a,

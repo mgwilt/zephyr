@@ -46,7 +46,7 @@ internal sealed partial class MethodVerifier
     private void ExecuteArm64Access(Machine machine, Arm64Instruction instruction)
     {
         if (!_nativeBuffers.TryGetValue(instruction.Left, out var parameter) ||
-            parameter.View.Element.Width != instruction.ElementWidth ||
+            parameter.View.Element.Width != (instruction.ByteIndex ? 8u : instruction.ElementWidth) ||
             instruction.Operation == Store && !parameter.Writable)
         {
             throw NativeFailure("Memory access requires a span base register, matching width and compatible permissions.");
@@ -55,11 +55,12 @@ internal sealed partial class MethodVerifier
         BitVecExpr Register(int index) => index == 31 ? Z.MkBV(0, 64) : machine.Registers[index];
         BufferView view = parameter.View;
         BitVecExpr offset = Z.MkExtract(31, 0, Register(instruction.Right));
-        // UXTW uses only the low 32 bits, scaled by the instruction.
-        BitVecExpr displacement = Z.MkBVSHL(Z.MkZeroExt(32, offset), Z.MkBV(instruction.Bits >> 30, 64));
+        // UXTW uses only the low 32 bits. S selects the scale.
+        BitVecExpr displacement = Z.MkBVSHL(Z.MkZeroExt(32, offset),
+            Z.MkBV(instruction.ByteIndex ? 0u : instruction.Bits >> 30, 64));
         BitVecExpr? loaded = NativeAccess(machine.State, view, Register(instruction.Left),
             displacement, offset, (machine.Pc - 1) * 4, instruction.Operation == Store, instruction.Operation == LoadSigned,
-            Register(instruction.Destination));
+            Register(instruction.Destination), instruction.ElementWidth);
         if (loaded != null && instruction.Destination != 31)
         {
             machine.Registers[instruction.Destination] = loaded;
@@ -118,7 +119,7 @@ internal sealed partial class MethodVerifier
         BitVecExpr left = instruction.Operation is MoveKeep or MoveZero ? Z.MkBV(0, width) : ReadRegister(instruction.Left);
         BitVecExpr right = instruction.Operation switch
         {
-            MoveKeep or MoveZero or SignExtend or ZeroExtend => Z.MkBV(0, width),
+            MoveKeep or MoveZero or SignExtend or ZeroExtend or Reverse or ReverseHalfWords => Z.MkBV(0, width),
             AddImmediate or SubtractImmediate or CompareImmediate => Z.MkBV(instruction.SmallImmediate, width),
             _ => ReadRegister(instruction.Right)
         };
@@ -136,6 +137,8 @@ internal sealed partial class MethodVerifier
         {
             MoveZero => Immediate(),
             MoveKeep => Keep(),
+            Reverse => ReverseBytes(left),
+            ReverseHalfWords => Z.MkConcat(ReverseBytes(Z.MkExtract(31, 16, left)), ReverseBytes(Z.MkExtract(15, 0, left))),
             SignExtend or ZeroExtend => _numbers.Resize(Z.MkExtract(instruction.HighestBit, 0, left),
                 instruction.Operation == SignExtend, width),
             Add or AddImmediate => Z.MkBVAdd(left, right),

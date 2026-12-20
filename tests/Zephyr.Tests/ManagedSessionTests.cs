@@ -82,6 +82,7 @@ public sealed class ManagedSessionTests
 
     [Theory]
     [InlineData("static verified int F(int x, int y) => Math.Min(x, y);", "Min", "Max")]
+    [InlineData("static verified int F(ReadOnlySpan<byte> b) requires b.Length >= 4; => System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(b);", "BigEndian", "LittleEndian")]
     [InlineData("static verified int F() throws ArgumentException when true; { throw new ArgumentException(\"a\"); }", "\"a\"", "\"b\"")]
     [InlineData("static verified int F() throws ArgumentException when true; { throw new ArgumentException(); }", "ArgumentException", "InvalidOperationException")]
     [InlineData("static verified int F((int X, int Y) pair) => pair.X;", "pair.X", "pair.Y")]

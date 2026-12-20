@@ -279,7 +279,13 @@ internal sealed class Assembler
         _block.Add(new Step(inputs, outputs, writer => writer.Reduce(signed, marker, search)));
     }
 
-    public void Access(bool store, uint width, bool signed)
+    public void Reverse(uint width)
+    {
+        _locations[(int)Rax] = new Content(++_nextIdentity, width == 32);
+        _block.Add(new Step(Accumulator, Accumulator, writer => writer.Reverse(width)));
+    }
+
+    public void Access(bool store, uint width, bool signed, bool byteIndex)
     {
         if (!store)
         {
@@ -287,6 +293,6 @@ internal sealed class Assembler
         }
 
         _block.Add(new Step(Data | Counter | (store ? Accumulator : 0), store ? 0 : Accumulator,
-            writer => writer.Access(store, width, signed)));
+            writer => writer.Access(store, width, signed, byteIndex)));
     }
 }

@@ -313,6 +313,7 @@ internal sealed partial class MethodVerifier
             {
                 IAssignmentOperation store => store.Target,
                 IIncrementOrDecrementOperation step => step.Target,
+                IArgumentOperation { Parameter.RefKind: RefKind.Out, Value: ILocalReferenceOperation local } => local,
                 _ => null
             };
 
@@ -344,6 +345,7 @@ internal sealed partial class MethodVerifier
             }
 
             if (operation is IInvocationOperation call && (IsSpanWrite(call.TargetMethod) ||
+                BinaryPrimitive.Resolve(call.TargetMethod) is { Writes: true } ||
                 _contracts.TryGetValue(call.TargetMethod, out MethodContract? callee) && callee.HasWrites))
             {
                 writesMemory = true;

@@ -7,6 +7,19 @@ namespace Zephyr.IntegrationTests;
 public sealed class NativeCliTests : CliFixture
 {
     [Fact]
+    public async Task CertifiesUnalignedFieldsAndTheLoopOverTheReviewedPatch()
+    {
+        string binary = FilePath("patch.o");
+        string[] options = [Example("AgentEnvelope/Policy"), "--target", "linux-x64", "--checked", "--all",
+            "--lock", Example("AgentEnvelope/contracts.lock.json"), "--bindings", FilePath("Patch.g.cs"),
+            "--evidence", FilePath("patch.json"), "--certificate", FilePath("patch.cert.json")];
+        await Run(0, ["native", .. options, "-o", binary]);
+        Assert.Contains("uint64_t zephyr_AgentEnvelope_Patch_Acknowledged(const uint8_t *arg0, int32_t arg0_length);",
+            File.ReadAllText(FilePath("patch.h")));
+        await Run(0, ["replay", .. options, "--binary", binary]);
+    }
+
+    [Fact]
     public async Task LeaseGenerationsSurviveNestedCallsAndProofErasure()
     {
         string binary = FilePath("work.o");

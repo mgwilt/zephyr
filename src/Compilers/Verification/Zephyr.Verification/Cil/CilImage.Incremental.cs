@@ -142,6 +142,13 @@ internal sealed partial class CilImage
             writer.Write(span.Count);
             WriteType(writer, span.Result);
         }
+        else if (ResolveBinaryPrimitive(token) is { } primitive)
+        {
+            writer.Write("binary");
+            writer.Write((int)primitive.Operation);
+            writer.Write((byte)primitive.Type);
+            writer.Write(primitive.BigEndian);
+        }
         else if (DirectCall(token) is { } call)
         {
             // Managed calls are modular. Every callee's body must still pass,
