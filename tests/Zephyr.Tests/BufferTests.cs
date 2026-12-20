@@ -1,3 +1,5 @@
+using Zephyr.Verification;
+
 namespace Zephyr.Tests;
 
 public sealed class BufferTests : VerificationTest
@@ -35,6 +37,40 @@ public sealed class BufferTests : VerificationTest
                 values[0] = 1;
             }
             """);
+
+    [Fact]
+    public void SlicedPrefixMatchesElementReadsInsideTheLoop()
+    {
+        Pass("""
+            [Total, Pure]
+            static verified bool Matches(ReadOnlySpan<byte> frame, ReadOnlySpan<byte> expected)
+                requires frame.Length >= 16 && expected.Length <= frame.Length - 16;
+                ensures result == PrefixEquals(frame[16..], expected);
+            {
+                for (int i = 0; i < expected.Length; i++)
+                {
+                    invariant PrefixEquals(frame[16..], expected[..i]);
+                    if (frame[16 + i] != expected[i]) return false;
+                }
+                return true;
+            }
+            """, dialect: true, new VerificationOptions { CheckIntermediateLanguage = true });
+    }
+
+    [Fact]
+    public void PrefixCannotExtendPastAnEmptySlice()
+    {
+        Pass("""
+            static verified void Check(Span<byte> data)
+                requires data.Length > 0;
+                modifies data;
+                ensures !PrefixEquals(data[^0..], data);
+            {
+                assert !PrefixEquals(data[^0..], data);
+                data.Fill(0);
+            }
+            """, dialect: true);
+    }
 
     [Fact]
     public void VerifiesCopyAndFrame()

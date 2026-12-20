@@ -336,14 +336,21 @@ internal sealed partial class MethodVerifier
                 BufferView prefix = GetBuffer(args[1], call);
                 RequireInitialized(state, first with { Length = prefix.Length }, call.Syntax.GetLocation());
                 RequireInitialized(state, prefix, call.Syntax.GetLocation());
-                // Both views have room for each relative index whenever
-                // the length test holds. Keeping the offset separate lets
-                // a matching CopyTo cancel its destination address.
-                Expr At(BufferView view, BitVecExpr i) => Z.MkSelect(view.Snapshot ?? state.Memory[view.Element],
-                    Z.MkBVAdd(view.Address, Z.MkZeroExt(32, i)));
+                // Match ordinary element reads, including the addition of
+                // a slice offset in Int32 before widening. For a bulk update
+                // instead expose both slice bases to cancel the displacement
+                // in CopyTo. The length test guarantees either addressing
+                // form is equivalent at every index that can affect the result.
+                bool bulk = (first.Snapshot ?? state.Memory[first.Element]) is Lambda ||
+                    (prefix.Snapshot ?? state.Memory[prefix.Element]) is Lambda;
+                Expr At(BufferView view, BitVecExpr i) => bulk
+                    ? Z.MkSelect(view.Snapshot ?? state.Memory[view.Element], Z.MkBVAdd(view.Address, Z.MkZeroExt(32, i)))
+                    : Read(state, view, i);
                 BoolExpr equal = EveryIndex(zero, prefix.Length, i => Z.MkEq(At(first, i), At(prefix, i)));
                 _prover.TrackPredicate(equal, state, [first, prefix]);
-                BoolExpr fits = Z.MkOr(Z.MkEq(prefix.Length, first.Length), Z.MkBVULT(prefix.Length, first.Length));
+                BoolExpr fits = bulk
+                    ? Z.MkOr(Z.MkEq(prefix.Length, first.Length), Z.MkBVULT(prefix.Length, first.Length))
+                    : Z.MkBVULE(prefix.Length, first.Length);
                 return Value.Boolean(Z.MkAnd(fits, equal));
             case "AllEqual":
                 RequireInitialized(state, first, call.Syntax.GetLocation());
