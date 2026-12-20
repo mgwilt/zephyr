@@ -1,0 +1,15 @@
+// Expected ZPH2019
+namespace Counterexamples;
+
+public static class ShrunkBudget
+{
+    private static refinement Within(int value, int limit) => value >= 0 && value <= limit;
+
+    public static verified int Reserve(int budget, Within<budget> spent)
+        requires budget == 1 && spent == 1;
+    {
+        // Cutting the cap invalidates an existing reservation.
+        budget = 0;
+        return budget - spent;
+    }
+}

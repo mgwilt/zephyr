@@ -1,0 +1,21 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentAudit.PatchGate.Stage(System.Span<int>, int, int, int, bool)",
+      "signature": "public static int AgentAudit.PatchGate.Stage(System.Span<int> record, int revision, int files, int limit, bool touchesProtected)",
+      "contracts": [
+        "Verified",
+        "global::Zephyr.Contract.Requires(record.Length >= 3 && revision > 0 && files >= 0 && limit > 0)",
+        "global::Zephyr.Contract.Modifies(record[..3])",
+        "global::Zephyr.Contract.ThrowsWhen<InvalidOperationException>(touchesProtected)",
+        "global::Zephyr.Contract.ThrowsWhen<ArgumentOutOfRangeException>(!touchesProtected && files > limit)",
+        "global::Zephyr.Contract.EnsuresOnThrow<InvalidOperationException>(record[0] == global::Zephyr.Contract.Old(record[0]) && record[1] == -1)",
+        "global::Zephyr.Contract.EnsuresOnThrow<ArgumentOutOfRangeException>(record[0] == global::Zephyr.Contract.Old(record[0]) && record[1] == -2)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == revision && record[0] == revision && record[1] == 1)",
+        "global::Zephyr.Contract.Ensures(record[2] == files)"
+      ],
+      "contractHash": "b751618f23b0b3077fbd657044823757c71047a1177a67bac4c1a7b8c23e02ea"
+    }
+  ]
+}

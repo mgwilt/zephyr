@@ -1,0 +1,40 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentLemmas;
+
+public static class Reservations
+{
+    // Every tool dispatch costs one credit plus its byte-sized quote.
+    // Reserving for the worst case needs only the batch length.
+    [Total, NoAlloc, Pure]
+    public static verified long Reserve(ReadOnlySpan<byte> quotes)
+        ensures result >= Sum(quotes) + quotes.Length;
+        ensures result == 256L * quotes.Length;
+    {
+        prove Capacity(quotes);
+        return 256L * quotes.Length;
+    }
+
+    // Retrying the entire batch needs a second reservation.
+    [Total, NoAlloc, Pure]
+    public static verified long ReserveWithRetry(ReadOnlySpan<byte> quotes)
+        ensures result >= 2L * (Sum(quotes) + quotes.Length);
+        ensures result == 512L * quotes.Length;
+    {
+        prove Capacity(quotes);
+        return 512L * quotes.Length;
+    }
+
+    private static lemma void Capacity(ReadOnlySpan<byte> quotes)
+        ensures Sum(quotes) + quotes.Length <= 256L * quotes.Length;
+        decreases quotes.Length;
+    {
+        if (!quotes.IsEmpty)
+        {
+            prove Capacity(quotes[..^1]);
+            assert Sum(quotes) == Sum(quotes[..^1]) + quotes[^1];
+        }
+    }
+}

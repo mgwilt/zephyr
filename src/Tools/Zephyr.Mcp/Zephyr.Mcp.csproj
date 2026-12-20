@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>zephyr-mcp</ToolCommandName>
+    <PackageId>Zephyr.Mcp</PackageId>
+    <Description>Local Model Context Protocol verification tools for coding agents.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.Core" />
+    <None Include="../../../eng/notices/ModelContextProtocol.LICENSE.txt" Pack="true" PackagePath="notices/" />
+    <ProjectReference Include="../../Compilers/Verification/Zephyr.Verification/Zephyr.Verification.csproj" />
+    <InternalsVisibleTo Include="Zephyr.IntegrationTests" />
+  </ItemGroup>
+</Project>

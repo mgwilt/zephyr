@@ -1,0 +1,21 @@
+using Zephyr;
+
+namespace ControlFlow;
+
+public enum ReviewState { Pending, Approved, Denied }
+
+public static class Dispatch
+{
+    [Total, NoAlloc, Pure]
+    public static verified bool CanPublish(ReviewState state, bool buildPassed)
+        ensures result == (state == ReviewState.Approved && buildPassed);
+    {
+        switch (state)
+        {
+            case ReviewState.Approved:
+                return buildPassed;
+            default:
+                return false;
+        }
+    }
+}

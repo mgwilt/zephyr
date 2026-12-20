@@ -1,0 +1,13 @@
+// Expected ZPH2016
+using System;
+
+namespace Counterexamples;
+
+public static class MovedWork
+{
+    public static verified int Dispatch(Span<byte> pending)
+    {
+        move var submitted = pending;
+        return pending.Length; // Use the transferred binding, submitted.
+    }
+}

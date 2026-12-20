@@ -1,0 +1,52 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentEvents;
+
+// The caller serializes the JSON. These rules cover the byte framing of
+// records flowing from an agent to a line-oriented event collector.
+public static class Framing
+{
+    [Total, Pure, NoAlloc]
+    public static verified bool SingleLine(ReadOnlySpan<byte> payload)
+        ensures result == (payload.Length > 0 && ForAll(payload, b => b != 0 && b != '\n' && b != '\r'));
+    {
+        if (payload.IsEmpty)
+        {
+            return false;
+        }
+
+        foreach (byte value in payload)
+        {
+            if (value == 0 || value == '\n' || value == '\r')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // A final partial record stays buffered until its newline arrives.
+    [Total, Pure, NoAlloc]
+    public static verified int Completed(ReadOnlySpan<byte> batch)
+        ensures result >= 0 && result <= batch.Length;
+        ensures result == CountOf(batch, (byte)'\n');
+        ensures (result == 0) == ForAll(batch, b => b != '\n');
+    {
+        int lines = 0;
+        foreach (byte value in batch)
+        {
+            invariant lines >= 0 && lines <= iteration();
+            invariant lines == CountOf(batch[..iteration()], (byte)'\n');
+            invariant (lines == 0) == ForAll(batch[..iteration()], b => b != '\n');
+            if (value == '\n')
+            {
+                lines++;
+            }
+        }
+
+        return lines;
+    }
+}

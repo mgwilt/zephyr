@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ZephyrVerifyIL>true</ZephyrVerifyIL>
+    <ZephyrLockFile>$(MSBuildThisFileDirectory)contracts.lock.json</ZephyrLockFile>
+    <ZephyrReportFile>$(ArtifactsPath)/reports/agent-dispatch.json</ZephyrReportFile>
+  </PropertyGroup>
+  <Import Project="../../eng/Zephyr.Local.targets" />
+</Project>

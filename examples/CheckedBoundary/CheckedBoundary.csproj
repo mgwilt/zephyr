@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ZephyrVerifyIL>true</ZephyrVerifyIL>
+    <ZephyrReportFile>$(ArtifactsPath)/reports/checked-boundary.json</ZephyrReportFile>
+  </PropertyGroup>
+  <Import Project="../../eng/Zephyr.Local.targets" />
+</Project>

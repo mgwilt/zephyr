@@ -1,0 +1,28 @@
+using System;
+using Zephyr;
+
+namespace Buffers;
+
+public static class Packet
+{
+    // Only the status byte is writable. The version and payload remain the caller's.
+    [Total, NoAlloc]
+    public static verified void MarkReady(Span<byte> frame)
+        requires frame.Length >= 2;
+        modifies frame[1..2];
+        ensures frame[1] == 1;
+    {
+        frame[1] = 1;
+    }
+
+    [Total, NoAlloc]
+    public static verified void FinalizePacket(Span<byte> frame)
+        requires frame.Length >= 3;
+        modifies frame[1..^1];
+        ensures frame[0] == old(frame[0]);
+        ensures frame[^1] == old(frame[^1]);
+        ensures frame[1] == 1;
+    {
+        MarkReady(frame[..^1]);
+    }
+}

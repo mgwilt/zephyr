@@ -1,0 +1,9 @@
+{"id":"inspect-01","tool":"inspect","tokens":15,"dryRun":false}
+{"id":"patch-01","tool":"patch","tokens":5,"dryRun":false}
+{"id":"patch-02","tool":"patch","tokens":35,"dryRun":false}
+{"id":"patch-02","tool":"patch","tokens":35,"dryRun":false}
+{"id":"test-01","tool":"test","tokens":20,"dryRun":true}
+{"id":"shell-01","tool":"shell","tokens":1,"dryRun":false}
+{"id":"inspect-02","tool":"inspect","tokens":2147483647,"dryRun":false}
+{"id":"test-02","tool":"test","tokens":-1,"dryRun":false}
+{"id":"test-03","tool":"test","tokens":50,"dryRun":false}

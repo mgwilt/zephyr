@@ -1,0 +1,48 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentProofs;
+
+public static class Accounting
+{
+    // A correction can refund an earlier charge. Keep a proof-only ledger
+    // while the runtime code maintains just the balance.
+    [Total, NoAlloc, Pure]
+    public static verified long Balance(int initial, ReadOnlySpan<int> charges)
+        ensures result == (long)initial - Sum(charges);
+    {
+        long balance = initial;
+        ghost long posted = 0;
+        foreach (int charge in charges)
+        {
+            invariant posted == Sum(charges[..iteration()]);
+            invariant balance == (long)initial - posted;
+
+            ghost var previous = (Balance: balance, Posted: posted);
+            balance = checked(balance - charge);
+            ghost posted = checked(posted + charge);
+            assert balance - previous.Balance == previous.Posted - posted;
+        }
+
+        return balance;
+    }
+
+    // State 1 marks an entry under review. State 2 means the verdict has
+    // been written. A snapshot can refer to the intermediate record without
+    // allocating a copy or requiring the caller to provide scratch space.
+    [Total, NoAlloc]
+    public static verified void Record(Span<byte> entry, byte verdict)
+        requires entry.Length >= 2;
+        modifies entry[..2];
+        ensures entry[0] == 2 && entry[1] == verdict;
+        ensures UnchangedFrom(entry, 2);
+    {
+        entry[0] = 1;
+        ghost var pending = entry[..2];
+        entry[1] = verdict;
+        entry[0] = 2;
+        assert pending[0] == 1 && pending[1] == old(entry[1]);
+        assert entry[1] == verdict;
+    }
+}

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/Compilers/Verification/Zephyr.Verification/Zephyr.Verification.csproj" />
+    <ProjectReference Include="../../src/Compilers/Proofs/Zephyr.ProofChecking/Zephyr.ProofChecking.csproj" />
+    <ProjectReference Include="../../src/Analyzers/Zephyr.Analyzers/Zephyr.Analyzers.csproj" />
+  </ItemGroup>
+</Project>

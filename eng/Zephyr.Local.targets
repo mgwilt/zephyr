@@ -1,0 +1,12 @@
+<Project>
+  <!-- In-tree equivalent of a PackageReference to Zephyr.Sdk. -->
+  <PropertyGroup>
+    <ZephyrToolPath>$(ArtifactsPath)/bin/Zephyr.CommandLine/$(Configuration.ToLowerInvariant())/zephyr.dll</ZephyrToolPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(ZephyrRoot)src/Contracts/Zephyr.Contracts/Zephyr.Contracts.csproj" />
+    <ProjectReference Include="$(ZephyrRoot)src/Compilers/CommandLine/Zephyr.CommandLine/Zephyr.CommandLine.csproj" ReferenceOutputAssembly="false" Private="false" PrivateAssets="all" />
+    <ProjectReference Include="$(ZephyrRoot)src/Analyzers/Zephyr.Analyzers/Zephyr.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+  <Import Project="$(ZephyrRoot)src/Build/Zephyr.Sdk/build/Zephyr.Sdk.targets" />
+</Project>

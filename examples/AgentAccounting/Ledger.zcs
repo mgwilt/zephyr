@@ -1,0 +1,39 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentAccounting;
+
+public static class Ledger
+{
+    // Sum the token counters reported by an arbitrary number of tool calls.
+    // Widen on each iteration, including when the runtime enables checked math.
+    [Total, Pure, NoAlloc]
+    public static verified long Usage(ReadOnlySpan<uint> tokens)
+        ensures result == Sum(tokens);
+        ensures result >= 0;
+    {
+        long used = 0;
+        foreach (uint charge in tokens)
+        {
+            used = checked(used + charge);
+        }
+
+        return used;
+    }
+
+    // Account for refunds without narrowing or dropping negative entries.
+    [Total, Pure, NoAlloc]
+    public static verified long Net(ReadOnlySpan<int> adjustments)
+        ensures result == Sum(adjustments);
+    {
+        long amount = 0;
+        for (int i = 0; i < adjustments.Length; i++)
+        {
+            invariant amount == Sum(adjustments[..i]);
+            amount = checked(amount + adjustments[i]);
+        }
+
+        return amount;
+    }
+}

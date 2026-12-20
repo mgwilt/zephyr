@@ -1,0 +1,23 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentWorkflow.ToolBudget.Grant(int, int, int)",
+      "signature": "private static int AgentWorkflow.ToolBudget.Grant(int budget, int spent, int requested)",
+      "contracts": [
+        "CheckedEntryPoint",
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(budget >= 0)",
+        "global::Zephyr.Contract.Requires(spent >= 0 && spent <= budget)",
+        "global::Zephyr.Contract.Requires(requested >= 0)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() >= 0 && global::Zephyr.Contract.Result<int>() <= requested)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() <= budget - spent)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == (requested <= budget - spent ? requested : budget - spent))"
+      ],
+      "contractHash": "5dd46739600c07e1acbff2d814bd9b036ba543ef470a47f0437af10361758ed6"
+    }
+  ]
+}

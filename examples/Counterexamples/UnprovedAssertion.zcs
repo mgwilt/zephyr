@@ -1,0 +1,16 @@
+// Expected ZPH2008
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Counterexamples;
+
+public static class UnprovedAssertion
+{
+    static verified int Queue(int remaining)
+        requires remaining >= 0;
+    {
+        assert remaining > 0;
+        return remaining - 1;
+    }
+}

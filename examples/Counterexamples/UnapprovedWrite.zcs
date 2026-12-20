@@ -1,0 +1,13 @@
+// Expected ZPH2001
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Counterexamples;
+
+public static class UnapprovedWrite
+{
+    static verified bool Publish(bool approved, bool testsPassed)
+        ensures !result || approved;
+        => testsPassed || approved;
+}

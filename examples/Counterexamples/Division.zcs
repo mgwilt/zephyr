@@ -1,0 +1,13 @@
+// Expected ZPH2004
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Counterexamples;
+
+public static class Division
+{
+    static verified int Average(int tokens, int calls)
+        requires tokens >= 0 && calls >= 0;
+        => tokens / calls;
+}

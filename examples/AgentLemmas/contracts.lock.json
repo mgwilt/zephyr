@@ -1,0 +1,31 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentLemmas.Reservations.Reserve(System.ReadOnlySpan<byte>)",
+      "signature": "public static long AgentLemmas.Reservations.Reserve(System.ReadOnlySpan<byte> quotes)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<long>() >= Sum(quotes) + quotes.Length)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<long>() == 256L * quotes.Length)"
+      ],
+      "contractHash": "9a5999110fe94bbb8e78c766eec5ee6e788ae06546390fc4845881c26e803b76"
+    },
+    {
+      "method": "AgentLemmas.Reservations.ReserveWithRetry(System.ReadOnlySpan<byte>)",
+      "signature": "public static long AgentLemmas.Reservations.ReserveWithRetry(System.ReadOnlySpan<byte> quotes)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<long>() >= 2L * (Sum(quotes) + quotes.Length))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<long>() == 512L * quotes.Length)"
+      ],
+      "contractHash": "82a161d62b7ebba19a825e388ea4113e0894510b36c4815b810eb23c97b964e6"
+    }
+  ]
+}

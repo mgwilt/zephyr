@@ -1,0 +1,317 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+
+namespace Zephyr.IntegrationTests;
+
+public sealed class ExampleTests : CliFixture
+{
+    [Theory]
+    [InlineData("AgentPolicies", 9, true)]
+    [InlineData("AgentAccounting", 5, true)]
+    [InlineData("AgentAllowance/Policy", 7, true)]
+    [InlineData("AgentDecisions/Policy", 4, true)]
+    [InlineData("AgentDispatch/Policy", 5, true)]
+    [InlineData("AgentEvents", 3, true)]
+    [InlineData("AgentHandoff", 3, true)]
+    [InlineData("AgentProofs", 2, true)]
+    [InlineData("AgentQuotas", 1, true)]
+    [InlineData("AgentPermissions", 2, true)]
+    [InlineData("AgentLemmas", 3, true)]
+    [InlineData("AgentLeases/Policy", 8, true)]
+    [InlineData("AgentRules", 4, true)]
+    [InlineData("NativeBuffers", 4, true)]
+    [InlineData("NativeTuples", 1, true)]
+    [InlineData("ServiceKernels", 7, true)]
+    [InlineData("Buffers", 18, false)]
+    [InlineData("Buffers", 18, true)]
+    [InlineData("ControlFlow", 5, false)]
+    [InlineData("ControlFlow", 5, true)]
+    public async Task ChecksEveryMethodInSuite(string folder, int count, bool il)
+    {
+        string[] arguments = il ? ["verify", Example(folder), "--format", "json", "--all", "--il"]
+            : ["verify", Example(folder), "--all", "--json"];
+        Execution run = await Run(0, arguments);
+        Assert.Equal(count, run.Json.GetProperty("methods").GetArrayLength());
+        Assert.True(run.Json.GetProperty("success").GetBoolean());
+        Assert.Equal(il ? "csharp+cil" : "csharp", run.Json.GetProperty("target").GetString());
+    }
+
+    [Fact]
+    public async Task CertifiesNestedPermissionScansAndIdentifiesBothPositionsInADuplicate()
+    {
+        string[] options = [Example("AgentPermissions"), "--lock", Example("AgentPermissions/contracts.lock.json"), "--all",
+            "--target", "linux-arm64", "--evidence", FilePath("batch.json"), "--certificate", FilePath("batch.cert.json")];
+        await Run(0, ["verify", .. options]);
+        await Run(0, ["replay", .. options]);
+        Execution denied = await Run(1, "verify", Example("Counterexamples/DuplicateApproval.zcs"), "--json");
+        JsonElement witness = denied.Json.GetProperty("diagnostics")[0].GetProperty("counterexample");
+        Assert.Equal("0", witness.GetProperty("$leftIndex").GetString());
+        Assert.Equal("2", witness.GetProperty("$rightIndex").GetString());
+        Assert.Equal(witness.GetProperty("$left").GetString(), witness.GetProperty("$right").GetString());
+        Assert.NotEqual(witness.GetProperty("ids[1]").GetString(), witness.GetProperty("$right").GetString());
+    }
+
+    [Fact]
+    public async Task CompletionMustMatchTheApprovedAttemptEvenForTheSameWorker()
+    {
+        string policy = File.ReadAllText(Example("AgentLeases/Policy/Work.zcs"));
+        string candidate = FilePath("Work.zcs");
+        File.WriteAllText(candidate, policy.Replace("if (!Owns(lease, worker, generation))",
+            "if (lease.State != Phase.Running || lease.Owner != worker)"));
+        Execution broken = await Run(1, "verify", candidate, "--all", "--checked",
+            "--lock", Example("AgentLeases/contracts.lock.json"), "--json");
+        JsonElement issue = Assert.Single(broken.Json.GetProperty("diagnostics").EnumerateArray(),
+            d => d.GetProperty("code").GetString() == "ZPH2001");
+        JsonElement witness = issue.GetProperty("counterexample");
+        Assert.Equal(witness.GetProperty("worker").GetString(), witness.GetProperty("lease.Owner").GetString());
+        Assert.NotEqual(witness.GetProperty("generation").GetString(), witness.GetProperty("lease.Generation").GetString());
+        Assert.Equal("1", witness.GetProperty("lease.State").GetString());
+        Assert.Equal("0", witness.GetProperty("$result.Owner").GetString());
+        Assert.DoesNotContain("ZPH3001", broken.Output);
+    }
+
+    [Fact]
+    public async Task AgentCanChooseABatchSizeButCannotBreakALiveBound()
+    {
+        string baseline = Example("AgentAllowance/Policy/Budget.zcs");
+        string[] locked = ["--all", "--lock", Example("AgentAllowance/contracts.lock.json")];
+        string policy = File.ReadAllText(baseline);
+        string patch = FilePath("Budget.zcs");
+        File.WriteAllText(patch, policy.Replace("Math.Min(slots, queue.Length - start)",
+            "slots == 0 || start == queue.Length ? 0 : 1"));
+        await Run(0, ["verify", patch, "--il", .. locked]);
+        Execution changed = await Run(1, ["compare", baseline, patch, "--json", .. locked]);
+        Assert.Contains("ZPH4002", changed.Output);
+        Assert.Contains("AgentAllowance.Budget.Take(", changed.Output);
+
+        File.WriteAllText(patch, policy.Replace("left -= spent;", "left += spent;"));
+        Execution broken = await Run(1, ["verify", patch, "--json", .. locked]);
+        JsonElement issue = Assert.Single(broken.Json.GetProperty("diagnostics").EnumerateArray(),
+            d => d.GetProperty("code").GetString() == "ZPH2019");
+        JsonElement witness = issue.GetProperty("counterexample");
+        int budget = int.Parse(witness.GetProperty("budget").GetString()!);
+        int spent = int.Parse(witness.GetProperty("spent").GetString()!);
+        Assert.True(spent > 0 && spent <= budget);
+        Assert.Equal(budget + spent, int.Parse(witness.GetProperty("$local.left").GetString()!));
+        Assert.DoesNotContain("ZPH3001", broken.Output);
+    }
+
+    [Fact]
+    public async Task IdentifiesTheFirstQuotaViolationUnderTheSameReviewedContract()
+    {
+        string[] options = ["--all", "--lock", Example("AgentQuotas/contracts.lock.json"), "--target", "linux-x64"];
+        string archive = FilePath("quotas.proof.json");
+        string certificate = FilePath("quotas.certificate.json");
+        await Run(0, ["verify", Example("AgentQuotas"), .. options, "--evidence", archive, "--certificate", certificate]);
+        await Run(0, ["replay", Example("AgentQuotas"), .. options, "--evidence", archive, "--certificate", certificate]);
+        Execution broken = await Run(1, ["verify", Example("Counterexamples/RefinedBudget.zcs"), .. options, "--json"]);
+        JsonElement failure = Assert.Single(broken.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2019", failure.GetProperty("code").GetString());
+        Assert.True(failure.GetProperty("related").GetProperty("line").GetInt32() <
+            failure.GetProperty("location").GetProperty("line").GetInt32());
+        JsonElement current = failure.GetProperty("counterexample");
+        int budget = int.Parse(current.GetProperty("$local.budget").GetString()!);
+        Assert.Equal(budget + 1, int.Parse(current.GetProperty("$local.spent").GetString()!));
+    }
+
+    [Fact]
+    public async Task ReplaysTheRecursiveCapacityProofWithoutExportingIt()
+    {
+        string archive = FilePath("capacity.proof.json");
+        string[] options = [Example("AgentLemmas"), "--target", "linux-x64", "--all", "--evidence", archive,
+            "--lock", Example("AgentLemmas/contracts.lock.json"), "--json"];
+        JsonElement result = (await Run(0, ["verify", .. options])).Json;
+        Assert.Equal(2, result.GetProperty("nativeSymbols").GetArrayLength());
+        Assert.Equal(1, result.GetProperty("statistics").GetProperty("lemmas").GetInt32());
+        JsonElement proof = result.GetProperty("methods")[2];
+        Assert.True(proof.GetProperty("isLemma").GetBoolean());
+        Assert.False(proof.TryGetProperty("cilSha256", out _));
+        Assert.All(proof.GetProperty("obligations").EnumerateArray(), o => Assert.Equal("lemma", o.GetProperty("layer").GetString()));
+        await Run(0, ["replay", .. options]);
+        string source = File.ReadAllText(Example("AgentLemmas/Reservations.zcs"));
+        string broken = FilePath("Capacity.zcs");
+        File.WriteAllText(broken, source.Replace("prove Capacity(quotes[..^1]);", "prove Capacity(quotes);"));
+        Execution rejected = await Run(1, "verify", broken, "--lock", Example("AgentLemmas/contracts.lock.json"), "--json");
+        string?[] codes = rejected.Json.GetProperty("diagnostics").EnumerateArray().Select(d => d.GetProperty("code").GetString()).ToArray();
+        Assert.Contains("ZPH2010", codes);
+        Assert.Equal(2, codes.Count(c => c == "ZPH1008"));
+        Assert.DoesNotContain("ZPH3001", codes);
+    }
+
+    [Fact]
+    public async Task ReplaysTheLockedDispatchPlanAndReportsEachFieldOfADeniedCall()
+    {
+        string[] options = [Example("AgentDecisions/Policy"), "--lock", Example("AgentDecisions/contracts.lock.json"),
+            "--il", "--all", "--evidence", FilePath("decisions.json")];
+        await Run(0, ["verify", .. options]);
+        await Run(0, ["replay", .. options]);
+        Execution denied = await Run(1, "verify", Example("Counterexamples/DeniedCharge.zcs"), "--json");
+        JsonElement witness = denied.Json.GetProperty("diagnostics")[0].GetProperty("counterexample");
+        Assert.Equal("false", witness.GetProperty("call.Approved").GetString());
+        Assert.Equal("false", witness.GetProperty("$result.Run").GetString());
+        Assert.NotEqual("0", witness.GetProperty("$result.Charge").GetString());
+        Assert.Equal(witness.GetProperty("call.Estimate").GetString(), witness.GetProperty("$result.Charge").GetString());
+    }
+
+    [Fact]
+    public async Task DispatchRejectsWireProtocolDriftAndAnUnknownVerdict()
+    {
+        string source = File.ReadAllText(Example("AgentDispatch/Policy/Dispatch.zcs"));
+        string candidate = FilePath("Dispatch.zcs");
+        File.WriteAllText(candidate, source.Replace("Publish = 4", "Publish = 8"));
+        await Run(0, "verify", candidate, "--all", "--il");
+        Execution rejected = await Run(1, "verify", candidate, "--all", "--il", "--lock",
+            Example("AgentDispatch/contracts.lock.json"), "--json");
+        Assert.Contains("ZPH3001", rejected.Output);
+        Assert.Contains("Publish = 4", rejected.Output);
+        Assert.Contains("Publish = 8", rejected.Output);
+
+        Execution broken = await Run(1, "verify", Example("Counterexamples/UnknownVerdict.zcs"), "--json");
+        JsonElement diagnostic = Assert.Single(broken.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2001", diagnostic.GetProperty("code").GetString());
+        JsonElement witness = diagnostic.GetProperty("counterexample");
+        Assert.DoesNotContain(witness.GetProperty("status").GetString(), new[] { "-1", "1" });
+        Assert.Equal("true", witness.GetProperty("$result").GetString());
+    }
+
+    [Fact]
+    public async Task ReplaysQuantifiedEquivalencesForEventFraming()
+    {
+        string archive = FilePath("events.proof.json");
+        string[] arguments = [Example("AgentEvents"), "--all", "--target", "linux-x64", "--evidence", archive];
+        await Run(0, ["verify", .. arguments]);
+        await Run(0, ["replay", .. arguments]);
+    }
+
+    [Fact]
+    public async Task ReplaysQuantifiedBufferProofs()
+    {
+        string archive = FilePath("buffers.proof.json");
+        await Run(0, "verify", Example("Buffers"), "--all", "--evidence", archive);
+        byte[] first = File.ReadAllBytes(archive);
+        await Run(0, "verify", Example("Buffers"), "--all", "--evidence", archive);
+        Assert.True(first.SequenceEqual(File.ReadAllBytes(archive)), "Repeated buffer extraction must be deterministic.");
+        await Run(0, "replay", Example("Buffers"), "--all", "--evidence", archive);
+    }
+
+    [Fact]
+    public async Task EveryBrokenExampleProducesItsIntendedDiagnostic()
+    {
+        string folder = Example("Counterexamples");
+        Execution run = await Run(1, "verify", folder, "--json");
+        JsonElement[] errors = run.Json.GetProperty("diagnostics").EnumerateArray().ToArray();
+        string[] files = Directory.GetFiles(folder, "*.zcs");
+        Assert.Equal(files.Length, errors.Length);
+        foreach (string file in files)
+        {
+            string code = File.ReadLines(file).First().Split(' ').Last();
+            JsonElement error = Assert.Single(errors, e =>
+                Path.GetFileName(e.GetProperty("location").GetProperty("path").GetString()) == Path.GetFileName(file));
+            Assert.Equal(code, error.GetProperty("code").GetString());
+            Assert.True(error.GetProperty("location").GetProperty("line").GetInt32() > 0);
+            await Run(0, "explain", code);
+        }
+    }
+
+    [Fact]
+    public async Task AuditsExceptionalWritesAndComparesBehaviorBeyondTheLockedPromises()
+    {
+        string reference = Example("AgentAudit/Reference.zcs");
+        string lost = Example("AgentAudit/LostCount.zcs");
+        string[] locked = ["--lock", Example("AgentAudit/contracts.lock.json"), "--all"];
+        string[] arguments = [reference, .. locked, "--il", "--evidence", FilePath("stage.json"),
+            "--certificate", FilePath("stage.cert.json")];
+        await Run(0, ["verify", .. arguments]);
+        await Run(0, ["replay", .. arguments]);
+        await Run(0, ["verify", lost, .. locked, "--il"]);
+        var moved = await Run(1, ["compare", reference, lost, .. locked, "--json"]);
+        var diagnostic = Assert.Single(moved.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH4002", diagnostic.GetProperty("code").GetString());
+        var witness = diagnostic.GetProperty("counterexample");
+        Assert.Equal("record", witness.GetProperty("$buffer").GetString());
+        Assert.Equal("2", witness.GetProperty("$index").GetString());
+        Assert.Equal(witness.GetProperty("files").GetString(), witness.GetProperty("$sourceElement").GetString());
+        Assert.Equal(witness.GetProperty("record[2]").GetString(), witness.GetProperty("$cilElement").GetString());
+
+        string path = FilePath("Stage.zcs");
+        File.WriteAllText(path, File.ReadAllText(reference).Replace("record[1] == -1", "record[1] < 0"));
+        await Run(0, ["verify", path, "--il"]);
+        var weak = await Run(1, ["refine", reference, path, .. locked, "--json", "--il"]);
+        Assert.Contains("ZPH3004", weak.Output);
+    }
+
+    [Fact]
+    public async Task ContractPreservingRefactorsStillHaveToHonorTies()
+    {
+        string reference = Example("AgentRefactor/Reference.zcs");
+        string changed = Example("AgentRefactor/ChangedTie.zcs");
+        string equivalent = Example("AgentRefactor/Equivalent.zcs");
+        await Run(0, "verify", changed, "--il");
+        Execution run = await Run(1, "compare", reference, changed, "--json");
+        JsonElement error = run.Json.GetProperty("diagnostics")[0];
+        Assert.Equal("ZPH4002", error.GetProperty("code").GetString());
+        JsonElement inputs = error.GetProperty("counterexample");
+        Assert.Equal(inputs.GetProperty("queuedA").GetString(), inputs.GetProperty("queuedB").GetString());
+        Assert.Equal("0", inputs.GetProperty("$source").GetString());
+        Assert.Equal("1", inputs.GetProperty("$cil").GetString());
+        Execution accepted = await Run(0, "compare", reference, equivalent, "--all", "--json");
+        Assert.Equal("equivalence", accepted.Json.GetProperty("target").GetString());
+    }
+
+    [Fact]
+    public async Task IdentifiesChangedBytesDespiteAnUnchangedReturnValue()
+    {
+        string reference = Example("AgentBufferReview/Reference.zcs");
+        string changed = Example("AgentBufferReview/ChangedMarker.zcs");
+        string equivalent = Example("AgentBufferReview/SkipUnchanged.zcs");
+        await Run(0, "verify", changed, "--all", "--il");
+        Execution run = await Run(1, "compare", reference, changed, "--all", "--json");
+        JsonElement error = run.Json.GetProperty("diagnostics")[0];
+        Assert.Equal("ZPH4002", error.GetProperty("code").GetString());
+        JsonElement witness = error.GetProperty("counterexample");
+        Assert.Equal("message", witness.GetProperty("$buffer").GetString());
+        Assert.Equal("42", witness.GetProperty("$sourceElement").GetString());
+        Assert.Equal("63", witness.GetProperty("$cilElement").GetString());
+        int count = int.Parse(witness.GetProperty("count").GetString()!);
+        Assert.InRange(int.Parse(witness.GetProperty("$index").GetString()!), 0, count - 1);
+        await Run(0, "compare", reference, equivalent, "--all");
+    }
+
+    [Fact]
+    public async Task AgentCanRepairWithoutChangingTheReviewedSpecification()
+    {
+        string baseline = Example("AgentWorkflow/contracts.lock.json");
+        string original = Example("AgentWorkflow/Baseline.zcs");
+        string repaired = Example("AgentWorkflow/Repair.zcs");
+        string bad = Example("AgentWorkflow/Regression.zcs");
+        string drift = Example("AgentWorkflow/Weakened.zcs");
+        await Run(0, "verify", original, "--lock", baseline, "--il");
+        Execution regression = await Run(1, "verify", bad, "--lock", baseline, "--json");
+        JsonElement failure = regression.Json.GetProperty("diagnostics")[0];
+        Assert.Equal("ZPH2001", failure.GetProperty("code").GetString());
+        JsonElement witness = failure.GetProperty("counterexample");
+        int budget = int.Parse(witness.GetProperty("budget").GetString()!);
+        int spent = int.Parse(witness.GetProperty("spent").GetString()!);
+        int request = int.Parse(witness.GetProperty("requested").GetString()!);
+        Assert.InRange(spent, 0, budget);
+        Assert.InRange(request, 0, int.MaxValue);
+        Assert.True(unchecked(spent + request) <= budget && request > budget - spent);
+        await Run(0, "verify", drift);
+        Execution weakened = await Run(1, "verify", drift, "--lock", baseline);
+        Assert.Contains("ZPH3001", weakened.Output);
+        Assert.Contains("- global::Zephyr.Contract.Ensures", weakened.Output);
+        Execution sarif = await Run(1, "verify", drift, "--lock", baseline, "--format", "sarif");
+        JsonElement edit = sarif.Json.GetProperty("runs")[0].GetProperty("results")[0].GetProperty("properties")
+            .GetProperty("contractChange");
+        Assert.Equal("clauses", edit.GetProperty("kind").GetString());
+        Assert.Equal(9, edit.GetProperty("clauseOffset").GetInt32());
+        Assert.Equal(2, edit.GetProperty("removed").GetArrayLength());
+        Assert.Empty(edit.GetProperty("added").EnumerateArray());
+        await Run(0, "verify", repaired, "--lock", baseline, "--il");
+        await Run(0, "compare", original, repaired, "--lock", baseline);
+        Assert.Contains("ZPH3001", (await Run(1, "compare", original, drift)).Output);
+    }
+}

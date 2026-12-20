@@ -1,0 +1,23 @@
+using Zephyr;
+
+namespace AgentPolicy;
+
+public static class ToolBudget
+{
+    // Export the domain alongside its ordinary int representation.
+    public static refinement Balance(int amount) => amount >= 0;
+
+    // Every verified caller of Debit must establish approval, the tool limit
+    // and sufficient balance before deducting tokens.
+    private static model bool WithinLimit(int requested) => requested is > 0 and <= 250_000;
+
+    public static model bool CanRun(bool approved, int remaining, int requested) =>
+        approved && WithinLimit(requested) && requested <= remaining;
+
+    [Total, Pure, NoAlloc]
+    public static verified Balance Debit(bool approved, Balance remaining, int requested)
+        requires CanRun(approved, remaining, requested);
+        ensures result == remaining - requested;
+        ensures result >= 0 && result < remaining;
+        => checked(remaining - requested);
+}

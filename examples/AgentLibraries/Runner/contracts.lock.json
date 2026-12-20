@@ -1,0 +1,67 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentRunner.Reservations.Reserve(bool, int, int)",
+      "signature": "public static int AgentRunner.Reservations.Reserve(bool approved, int remaining, int requested)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.RequiresRefinement(remaining, global::AgentPolicy.ToolBudget.Balance(remaining))",
+        "global::Zephyr.Contract.Ensures(global::AgentPolicy.ToolBudget.Balance(global::Zephyr.Contract.Result<int>()))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() >= 0 && global::Zephyr.Contract.Result<int>() <= remaining)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == (ToolBudget.CanRun(approved, remaining, requested) ? remaining - requested : remaining))"
+      ],
+      "contractHash": "c23447f78888e17e31827aa6f38e8c25533ad43bee785623c8f793535cb45b69"
+    },
+    {
+      "method": "[AgentPolicy]AgentPolicy.ToolBudget.Balance(int)",
+      "signature": "public static bool AgentPolicy.ToolBudget.Balance(int amount)",
+      "contracts": [
+        "Model",
+        "Refinement",
+        "Verified",
+        "model => amount >= 0"
+      ],
+      "contractHash": "1cde7fd46c2b4af07f68a6e8fcb8a3512da0a9d38e8537ee1612cf0b0ec87c6e"
+    },
+    {
+      "method": "[AgentPolicy]AgentPolicy.ToolBudget.CanRun(bool, int, int)",
+      "signature": "public static bool AgentPolicy.ToolBudget.CanRun(bool approved, int remaining, int requested)",
+      "contracts": [
+        "Model",
+        "Verified",
+        "model => approved && WithinLimit(requested) && requested <= remaining"
+      ],
+      "contractHash": "f4da56d3286ad192ebd3202227a3b234b14ea605faf67e1ed80bffcf4653b276"
+    },
+    {
+      "method": "[AgentPolicy]AgentPolicy.ToolBudget.Debit(bool, int, int)",
+      "signature": "public static int AgentPolicy.ToolBudget.Debit(bool approved, int remaining, int requested)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.RequiresRefinement(remaining, global::AgentPolicy.ToolBudget.Balance(remaining))",
+        "global::Zephyr.Contract.Ensures(global::AgentPolicy.ToolBudget.Balance(global::Zephyr.Contract.Result<int>()))",
+        "global::Zephyr.Contract.Requires(CanRun(approved, remaining, requested))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == remaining - requested)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() >= 0 && global::Zephyr.Contract.Result<int>() < remaining)"
+      ],
+      "contractHash": "5210bd0d0b3f3cc8c97faf31a1b430a5253cc4e34e8e4aa88a0e8e4fb2dd9da0"
+    },
+    {
+      "method": "[AgentPolicy]AgentPolicy.ToolBudget.WithinLimit(int)",
+      "signature": "private static bool AgentPolicy.ToolBudget.WithinLimit(int requested)",
+      "contracts": [
+        "Model",
+        "Verified",
+        "model => requested is> 0 and <= 250_000"
+      ],
+      "contractHash": "9697bce31042fc05f0b2b706cad367e7066b8dcc6a9a189dbde54aba6d8c8acd"
+    }
+  ]
+}

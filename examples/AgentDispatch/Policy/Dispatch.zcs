@@ -1,0 +1,82 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentDispatch;
+
+[Flags]
+public enum Permission : byte
+{
+    None = 0,
+    Read = 1,
+    Edit = 2,
+    Publish = 4
+}
+
+public enum Tool : short
+{
+    Inspect = 1,
+    ApplyPatch = 2,
+    Publish = 3
+}
+
+public enum Verdict : sbyte
+{
+    Deny = -1,
+    Allow = 1,
+    Review = 2
+}
+
+public static partial class Dispatch
+{
+    // Unknown bits can indicate a newer protocol. Do not interpret a
+    // future permission as authority to use any of today's tools.
+    public static model bool Known(Permission grants) =>
+        (grants & ~(Permission.Read | Permission.Edit | Permission.Publish)) == Permission.None;
+
+    [Total, NoAlloc, Pure]
+    public static verified Verdict Decide(Tool tool, Permission grants)
+        ensures (result == Verdict.Allow) == (Known(grants) &&
+            (tool == Tool.Inspect && (grants & Permission.Read) != 0 ||
+             tool == Tool.ApplyPatch && (grants & Permission.Edit) != 0));
+        ensures (result == Verdict.Review) ==
+            (Known(grants) && tool == Tool.Publish && (grants & Permission.Publish) != 0);
+        ensures result == Verdict.Allow || result == Verdict.Review || result == Verdict.Deny;
+    {
+        if (!Known(grants)) return Verdict.Deny;
+        if (tool == Tool.Inspect && (grants & Permission.Read) != 0) return Verdict.Allow;
+        if (tool == Tool.ApplyPatch && (grants & Permission.Edit) != 0) return Verdict.Allow;
+        if (tool == Tool.Publish && (grants & Permission.Publish) != 0) return Verdict.Review;
+        return Verdict.Deny;
+    }
+
+    [Total, NoAlloc, Pure]
+    public static verified (Verdict Status, bool AutoRun) Plan((Tool Kind, Permission Grants) request)
+        ensures result.AutoRun == (result.Status == Verdict.Allow);
+        ensures request.Kind != Tool.Publish || !result.AutoRun;
+        ensures Known(request.Grants) || result.Status == Verdict.Deny;
+    {
+        Verdict status = Decide(request.Kind, request.Grants);
+        return (status, status == Verdict.Allow);
+    }
+
+    // Only the trusted host supplies the review result and revision.
+    [Total, NoAlloc, Pure, CheckedEntryPoint]
+    private static verified Verdict Complete(Verdict pending, bool approved, uint reviewed, uint current)
+        requires pending == Verdict.Review;
+        ensures result == (approved && reviewed == current ? Verdict.Allow : Verdict.Deny);
+        => approved && reviewed == current ? Verdict.Allow : Verdict.Deny;
+
+    [Total, NoAlloc, Pure]
+    public static verified bool Ready(ReadOnlySpan<Verdict> batch)
+        ensures result == (batch.Length > 0 && ForAll(batch, status => status == Verdict.Allow));
+    {
+        if (batch.IsEmpty) return false;
+        foreach (Verdict status in batch)
+        {
+            if (status != Verdict.Allow) return false;
+        }
+
+        return true;
+    }
+}

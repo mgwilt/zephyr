@@ -1,0 +1,18 @@
+// Expected ZPH2012
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Counterexamples;
+
+public static class Throw
+{
+    [NoThrow]
+    static verified void Check(int count)
+    {
+        if (count < 0)
+        {
+            throw new ArgumentException();
+        }
+    }
+}

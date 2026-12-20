@@ -1,0 +1,30 @@
+using Zephyr;
+
+namespace AgentPolicies;
+
+public static class RetryPolicy
+{
+    // Retry a transient failure only if replay is safe and the attempt budget remains.
+    [Total, NoAlloc, Pure]
+    public static verified bool ShouldRetry(int status, bool idempotent, int used, int limit)
+        requires used >= 0 && limit >= 0;
+        ensures !result || (idempotent && used < limit);
+        ensures result == (idempotent && used < limit && (status == 429 || status >= 500 && status <= 599));
+    {
+        return idempotent && used < limit && status is 429 or (>= 500 and <= 599);
+    }
+
+    [Total, NoAlloc, Pure]
+    public static verified int NextDelay(int currentMs, int maximumMs)
+        requires 0 < currentMs && currentMs <= maximumMs;
+        ensures currentMs <= result && result <= maximumMs;
+        ensures (long)result == System.Math.Min(2L * currentMs, (long)maximumMs);
+    {
+        if (currentMs > maximumMs - currentMs)
+        {
+            return maximumMs;
+        }
+
+        return checked(currentMs * 2);
+    }
+}

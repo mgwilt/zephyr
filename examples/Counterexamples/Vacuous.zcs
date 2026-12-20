@@ -1,0 +1,15 @@
+// Expected ZPH1004
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Counterexamples;
+
+public static class Vacuous
+{
+    static verified int Grant(int remaining)
+        requires remaining > 0;
+        requires remaining < 0;
+        ensures result == 123;
+        => 0;
+}

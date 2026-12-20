@@ -1,0 +1,16 @@
+using Zephyr;
+
+namespace CheckedBoundary;
+
+public static partial class Reservations
+{
+    [CheckedEntryPoint, NoAlloc, Total, Pure]
+    private static verified int Reserve(int available, int requested)
+        requires available >= 0;
+        requires requested > 0 && requested <= available;
+        ensures result == available - requested;
+        ensures result >= 0;
+    {
+        return checked(available - requested);
+    }
+}

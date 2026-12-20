@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Typed specifications for the Zephyr C# verifier.</Description>
+    <RootNamespace>Zephyr</RootNamespace>
+  </PropertyGroup>
+</Project>

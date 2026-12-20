@@ -1,0 +1,23 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentJournal.Journal.TryStage(byte, System.ReadOnlySpan<byte>, byte, System.Span<byte>)",
+      "signature": "private static bool AgentJournal.Journal.TryStage(byte tool, System.ReadOnlySpan<byte> payload, byte status, System.Span<byte> output)",
+      "contracts": [
+        "CheckedEntryPoint",
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(payload.Length <= 512)",
+        "global::Zephyr.Contract.Modifies(output)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == (output.Length >= payload.Length + 2))",
+        "global::Zephyr.Contract.Ensures(!global::Zephyr.Contract.Result<bool>() || output[0] == tool)",
+        "global::Zephyr.Contract.Ensures(!global::Zephyr.Contract.Result<bool>() || PrefixEquals(output[1..], global::Zephyr.Contract.Old(payload)))",
+        "global::Zephyr.Contract.Ensures(!global::Zephyr.Contract.Result<bool>() || output[payload.Length + 1] == status)",
+        "global::Zephyr.Contract.Ensures(UnchangedFrom(output, global::Zephyr.Contract.Result<bool>() ? payload.Length + 2 : 0))"
+      ],
+      "contractHash": "7025bcbf87c8e776bdcd9ad1596ea444b51b6df3d8c4432b2429b7e89bfa6246"
+    }
+  ]
+}

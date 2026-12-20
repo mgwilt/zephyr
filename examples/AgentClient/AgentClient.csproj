@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.Core" />
+    <ProjectReference Include="../../src/Tools/Zephyr.Mcp/Zephyr.Mcp.csproj" />
+    <None Include="../AgentWorkflow/*.zcs;../AgentWorkflow/contracts.lock.json"
+          Link="inputs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../AgentBufferReview/*.zcs"
+          Link="inputs/transcript/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../AgentUpgrade/*.zcs;../AgentUpgrade/contracts.lock.json"
+          Link="inputs/upgrade/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

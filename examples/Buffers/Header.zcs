@@ -1,0 +1,19 @@
+using System;
+using Zephyr;
+
+namespace Buffers;
+
+public static partial class Header
+{
+    [Total, NoAlloc, Pure, CheckedEntryPoint]
+    private static verified int PayloadSize(ReadOnlySpan<byte> message)
+        requires message.Length >= 2;
+        ensures result >= 0 && result <= 65535;
+        ensures result == 256 * message[0] + message[1];
+        => (message[0] << 8) | message[1];
+
+    [Total, NoAlloc, Pure]
+    public static verified bool IsComplete(ReadOnlySpan<byte> message)
+        ensures result == (message.Length >= 2 && 256 * message[0] + message[1] <= message.Length - 2);
+        => message.Length >= 2 && PayloadSize(message) <= message.Length - 2;
+}

@@ -1,0 +1,16 @@
+// Expected ZPH2007
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Counterexamples;
+
+public static class Allocation
+{
+    [NoAlloc]
+    static verified int Scratch()
+    {
+        int[] buffer = new int[16];
+        return buffer[0];
+    }
+}

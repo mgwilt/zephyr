@@ -1,0 +1,16 @@
+// Expected ZPH2001
+using System;
+using static Zephyr.Contract;
+
+namespace Counterexamples;
+
+public static class DuplicateApproval
+{
+    // The first and last approval can still be the same.
+    public static verified void TrustAdjacentChecks(ReadOnlySpan<byte> ids)
+        requires ids.Length == 3;
+        requires ids[0] != ids[1] && ids[1] != ids[2];
+        ensures ForAllPairs(ids, ids, (i, x, j, y) => i >= j || x != y);
+    {
+    }
+}

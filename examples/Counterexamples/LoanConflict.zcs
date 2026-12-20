@@ -1,0 +1,15 @@
+// Expected ZPH2017
+using System;
+
+namespace Counterexamples;
+
+public static class LoanConflict
+{
+    public static verified byte SignOff(exclusive Span<byte> record)
+        requires record.Length >= 2;
+    {
+        borrow ReadOnlySpan<byte> reviewed = record[1..];
+        record[1] = 1; // The review still holds a shared view of this byte.
+        return reviewed[0];
+    }
+}

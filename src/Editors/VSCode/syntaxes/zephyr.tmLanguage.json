@@ -1,0 +1,27 @@
+{
+  "name": "Zephyr C#",
+  "scopeName": "source.zephyr",
+  "patterns": [
+    {
+      "include": "source.cs"
+    }
+  ],
+  "injections": {
+    "L:source.zephyr -comment -string": {
+      "patterns": [
+        {
+          "name": "storage.modifier.zephyr",
+          "match": "(?<![\\w@.])(?:verified|model|lemma|exclusive|move|borrow|ghost|refined|refinement)\\b"
+        },
+        {
+          "name": "keyword.control.zephyr",
+          "match": "(?<![\\w@.])(?:requires|ensures|throws|modifies|borrows|invariant|assert|prove|decreases|where)\\b"
+        },
+        {
+          "name": "variable.language.zephyr",
+          "match": "(?<![\\w@.])(?:(?:old|iteration)(?=\\s*\\()|result)\\b"
+        }
+      ]
+    }
+  }
+}

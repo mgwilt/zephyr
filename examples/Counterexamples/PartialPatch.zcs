@@ -1,0 +1,18 @@
+// Expected ZPH2020
+using System;
+
+namespace Counterexamples;
+
+public static class PartialPatch
+{
+    public static verified void Stage(Span<int> record, int revision, bool approved)
+        requires record.Length > 0;
+        modifies record[..1];
+        throws InvalidOperationException when !approved;
+        ensures on throw (InvalidOperationException) record[0] == old(record[0]);
+        ensures record[0] == revision;
+    {
+        record[0] = revision; // The queued revision changes even on rejection.
+        if (!approved) throw new InvalidOperationException("Review required.");
+    }
+}

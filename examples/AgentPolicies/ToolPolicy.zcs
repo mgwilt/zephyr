@@ -1,0 +1,34 @@
+using Zephyr;
+
+namespace AgentPolicies;
+
+public static class ToolPolicy
+{
+    // A proposed write must go through review when the workspace is protected.
+    [Total, NoAlloc, Pure]
+    public static verified bool Allow(bool write, bool protectedWorkspace, bool approved, bool dryRun)
+        ensures !result || !write || !protectedWorkspace || (approved && !dryRun);
+        ensures result == (!write || (!dryRun && (!protectedWorkspace || approved)));
+    {
+        if (!write)
+        {
+            return true;
+        }
+
+        if (dryRun)
+        {
+            return false;
+        }
+
+        return !protectedWorkspace || approved;
+    }
+
+    // A plan may contain several capabilities. A grant cannot exceed either policy.
+    [Total, NoAlloc, Pure]
+    public static verified uint Grant(uint requested, uint workspace, uint session)
+        ensures (result & ~requested) == 0;
+        ensures (result & ~workspace) == 0;
+        ensures (result & ~session) == 0;
+        ensures result == (requested & workspace & session);
+        => requested & (workspace & session);
+}

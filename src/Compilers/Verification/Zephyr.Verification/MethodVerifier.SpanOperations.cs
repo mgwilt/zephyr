@@ -1,0 +1,88 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Operations;
+using Microsoft.Z3;
+
+namespace Zephyr.Verification;
+
+internal sealed partial class MethodVerifier
+{
+    private static bool IsSpanWrite(IMethodSymbol method) =>
+        IsSpan(method.ContainingType) && method.Name is "Clear" or "Fill" or "CopyTo" or "TryCopyTo";
+
+    // An effect must run in the actual path state, never in a speculative
+    // expression branch, model or erased specification.
+    private static bool IsWritePosition(IInvocationOperation call)
+    {
+        IOperation current = call;
+        while (current.Parent is IParenthesizedOperation or IUnaryOperation { OperatorKind: UnaryOperatorKind.Not })
+        {
+            current = current.Parent;
+        }
+
+        return current.Parent switch
+        {
+            IExpressionStatementOperation or IReturnOperation or IVariableInitializerOperation => true,
+            ISimpleAssignmentOperation assignment => assignment.Value == current &&
+                (ReferencedVariable(assignment.Target) != null || assignment.Target is IDiscardOperation),
+            IConditionalOperation conditional => conditional.Condition == current && conditional.Type == null,
+            _ => false
+        };
+    }
+
+    private Value ExecuteSpanWrite(IInvocationOperation call, BufferView span, Value[] arguments, State state, Frame? frame)
+    {
+        if (frame != null || !IsWritePosition(call))
+        {
+            throw VerificationFailure.Unsupported(call,
+                "Use a separate statement, local initializer, return or if condition for a mutating span operation.");
+        }
+
+        Location location = call.Syntax.GetLocation();
+        switch (call.TargetMethod.Name)
+        {
+            case "Clear" when arguments.Length == 0:
+                Fill(state, span, Z.MkBV(0, span.Element.Width), location);
+                break;
+            case "Fill" when arguments is [var item] && item.Type == span.Element:
+                Fill(state, span, item.Bits, location);
+                break;
+            case "CopyTo" or "TryCopyTo" when arguments is [{ Buffer: { } destination }]:
+                return Copy(state, span, destination, call.TargetMethod.Name == "TryCopyTo", location);
+            default:
+                throw VerificationFailure.Unsupported(call);
+        }
+
+        return default;
+    }
+
+    private void Fill(State state, BufferView destination, BitVecExpr value, Location location)
+    {
+        RequireWritable(state, destination, location);
+        MarkInitialized(state, destination);
+        ReplaceRegion(state, destination, Z.MkConstArray(Z.MkBitVecSort(64), value));
+    }
+
+    private Value Copy(State state, BufferView source, BufferView destination, bool allowFailure, Location location)
+    {
+        BoolExpr fits = Z.MkBVULE(source.Length, destination.Length);
+        if (!allowFailure)
+        {
+            _prover.Prove(state, fits, "ZPH2005", "The copy may exceed the destination length.", location,
+                "Check the destination length before CopyTo or handle the result of TryCopyTo.");
+        }
+
+        // Only the copied prefix needs write permission. A failed TryCopyTo
+        // writes nothing. All reads observe the old store even with overlap.
+        BitVecExpr count = allowFailure ? (BitVecExpr)Z.MkITE(fits, source.Length, Z.MkBV(0, 32)) : source.Length;
+        BufferView prefix = destination with { Length = count };
+        CheckLoanAccess(state, source with { Length = count }, location, write: false);
+        RequireInitialized(state, source with { Length = count }, location);
+        RequireWritable(state, prefix, location);
+        MarkInitialized(state, prefix);
+        BitVecExpr address = Z.MkBVConst(FreshName("copy"), 64);
+        BitVecExpr offset = Z.MkBVSub(address, destination.Address);
+        Expr value = Z.MkSelect(state.Memory[source.Element], Z.MkBVAdd(source.Address, offset));
+        ReplaceRegion(state, prefix, Z.MkLambda([address], value));
+        return allowFailure ? Value.Boolean(fits) : default;
+    }
+}

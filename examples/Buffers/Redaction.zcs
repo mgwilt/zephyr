@@ -1,0 +1,22 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Buffers;
+
+public static partial class Redaction
+{
+    // Clear only the prefix used for a response. The caller retains the scratch suffix.
+    [Total, NoAlloc, CheckedEntryPoint]
+    private static verified void Clear(Span<byte> bytes, int used)
+        requires used >= 0 && used <= bytes.Length;
+        modifies bytes;
+        ensures AllEqual(bytes.Slice(0, used), (byte)0);
+        ensures UnchangedFrom(bytes, used);
+    {
+        for (int i = 0; i < used; i++)
+        {
+            bytes[i] = 0;
+        }
+    }
+}

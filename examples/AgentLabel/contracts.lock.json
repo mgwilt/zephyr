@@ -1,0 +1,28 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentLabel.Label.Allowed(byte)",
+      "signature": "public static bool AgentLabel.Label.Allowed(byte value)",
+      "contracts": [
+        "Model",
+        "Verified",
+        "model => value >= 'a' && value <= 'z' || value >= '0' && value <= '9' || value == '_'"
+      ],
+      "contractHash": "0119e2715ecf9c3ebfd01638e4646bf2a6f93c7e41eba282a99d5ef068a27d8f"
+    },
+    {
+      "method": "AgentLabel.Label.Main(System.ReadOnlySpan<byte>)",
+      "signature": "public static byte AgentLabel.Label.Main(System.ReadOnlySpan<byte> label)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<byte>() <= 1)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<byte>() == 0) == (label.Length > 0 && label.Length <= 32 && ForAll(label, b => Allowed(b))))"
+      ],
+      "contractHash": "6db7215428648d2954f8eba62177147deb449e6a85062452bd83dcf17c03e3bc"
+    }
+  ]
+}

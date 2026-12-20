@@ -1,0 +1,21 @@
+using Zephyr;
+
+namespace AgentPolicies;
+
+public static class TaskLease
+{
+    // Compare a worker's observed generation with the current one before accepting its result.
+    [Total, NoAlloc, Pure]
+    public static verified bool CanCommit(long expected, long current, long now, long deadline, bool canceled)
+        requires expected >= 0 && current >= 0;
+        ensures result == (expected == current && now < deadline && !canceled);
+        => !canceled && now < deadline && current == expected;
+
+    // Issue a replacement lease without ever wrapping and reusing generation zero.
+    [Total, NoAlloc, Pure]
+    public static verified long NextGeneration(long generation)
+        requires generation >= 0 && generation < long.MaxValue;
+        ensures result > generation;
+        ensures result - generation == 1;
+        => checked(generation + 1);
+}

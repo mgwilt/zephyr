@@ -1,0 +1,31 @@
+// Expected ZPH2019
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentQuotas;
+
+public static class RunBudget
+{
+    // The host tags approved, retryable calls with 1. Every other tag is denied.
+    [Total, Pure, NoAlloc]
+    public static verified int RetrySlots(ReadOnlySpan<byte> decisions, int budget)
+        requires budget >= 0;
+        ensures result >= 0 && result <= budget;
+        ensures result == (CountOf(decisions, (byte)1) < budget ? CountOf(decisions, (byte)1) : budget);
+    {
+        refined int spent = 0 where spent >= 0 && spent <= budget;
+        foreach (byte decision in decisions)
+        {
+            invariant spent == (CountOf(decisions[..iteration()], (byte)1) < budget
+                ? CountOf(decisions[..iteration()], (byte)1) : budget);
+
+            if (decision == 1 && spent <= budget)
+            {
+                spent++;
+            }
+        }
+
+        return spent;
+    }
+}

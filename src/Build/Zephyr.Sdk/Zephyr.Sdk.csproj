@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <PackageId>Zephyr.Sdk</PackageId>
+    <Description>Zephyr contract verification, Roslyn extensions and MSBuild integration for C#.</Description>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackCompiler</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Compilers/CommandLine/Zephyr.CommandLine/Zephyr.CommandLine.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Update="build/Zephyr.Sdk.targets" Pack="true" PackagePath="build/Zephyr.Sdk.targets" />
+    <None Update="tools/Zephyr.Native.targets" Pack="true" PackagePath="tools/Zephyr.Native.targets" />
+  </ItemGroup>
+  <Target Name="PackCompiler">
+    <PropertyGroup>
+      <_CompilerDir>$(ArtifactsPath)/bin/Zephyr.CommandLine/$(Configuration.ToLowerInvariant())</_CompilerDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(_CompilerDir)/**/*.dll;$(_CompilerDir)/**/*.so;$(_CompilerDir)/**/*.dylib;$(_CompilerDir)/zephyr.*.json"
+                              PackagePath="tools/net10.0/any/%(RecursiveDir)" />
+      <TfmSpecificPackageFile Include="$(_CompilerDir)/Zephyr.Contracts.dll;$(_CompilerDir)/Zephyr.Contracts.xml" PackagePath="lib/net10.0/" />
+      <TfmSpecificPackageFile Include="$(_CompilerDir)/Zephyr.Analyzers.dll" PackagePath="analyzers/dotnet/cs/" />
+    </ItemGroup>
+  </Target>
+</Project>

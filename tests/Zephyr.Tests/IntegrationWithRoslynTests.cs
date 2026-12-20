@@ -1,0 +1,97 @@
+using System;
+using System.Collections.Immutable;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Zephyr.Analyzers;
+using Zephyr.CSharp;
+using Zephyr.Verification;
+
+namespace Zephyr.Tests;
+
+public sealed class IntegrationWithRoslynTests : VerificationTest
+{
+    [Theory]
+    [InlineData("static void F() { Requires(false); }", "ZPH0001")]
+    [InlineData("[Verified] int F() => 0;", "ZPH0002")]
+    [InlineData("[Verified] static void F() { int n = 0; Requires(n > 0); }", "ZPH0003")]
+    [InlineData("[Verified] static void F(int n) { n++; RequiresRefinement(n, n > 0); }", "ZPH0003")]
+    [InlineData("[Verified] static void F(int n) { n++; EnsuresOnThrow<ArgumentException>(n > 0); }", "ZPH0003")]
+    [InlineData("[Verified, NoAlloc] static int F() { int[] xs = new int[3]; return xs[0]; }", "ZPH0004")]
+    [InlineData("[Verified] static void F() { int count = 0; count++; Refine(count, count >= 0); }", "ZPH0006")]
+    public async Task ReportsEditorDiagnostic(string method, string code)
+    {
+        SourceDocument source = SourceDocument.Parse("Editor.cs",
+            "using Zephyr; using static Zephyr.Contract; class C { " + method + " }");
+        var input = ZephyrCompilation.Create([source]);
+        ImmutableArray<Diagnostic> errors = await input.Compilation
+            .WithAnalyzers([new ContractAnalyzer()]).GetAnalyzerDiagnosticsAsync();
+        Assert.Contains(errors, error => error.Id == code);
+        Assert.DoesNotContain(errors, error => error.Id == "AD0001");
+    }
+
+    [Fact]
+    public void EmitsGuardedEntryPointAndErasesGhostExpressions()
+    {
+        const string Code = """
+            using Zephyr;
+
+            public static partial class Quotas
+            {
+                [CheckedEntryPoint]
+                private static verified int Spend(int left, int cost)
+                    requires cost >= 0;
+                    requires cost <= left;
+                    ensures result == left - cost;
+                    ensures result >= 0;
+                    => left - cost;
+            }
+            """;
+        var input = ZephyrCompilation.Create([SourceDocument.Parse("Quota.zcs", Code)]);
+        VerificationResult verification = new ZephyrVerifier().Verify(input);
+        Assert.True(verification.Success, string.Join("\n", verification.Diagnostics));
+        using var output = new MemoryStream();
+        Assert.True(input.Compilation.Emit(output).Success);
+        Type type = Assembly.Load(output.ToArray()).GetType("Quotas", throwOnError: true)!;
+        var spend = type.GetMethod("SpendChecked")!.CreateDelegate<Func<int, int, int>>();
+        Assert.Equal(7, spend(10, 3));
+        Assert.Throws<ArgumentException>(() => spend(2, 3));
+        Assert.Throws<ArgumentException>(() => spend(3, -1));
+        byte[] instructions = type.GetMethod("Spend", BindingFlags.Static | BindingFlags.NonPublic)!
+            .GetMethodBody()!.GetILAsByteArray()!;
+        Assert.Equal(new byte[] { 0x02, 0x03, 0x59, 0x2a }, instructions);
+    }
+
+    [Fact]
+    public void RejectsUnprotectedEntryPoint() =>
+        Fail("ZPH0005", "[CheckedEntryPoint, Verified] public static int F(int x) => x;");
+
+    [Fact]
+    public void PreservesColumnsAndOriginalExpressions()
+    {
+        const string Code = """
+            static verified int F(int n)
+                ensures result == n;
+                => n + 1;
+            """;
+        VerificationDiagnostic error = Fail("ZPH2001", Code, dialect: true);
+        Assert.Equal(7, error.Related!.Line);
+        Assert.Equal(13, error.Related.Column);
+        Assert.Contains("result == n", error.Message);
+        Assert.Equal(8, error.Location.Line);
+    }
+
+    [Fact]
+    public void DoesNotRewriteEscapedNamesCommentsOrStrings()
+    {
+        const string Code = """
+            static string Label() => "requires result == old(x);";
+            // verified static void Unused() requires false; {}
+            static verified int Id(int @result) ensures result == @result; => @result;
+            """;
+        Assert.Single(Pass(Code, dialect: true).Methods);
+    }
+}

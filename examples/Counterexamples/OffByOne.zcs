@@ -1,0 +1,13 @@
+// Expected ZPH2005
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Counterexamples;
+
+public static class OffByOne
+{
+    static verified byte Read(ReadOnlySpan<byte> message, int offset)
+        requires 0 <= offset && offset <= message.Length;
+        => message[offset];
+}

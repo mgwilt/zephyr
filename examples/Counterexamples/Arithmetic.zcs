@@ -1,0 +1,13 @@
+// Expected ZPH2003
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Counterexamples;
+
+public static class Arithmetic
+{
+    static verified int BatchCost(int runs, int perRun)
+        requires runs >= 0 && perRun >= 0;
+        => checked(runs * perRun);
+}

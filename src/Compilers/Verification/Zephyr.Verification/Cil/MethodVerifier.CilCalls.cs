@@ -1,0 +1,154 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection.Metadata;
+using Microsoft.CodeAnalysis;
+using Microsoft.Z3;
+
+namespace Zephyr.Verification;
+
+internal sealed partial class MethodVerifier
+{
+    private readonly Dictionary<(string Method, int Output), FuncDecl> _functions = [];
+
+    // For translation validation, identical deterministic calls in both programs
+    // have identical outputs. Include view metadata, aliasing and the complete
+    // input store. Distinct calls gain no constraints beyond the callee contract.
+    private Expr CallOutput(MethodContract method, Value[] arguments, State initial, int output, Sort sort)
+    {
+        var inputs = new List<Expr>();
+        foreach (Value argument in arguments)
+        {
+            if (argument.Buffer is { } buffer)
+            {
+                inputs.Add(buffer.Present);
+                inputs.Add(buffer.Address);
+                inputs.Add(buffer.Length);
+                inputs.Add(buffer.EmptyIdentity ?? buffer.Address);
+                // A null or empty view exposes no cells. Its identity can still
+                // matter for array equality, independently of the backing store.
+                BitVecExpr zero = Z.MkBV(0, 32);
+                inputs.Add(Z.MkITE(Z.MkEq(buffer.Length, zero), zero, _prover.StoreIdentity(initial.Memory[buffer.Element])));
+            }
+            else if (argument.Tuple is { } tuple)
+            {
+                inputs.AddRange(tuple.Items.Select(item => item.Scalar!));
+            }
+            else if (argument.Scalar != null)
+            {
+                inputs.Add(argument.Scalar);
+            }
+            else
+            {
+                throw CilImage.Unsupported(_method, "A call has an unmodeled argument.");
+            }
+        }
+
+        var key = (method.Name, output);
+        if (!_functions.TryGetValue(key, out FuncDecl? function))
+        {
+            function = Z.MkFuncDecl(FreshName(method.Symbol.Name), inputs.Select(a => a.Sort).ToArray(), sort);
+            _functions.Add(key, function);
+        }
+
+        return function.Apply(inputs.ToArray());
+    }
+
+    private Value? CallResult(MethodContract method, Value[] arguments, State initial, Location location)
+    {
+        if (method.Symbol.ReturnsVoid)
+        {
+            return null;
+        }
+
+        if (IsSpan(method.Symbol.ReturnType))
+        {
+            return Value.View(BorrowedView(method, initial)!);
+        }
+
+        Value fresh = FreshValue(method.Symbol.ReturnType, method.Symbol.Name, location);
+        if (!_options.CheckIntermediateLanguage)
+        {
+            return fresh;
+        }
+
+        // Memory outputs use nonnegative indices. A deterministic method can
+        // return several independent fields, even when their sorts coincide.
+        Value Output(Value field, int index) =>
+            new(CallOutput(method, arguments, initial, -1 - index, field.Scalar!.Sort), field.Type);
+
+        return fresh.Tuple is { } tuple
+            ? new Value(Tuple: tuple with { Items = [.. tuple.Items.Select(Output)] })
+            : Output(fresh, 0);
+    }
+
+    private void ExecuteCilCall(int index, CilImage image, FrameState frame,
+        Func<CilSlot> pop, Func<CilType, Value> popValue)
+    {
+        State state = frame.State;
+        List<CilSlot> stack = frame.Stack;
+        Location location = _method.Location;
+        if (frame.Guard && image.ResolveDisjoint(index, _method) is { } argument)
+        {
+            BufferView second = RequireReference(pop(), argument, state).View!;
+            BufferView first = RequireReference(pop(), argument, state).View!;
+            stack.Add(PushValue(Value.Boolean(Disjoint(first, second))));
+            return;
+        }
+
+        if (image.ResolveCreateSpan(index) is { } dataType)
+        {
+            if (frame.PendingBlock == null ||
+                pop() is not { Type.Kind: CilKind.DataHandle, StaticData: { } data })
+            {
+                throw CilImage.Unsupported(_method, "Expected a compiler data field handle");
+            }
+
+            uint stride = CilWord(dataType.Element).Width / 8;
+            if (data.Address % stride != 0 || data.Bytes.Length % stride != 0)
+            {
+                throw CilImage.Unsupported(_method, "An initializer field must contain aligned whole elements");
+            }
+
+            stack.Add(new CilSlot(null, dataType, StaticData: data));
+            return;
+        }
+
+        if (image.ResolveSpan(index) is { } span)
+        {
+            ExecuteSpanCall(span, frame, pop);
+            return;
+        }
+
+        if (image.DirectCall(index) is { } target)
+        {
+            var actual = new Value[target.Symbol.Parameters.Length];
+            for (int i = actual.Length - 1; i >= 0; i--)
+            {
+                CilType type = CilImage.ParameterType(target.Symbol.Parameters[i].Type)!.Value;
+                actual[i] = popValue(type);
+            }
+
+            Value value = ApplyContract(target, actual, state, location, standalone: target.Symbol.ReturnsVoid);
+            if (!target.Symbol.ReturnsVoid)
+            {
+                stack.Add(TypedSlot(value, CilImage.ParameterType(target.Symbol.ReturnType)!.Value));
+            }
+
+            return;
+        }
+
+        (string name, CilSignature signature) = image.ResolveMath(index, _method);
+        var arguments = new Value[signature.Parameters.Length];
+        for (int i = arguments.Length - 1; i >= 0; i--)
+        {
+            arguments[i] = popValue(new CilType(signature.Parameters[i]));
+        }
+
+        Value returned = MathIntrinsic(name, arguments, state, location);
+        if (signature.Result != SignatureTypeCode.Void)
+        {
+            stack.Add(PushValue(returned));
+        }
+    }
+}

@@ -1,0 +1,24 @@
+// Expected ZPH2009
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Counterexamples;
+
+public static class Invariant
+{
+    [Total]
+    static verified int Step(int end)
+        requires end >= 0 && end <= 100;
+    {
+        int cursor = 0;
+        while (cursor < end)
+        {
+            invariant 0 <= cursor && cursor <= end;
+            decreases end - cursor;
+            cursor += 2;
+        }
+
+        return cursor;
+    }
+}

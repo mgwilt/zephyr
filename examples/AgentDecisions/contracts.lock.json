@@ -1,0 +1,70 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentDecisions.Planner.Allowed((int Tokens, int Slots), (bool Approved, int Estimate))",
+      "signature": "private static bool AgentDecisions.Planner.Allowed((int Tokens, int Slots) pool, (bool Approved, int Estimate) call)",
+      "contracts": [
+        "Model",
+        "Verified",
+        "model => call is (true, > 0) && pool.Slots > 0 && call.Estimate <= pool.Tokens"
+      ],
+      "contractHash": "f2286d76c8e5f4c745442b53e8477d3d16725749765ab10de801d84e44eb913c"
+    },
+    {
+      "method": "AgentDecisions.Planner.Prefix((int Tokens, int Slots), System.ReadOnlySpan<int>)",
+      "signature": "private static (int Count, int Charge, int Remaining) AgentDecisions.Planner.Prefix((int Tokens, int Slots) pool, System.ReadOnlySpan<int> estimates)",
+      "contracts": [
+        "CheckedEntryPoint",
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(pool.Tokens >= 0 && pool.Slots >= 0)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int Count, int Charge, int Remaining)>().Count >= 0 && global::Zephyr.Contract.Result<(int Count, int Charge, int Remaining)>().Count <= estimates.Length && global::Zephyr.Contract.Result<(int Count, int Charge, int Remaining)>().Count <= pool.Slots)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int Count, int Charge, int Remaining)>().Charge >= 0 && global::Zephyr.Contract.Result<(int Count, int Charge, int Remaining)>().Charge <= pool.Tokens)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int Count, int Charge, int Remaining)>().Remaining == pool.Tokens - global::Zephyr.Contract.Result<(int Count, int Charge, int Remaining)>().Charge)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int Count, int Charge, int Remaining)>().Charge == Sum(estimates[..global::Zephyr.Contract.Result<(int Count, int Charge, int Remaining)>().Count]))",
+        "global::Zephyr.Contract.Ensures(ForAll(estimates[..global::Zephyr.Contract.Result<(int Count, int Charge, int Remaining)>().Count], cost => cost > 0))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int Count, int Charge, int Remaining)>().Count == estimates.Length || global::Zephyr.Contract.Result<(int Count, int Charge, int Remaining)>().Count == pool.Slots || estimates[global::Zephyr.Contract.Result<(int Count, int Charge, int Remaining)>().Count] <= 0 || estimates[global::Zephyr.Contract.Result<(int Count, int Charge, int Remaining)>().Count] > global::Zephyr.Contract.Result<(int Count, int Charge, int Remaining)>().Remaining)"
+      ],
+      "contractHash": "719ad78ebf07235f9d992eaa19d0bb28aa0e4ae86fe4edde57e7db0298bbc6db"
+    },
+    {
+      "method": "AgentDecisions.Planner.Reserve((int Tokens, int Slots), (bool Approved, int Estimate))",
+      "signature": "private static (bool Run, int Charge, int Tokens, int Slots) AgentDecisions.Planner.Reserve((int Tokens, int Slots) pool, (bool Approved, int Estimate) call)",
+      "contracts": [
+        "CheckedEntryPoint",
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(pool.Tokens >= 0 && pool.Slots >= 0)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(bool Run, int Charge, int Tokens, int Slots)>().Run == Allowed(pool, call))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(bool Run, int Charge, int Tokens, int Slots)>().Charge == (global::Zephyr.Contract.Result<(bool Run, int Charge, int Tokens, int Slots)>().Run ? call.Estimate : 0))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(bool Run, int Charge, int Tokens, int Slots)>().Tokens == pool.Tokens - global::Zephyr.Contract.Result<(bool Run, int Charge, int Tokens, int Slots)>().Charge)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(bool Run, int Charge, int Tokens, int Slots)>().Slots == pool.Slots - (global::Zephyr.Contract.Result<(bool Run, int Charge, int Tokens, int Slots)>().Run ? 1 : 0))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(bool Run, int Charge, int Tokens, int Slots)>().Tokens >= 0 && global::Zephyr.Contract.Result<(bool Run, int Charge, int Tokens, int Slots)>().Slots >= 0)"
+      ],
+      "contractHash": "942a1a78fd80937c4d6c111772e11c5f3e44edc17e595bb0b5d6dba2968ee03a"
+    },
+    {
+      "method": "AgentDecisions.Planner.Settle((int Charge, int Remaining), int)",
+      "signature": "private static (int Refund, int Balance) AgentDecisions.Planner.Settle((int Charge, int Remaining) reservation, int actual)",
+      "contracts": [
+        "CheckedEntryPoint",
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(reservation.Charge >= 0 && reservation.Remaining >= 0)",
+        "global::Zephyr.Contract.Requires(reservation.Charge <= int.MaxValue - reservation.Remaining)",
+        "global::Zephyr.Contract.Requires(actual >= 0 && actual <= reservation.Charge)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int Refund, int Balance)>().Refund == reservation.Charge - actual)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int Refund, int Balance)>().Balance == reservation.Remaining + global::Zephyr.Contract.Result<(int Refund, int Balance)>().Refund)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int Refund, int Balance)>().Refund >= 0 && global::Zephyr.Contract.Result<(int Refund, int Balance)>().Balance >= reservation.Remaining)"
+      ],
+      "contractHash": "d5736be0f0d7cc35d8bbb2712f2b38c7a20dafc00fefef18d65905e3c934f16b"
+    }
+  ]
+}

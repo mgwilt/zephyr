@@ -1,0 +1,20 @@
+using Zephyr;
+
+namespace ServiceKernels;
+
+public static class EventRouting
+{
+    // Unknown event types go to the dead letter queue, including future IDs.
+    [Total, NoAlloc, Pure]
+    public static verified int Queue(int eventId)
+        ensures result >= 0 && result <= 3;
+        ensures (result == 0) == (eventId < 1 || eventId > 5);
+        ensures eventId != 3 || result == 2;
+        => eventId switch
+        {
+            1 or 2 => 1,
+            3 => 2,
+            4 or 5 => 3,
+            _ => 0
+        };
+}

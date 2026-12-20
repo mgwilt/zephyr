@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 10.0.x
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - name: Build, test and pack
+        run: dotnet msbuild eng/Build.proj -m:1 -nologo
+      - name: Check formatting
+        if: matrix.os == 'ubuntu-latest'
+        run: dotnet format Zephyr.slnx --verify-no-changes --no-restore
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/Editors/VSCode/package-lock.json
+      - name: Package VS Code extension
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: src/Editors/VSCode
+        run: |
+          npm ci --ignore-scripts
+          npm run package
+      - name: Check isolated SDK and tool consumers
+        if: runner.os != 'Windows'
+        run: ./eng/test-packages.sh
+      - name: Verify and link native objects
+        if: runner.os != 'Windows'
+        run: ./eng/test-native.sh

@@ -1,0 +1,116 @@
+{
+  "name": "zephyr-csharp",
+  "displayName": "Zephyr for C#",
+  "description": "Verify .zcs contracts, inspect counterexamples and navigate verified methods.",
+  "publisher": "zephyr-local",
+  "private": true,
+  "version": "0.1.0",
+  "engines": {
+    "vscode": "^1.110.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters"
+  ],
+  "main": "./out/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Syntax highlighting remains available. A trusted workspace is required to start the verifier."
+    }
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "zephyr",
+        "aliases": [
+          "Zephyr C#",
+          "zephyr"
+        ],
+        "extensions": [
+          ".zcs"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "zephyr",
+        "scopeName": "source.zephyr",
+        "path": "./syntaxes/zephyr.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "zephyr",
+        "path": "./snippets/zephyr.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "zephyr.restart",
+        "title": "Restart Language Server",
+        "category": "Zephyr"
+      },
+      {
+        "command": "zephyr.pinContracts",
+        "title": "Pin Verified Contracts",
+        "category": "Zephyr",
+        "enablement": "editorLangId == zephyr && isWorkspaceTrusted"
+      },
+      {
+        "command": "zephyr.loadContractLock",
+        "title": "Pin Contracts from Reviewed File",
+        "category": "Zephyr",
+        "enablement": "editorLangId == zephyr && isWorkspaceTrusted"
+      },
+      {
+        "command": "zephyr.clearContractLock",
+        "title": "Clear Pinned Contracts",
+        "category": "Zephyr",
+        "enablement": "editorLangId == zephyr && isWorkspaceTrusted"
+      }
+    ],
+    "configuration": {
+      "title": "Zephyr",
+      "properties": {
+        "zephyr.serverPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Optional absolute path to a Zephyr CLI executable or zephyr.dll. The bundled server runs by default."
+        },
+        "zephyr.groupByFolder": {
+          "type": "boolean",
+          "default": false,
+          "description": "Verify open Zephyr documents from the same folder together. Keep disabled for alternative revisions."
+        },
+        "zephyr.checkIl": {
+          "type": "boolean",
+          "default": false,
+          "description": "Require CIL verification in addition to the source proof for the supported managed subset."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p . && node scripts/stage.cjs",
+    "vscode:prepublish": "npm run build",
+    "package": "vsce package --no-dependencies --allow-missing-repository --skip-license --out ../../../artifacts/zephyr-csharp.vsix"
+  },
+  "dependencies": {
+    "vscode-languageclient": "12.0.0"
+  },
+  "overrides": {
+    "@vscode/vsce": {
+      "minimatch": "11.0.19"
+    }
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/vscode": "1.110.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2"
+  }
+}

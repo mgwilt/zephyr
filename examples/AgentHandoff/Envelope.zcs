@@ -1,0 +1,60 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentHandoff;
+
+public static class Envelope
+{
+    // The frame specifies the exact write permission independently of the
+    // caller. In a native build the compiler can expand this body in place.
+    [Total, NoAlloc]
+    public static verified void WriteHeader(Span<byte> header, byte tag)
+        requires header.Length >= 2;
+        modifies header[..2];
+        ensures header[0] == 1 && header[1] == tag;
+    {
+        header[0] = 1;
+        header[1] = tag;
+    }
+
+    // A dispatcher hands a work item to the framing stage. The 2-byte
+    // header contains the version and a copy of the first payload byte.
+    [Total, NoAlloc]
+    public static verified byte Prepare(exclusive Span<byte> work)
+        requires work.Length >= 3;
+        ensures work[0] == 1 && work[1] == old(work[2]);
+        ensures UnchangedFrom(work, 2);
+        ensures result == work[1];
+    {
+        move var envelope = work;
+        {
+            borrow Span<byte> header = envelope[..2];
+            borrow ReadOnlySpan<byte> payload = envelope[2..];
+            WriteHeader(header, payload[0]);
+        }
+
+        return envelope[1];
+    }
+
+    // A tool transcript can contain several jobs. Inspect only the segment
+    // assigned to this worker, including empty segments at the end.
+    [Total, NoAlloc, Pure]
+    public static verified int Completed(ReadOnlySpan<byte> transcript, int start, int length)
+        requires start >= 0 && start <= transcript.Length;
+        requires length >= 0 && length <= transcript.Length - start;
+        ensures result == CountOf(transcript.Slice(start, length), (byte)'\n');
+    {
+        borrow var batch = transcript.Slice(start, length);
+        int completed = 0;
+        foreach (byte value in batch)
+        {
+            if (value == (byte)'\n')
+            {
+                completed++;
+            }
+        }
+
+        return completed;
+    }
+}

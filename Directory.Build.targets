@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup Condition="'$(IsPackable)' == 'true'">
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsPackable)' == 'true'">
+    <None Include="$(ZephyrRoot)eng/PackageReadme.md" Pack="true" PackagePath="README.md" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PackageId)' == 'Zephyr.Sdk' or '$(PackageId)' == 'Zephyr.CommandLine' or '$(PackageId)' == 'Zephyr.Mcp'">
+    <None Include="$(ZephyrRoot)THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
+    <None Include="$(NuGetPackageRoot)microsoft.codeanalysis.csharp/$(RoslynVersion)/ThirdPartyNotices.rtf"
+          Pack="true" PackagePath="notices/Roslyn.ThirdPartyNotices.rtf" />
+  </ItemGroup>
+</Project>

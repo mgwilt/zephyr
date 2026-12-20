@@ -1,0 +1,50 @@
+<Project>
+  <!-- Native mode checks the listed kernels as a separate library. The managed
+       application that consumes their bindings remains outside the proof. -->
+  <Target Name="ZephyrGenerateNative" BeforeTargets="CoreCompile"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(ZephyrMode)' == 'Native'">
+    <Error Condition="'@(ZephyrNativeCompile)' == ''" Text="Native mode needs one or more ZephyrNativeCompile items." />
+    <Error Condition="'$(AllowUnsafeBlocks)' != 'true'" Text="Generated LibraryImport bindings require AllowUnsafeBlocks=true." />
+    <Error Condition="!Exists('$(ZephyrToolPath)')" Text="Zephyr compiler not found at $(ZephyrToolPath)." />
+    <ItemGroup>
+      <Compile Remove="@(ZephyrNativeCompile)" />
+      <ZephyrCompile Remove="@(ZephyrNativeCompile)" />
+    </ItemGroup>
+    <Error Condition="'@(ZephyrCompile)' != ''" Text="Declare all dialect files as ZephyrNativeCompile items in native mode." />
+    <PropertyGroup>
+      <ZephyrNativeTarget Condition="'$(ZephyrNativeTarget)' == '' and '$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</ZephyrNativeTarget>
+      <ZephyrNativeTarget Condition="'$(ZephyrNativeTarget)' == ''">$(NETCoreSdkRuntimeIdentifier)</ZephyrNativeTarget>
+      <ZephyrNativeLink Condition="'$(ZephyrNativeLink)' == '' and '$(ZephyrNativeTarget)' == '$(NETCoreSdkRuntimeIdentifier)'">true</ZephyrNativeLink>
+      <ZephyrNativeCompiler Condition="'$(ZephyrNativeCompiler)' == ''">cc</ZephyrNativeCompiler>
+      <_NativeDir>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)zephyr-native', '$(MSBuildProjectDirectory)'))</_NativeDir>
+      <_NativeName>$(AssemblyName).native</_NativeName>
+      <_NativePrefix>$(_NativeDir)/$(_NativeName)</_NativePrefix>
+      <_NativeFile Condition="'$(ZephyrNativeTarget)' == 'osx-arm64'">lib$(_NativeName).dylib</_NativeFile>
+      <_NativeFile Condition="'$(ZephyrNativeTarget)' == 'linux-arm64' or '$(ZephyrNativeTarget)' == 'linux-x64'">lib$(_NativeName).so</_NativeFile>
+      <_NativeLinkFlag Condition="'$(ZephyrNativeTarget)' == 'osx-arm64'">-dynamiclib</_NativeLinkFlag>
+      <_NativeLinkFlag Condition="'$(ZephyrNativeTarget)' == 'linux-arm64' or '$(ZephyrNativeTarget)' == 'linux-x64'">-shared</_NativeLinkFlag>
+      <_NativeArgs>native @(ZephyrNativeCompile->'&quot;%(FullPath)&quot;', ' ') --all --target $(ZephyrNativeTarget) --output &quot;$(_NativePrefix).o&quot; --bindings &quot;$(_NativePrefix).g.cs&quot;</_NativeArgs>
+      <_NativeArgs Condition="'$(CheckForOverflowUnderflow)' == 'true'">$(_NativeArgs) --checked</_NativeArgs>
+      <_NativeArgs Condition="'$(ZephyrTimeout)' != ''">$(_NativeArgs) --timeout &quot;$(ZephyrTimeout)&quot;</_NativeArgs>
+      <_NativeArgs Condition="'$(ZephyrJobs)' != ''">$(_NativeArgs) --jobs &quot;$(ZephyrJobs)&quot;</_NativeArgs>
+      <_NativeArgs Condition="'$(ZephyrLockFile)' != ''">$(_NativeArgs) --lock &quot;$(ZephyrLockFile)&quot;</_NativeArgs>
+      <_NativeArgs Condition="'$(ZephyrReportFile)' != ''">$(_NativeArgs) --report &quot;$(ZephyrReportFile)&quot;</_NativeArgs>
+      <_NativeArgs Condition="'$(ZephyrEvidenceFile)' != ''">$(_NativeArgs) --evidence &quot;$(ZephyrEvidenceFile)&quot;</_NativeArgs>
+      <_NativeArgs Condition="'$(ZephyrCertificateFile)' != ''">$(_NativeArgs) --certificate &quot;$(ZephyrCertificateFile)&quot;</_NativeArgs>
+    </PropertyGroup>
+    <Error Condition="'$(_NativeFile)' == ''" Text="Choose osx-arm64, linux-arm64 or linux-x64 for ZephyrNativeTarget." />
+    <MakeDir Directories="$(_NativeDir)" />
+    <Exec Command="&quot;$(ZephyrDotNetHost)&quot; &quot;$(ZephyrToolPath)&quot; $(_NativeArgs)" />
+    <ItemGroup>
+      <Compile Include="$(_NativePrefix).g.cs" />
+      <FileWrites Include="$(_NativePrefix).o;$(_NativePrefix).h;$(_NativePrefix).g.cs" />
+    </ItemGroup>
+    <Exec Condition="'$(ZephyrNativeLink)' == 'true'"
+          Command="&quot;$(ZephyrNativeCompiler)&quot; $(_NativeLinkFlag) &quot;$(_NativePrefix).o&quot; -o &quot;$(_NativeDir)/$(_NativeFile)&quot;" />
+    <ItemGroup Condition="'$(ZephyrNativeLink)' == 'true'">
+      <FileWrites Include="$(_NativeDir)/$(_NativeFile)" />
+      <ContentWithTargetPath Include="$(_NativeDir)/$(_NativeFile)" TargetPath="$(_NativeFile)"
+                             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+</Project>

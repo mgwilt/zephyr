@@ -1,0 +1,19 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentQuotas.RunBudget.RetrySlots(System.ReadOnlySpan<byte>, int)",
+      "signature": "public static int AgentQuotas.RunBudget.RetrySlots(System.ReadOnlySpan<byte> decisions, int budget)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(budget >= 0)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() >= 0 && global::Zephyr.Contract.Result<int>() <= budget)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == (CountOf(decisions, (byte)1) < budget ? CountOf(decisions, (byte)1) : budget))"
+      ],
+      "contractHash": "554dd5b4468ce657b3680b166808a29c681806291dad569586e84953b8078d3f"
+    }
+  ]
+}

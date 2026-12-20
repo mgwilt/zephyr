@@ -1,0 +1,16 @@
+// Expected ZPH2011
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Counterexamples;
+
+public static class HiddenWrite
+{
+    [Pure]
+    static verified void Inspect(Span<int> record)
+        requires record.Length > 0;
+    {
+        record[0] = 0;
+    }
+}

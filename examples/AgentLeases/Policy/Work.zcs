@@ -1,0 +1,98 @@
+using Zephyr;
+
+namespace AgentLeases;
+
+public enum Phase : byte
+{
+    Waiting,
+    Running,
+    Completed
+}
+
+// An attempt owns one generation of a job, even when the same worker
+// immediately picks the job up again. A completed job is never reopened.
+public readonly record struct Lease(long Owner, uint Generation, ushort Attempts, Phase State, bool Charged);
+
+public static partial class Work
+{
+    public static refinement Valid(Lease lease) =>
+        lease.State is Phase.Waiting or Phase.Running or Phase.Completed &&
+        (lease.Owner != 0) == (lease.State == Phase.Running) &&
+        (lease.State == Phase.Waiting || lease.Attempts != 0) &&
+        lease.Charged == (lease.State == Phase.Completed);
+
+    public static model bool CanClaim(Valid lease, long worker, uint expected, bool approved) =>
+        approved && worker != 0 && lease.State == Phase.Waiting &&
+        lease.Generation == expected && expected != uint.MaxValue && lease.Attempts != ushort.MaxValue;
+
+    [Total, Pure, NoAlloc, CheckedEntryPoint]
+    private static verified Valid Claim(Valid lease, long worker, uint expected, bool approved)
+        ensures (result != lease) == CanClaim(lease, worker, expected, approved);
+        ensures result == lease || result == new Lease(worker, expected + 1,
+            (ushort)(lease.Attempts + 1), Phase.Running, false);
+        ensures result.Generation >= lease.Generation;
+    {
+        if (!CanClaim(lease, worker, expected, approved))
+        {
+            return lease;
+        }
+
+        return lease with
+        {
+            Owner = worker,
+            Generation = checked(expected + 1),
+            Attempts = checked((ushort)(lease.Attempts + 1)),
+            State = Phase.Running
+        };
+    }
+
+    public static model bool Owns(Valid lease, long worker, uint generation) =>
+        lease.State == Phase.Running && lease.Owner == worker && lease.Generation == generation;
+
+    [Total, Pure, NoAlloc, CheckedEntryPoint]
+    private static verified Valid Finish(Valid lease, long worker, uint generation, bool success)
+        ensures (result != lease) == Owns(lease, worker, generation);
+        ensures result.Charged == (lease.Charged || (success && Owns(lease, worker, generation)));
+        ensures result.Generation == lease.Generation && result.Attempts == lease.Attempts;
+        ensures result == lease || (result.Owner == 0 && result.State == (success ? Phase.Completed : Phase.Waiting));
+    {
+        if (!Owns(lease, worker, generation))
+        {
+            return lease;
+        }
+
+        return lease with { Owner = 0, State = success ? Phase.Completed : Phase.Waiting, Charged = success };
+    }
+
+    [Total, Pure, NoAlloc, CheckedEntryPoint]
+    private static verified bool Retry(Valid lease)
+        ensures result == (lease.State == Phase.Waiting && lease.Attempts > 0 &&
+            lease.Attempts < ushort.MaxValue && lease.Generation < uint.MaxValue);
+    {
+        var (_, generation, attempts, state, _) = lease;
+        return state == Phase.Waiting && attempts is > 0 and < ushort.MaxValue && generation < uint.MaxValue;
+    }
+
+    // A fresh approval can restart the same worker. This proof uses only
+    // the contracts of Finish and Claim, including their record bounds.
+    [Total, Pure, NoAlloc, CheckedEntryPoint]
+    private static verified Valid Restart(Valid lease, long worker, uint generation, bool approved)
+        requires approved && Owns(lease, worker, generation);
+        requires generation < uint.MaxValue && lease.Attempts < ushort.MaxValue;
+        ensures result == (lease with { Generation = generation + 1, Attempts = (ushort)(lease.Attempts + 1) });
+        ensures !Owns(result, worker, generation);
+    {
+        var released = Finish(lease, worker, generation, false);
+        var retry = Claim(released, worker, generation, approved);
+        prove RejectLateSuccess(retry, worker, generation);
+        return retry;
+    }
+
+    private static lemma void RejectLateSuccess(Valid current, long worker, uint previous)
+        requires previous < current.Generation;
+        ensures !Owns(current, worker, previous);
+    {
+        var late = Finish(current, worker, previous, true);
+        assert late == current;
+    }
+}

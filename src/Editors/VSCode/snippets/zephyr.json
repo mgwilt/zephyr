@@ -1,0 +1,80 @@
+{
+  "Verified method": {
+    "prefix": "verified",
+    "body": [
+      "${1:public} static verified ${2:int} ${3:Identity}(${2:int} ${4:value})",
+      "\trequires ${5:value >= 0};",
+      "\tensures ${6:result == value};",
+      "\t=> ${0:value};"
+    ],
+    "description": "Verify a method against an input condition and a result guarantee."
+  },
+  "Exceptional guarantee": {
+    "prefix": "throwspost",
+    "body": [
+      "throws ${1:ArgumentException} when ${2:count < 0};",
+      "ensures on throw ($1) ${3:buffer[0] == old(buffer[0])};$0"
+    ],
+    "description": "Declare an exact exception condition and a guarantee for that exit."
+  },
+  "Named refinement": {
+    "prefix": "refinement",
+    "body": "public static refinement ${1:Within}(int ${2:value}, int ${3:limit}) => $2 >= 0 && $2 <= $3;$0",
+    "description": "Define a reusable predicate for a value bounded by another argument."
+  },
+  "Model function": {
+    "prefix": "model",
+    "body": [
+      "${1:public} static model bool ${2:InRange}(int value, int limit)",
+      "\t=> ${0:value >= 0 && value < limit};"
+    ],
+    "description": "Define a checked expression for contracts and executable code."
+  },
+  "Proof procedure": {
+    "prefix": "lemma",
+    "body": [
+      "private static lemma void ${1:ProveBound}(int value)",
+      "\trequires ${2:value >= 0};",
+      "\tensures ${3:value / 2 <= value};",
+      "{",
+      "\t$0",
+      "}"
+    ],
+    "description": "Prove a fact that can be reused without a runtime call."
+  },
+  "Use a lemma": {
+    "prefix": "prove",
+    "body": "prove ${1:ProveBound}(${2:value});$0",
+    "description": "Check that the chosen overload is a proof procedure."
+  },
+  "Checked kernel": {
+    "prefix": "checkedkernel",
+    "body": [
+      "[Zephyr.Total, Zephyr.NoAlloc, Zephyr.CheckedEntryPoint]",
+      "private static verified int ${1:Clamp}(int value)",
+      "\trequires ${2:value >= 0};",
+      "\tensures ${3:result >= 0};",
+      "\t=> ${0:value};"
+    ],
+    "description": "Add a private kernel to a static partial class and generate a checked caller."
+  },
+  "Loop invariant": {
+    "prefix": "invariant",
+    "body": [
+      "invariant ${1:0 <= i && i <= count};",
+      "decreases ${2:count - i};",
+      "$0"
+    ],
+    "description": "Prove a loop invariant and a decreasing measure."
+  },
+  "Refined local": {
+    "prefix": "refined",
+    "body": "refined ${1:int} ${2:used} = ${3:0} where $2 >= 0 && $2 <= ${4:budget};$0",
+    "description": "Keep a runtime local within a proved bound, including across loops."
+  },
+  "Assert fact": {
+    "prefix": "assert",
+    "body": "assert ${1:condition};$0",
+    "description": "Prove a fact before using it."
+  }
+}

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>zephyr-check</AssemblyName>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>zephyr-check</ToolCommandName>
+    <PackageId>Zephyr.ProofChecker</PackageId>
+    <Description>Standalone checker for Zephyr bit-vector verification certificates.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Compilers/Proofs/Zephyr.ProofChecking/Zephyr.ProofChecking.csproj" />
+    <InternalsVisibleTo Include="Zephyr.IntegrationTests" />
+  </ItemGroup>
+</Project>

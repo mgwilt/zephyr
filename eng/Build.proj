@@ -1,0 +1,43 @@
+<Project DefaultTargets="Pack">
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+    <Root>$(MSBuildThisFileDirectory)..</Root>
+    <Solution>Zephyr.slnx</Solution>
+    <Options>-m:1 --nologo --configuration $(Configuration)</Options>
+  </PropertyGroup>
+
+  <Target Name="Restore">
+    <Error Condition="'$(Configuration)' != 'Debug' and '$(Configuration)' != 'Release'" Text="Choose Debug or Release." />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet restore $(Solution) -m:1 --locked-mode --nologo" />
+  </Target>
+  <Target Name="Build" DependsOnTargets="Restore">
+    <Exec WorkingDirectory="$(Root)" Command="dotnet build $(Solution) $(Options) --no-restore" />
+  </Target>
+  <Target Name="Test" DependsOnTargets="Build">
+    <PropertyGroup>
+      <_Claim>artifacts/obj/AgentCertificates/$(Configuration.ToLowerInvariant())/zephyr-native/AgentCertificates.native</_Claim>
+      <_ClaimReport>artifacts/reports/claim-$(Configuration)</_ClaimReport>
+    </PropertyGroup>
+    <Exec WorkingDirectory="$(Root)" Command="dotnet test $(Solution) $(Options) --no-build --blame-hang-timeout 2m --blame-hang-dump-type none" />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/CheckedBoundary/$(Configuration.ToLowerInvariant())/CheckedBoundary.dll" />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/Zephyr.ProofChecker/$(Configuration.ToLowerInvariant())/zephyr-check.dll $(_ClaimReport).proof.json $(_ClaimReport).rup.json --binary $(_Claim).o --bindings $(_Claim).g.cs --lock examples/AgentCertificates/contracts.lock.json" />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentCertificates/$(Configuration.ToLowerInvariant())/AgentCertificates.dll" />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentHost/$(Configuration.ToLowerInvariant())/AgentHost.dll" />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentAllowance/$(Configuration.ToLowerInvariant())/AgentAllowance.dll" />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentDecisions/$(Configuration.ToLowerInvariant())/AgentDecisions.dll" />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentDispatch/$(Configuration.ToLowerInvariant())/AgentDispatch.dll" />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentJournal/$(Configuration.ToLowerInvariant())/AgentJournal.dll" />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentLeases/$(Configuration.ToLowerInvariant())/AgentLeases.dll" />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentRunner/$(Configuration.ToLowerInvariant())/AgentRunner.dll" />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentClient/$(Configuration.ToLowerInvariant())/AgentClient.dll" />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/NativeClient/$(Configuration.ToLowerInvariant())/NativeClient.dll" />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/Zephyr.Benchmarks/$(Configuration.ToLowerInvariant())/Zephyr.Benchmarks.dll 1"
+          StandardOutputImportance="Low" />
+  </Target>
+  <Target Name="Pack" DependsOnTargets="Test">
+    <Exec WorkingDirectory="$(Root)" Command="dotnet pack $(Solution) $(Options) --no-build" />
+  </Target>
+  <Target Name="Format" DependsOnTargets="Restore">
+    <Exec WorkingDirectory="$(Root)" Command="dotnet format $(Solution) --no-restore --verify-no-changes" />
+  </Target>
+</Project>

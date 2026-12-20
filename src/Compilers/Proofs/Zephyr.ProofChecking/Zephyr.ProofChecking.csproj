@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Keep the checker independent of search, Roslyn and Z3. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="zephyr" />
+    <InternalsVisibleTo Include="zephyr-check" />
+    <InternalsVisibleTo Include="Zephyr.Tests" />
+    <InternalsVisibleTo Include="Zephyr.IntegrationTests" />
+  </ItemGroup>
+</Project>

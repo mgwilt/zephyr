@@ -1,0 +1,38 @@
+<Solution>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Zephyr.Benchmarks/Zephyr.Benchmarks.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Build/Zephyr.Sdk/Zephyr.Sdk.csproj" />
+    <Project Path="src/Contracts/Zephyr.Contracts/Zephyr.Contracts.csproj" />
+    <Project Path="src/Tools/Zephyr.Mcp/Zephyr.Mcp.csproj" />
+    <Project Path="src/Tools/Zephyr.ProofChecker/Zephyr.ProofChecker.csproj" />
+    <Project Path="src/Tools/Zephyr.LanguageServer/Zephyr.LanguageServer.csproj" />
+    <Project Path="src/Analyzers/Zephyr.Analyzers/Zephyr.Analyzers.csproj" />
+  </Folder>
+  <Folder Name="/examples/">
+    <Project Path="examples/AgentAllowance/AgentAllowance.csproj" />
+    <Project Path="examples/AgentCertificates/AgentCertificates.csproj" />
+    <Project Path="examples/AgentClient/AgentClient.csproj" />
+    <Project Path="examples/AgentDecisions/AgentDecisions.csproj" />
+    <Project Path="examples/AgentDispatch/AgentDispatch.csproj" />
+    <Project Path="examples/AgentHost/AgentHost.csproj" />
+    <Project Path="examples/AgentJournal/AgentJournal.csproj" />
+    <Project Path="examples/AgentLeases/AgentLeases.csproj" />
+    <Project Path="examples/AgentLibraries/Policy/AgentPolicy.csproj" />
+    <Project Path="examples/AgentLibraries/Runner/AgentRunner.csproj" />
+    <Project Path="examples/CheckedBoundary/CheckedBoundary.csproj" />
+    <Project Path="examples/NativeClient/NativeClient.csproj" />
+  </Folder>
+  <Folder Name="/src/Compilers/">
+    <Project Path="src/Compilers/Native/Zephyr.Native/Zephyr.Native.csproj" />
+    <Project Path="src/Compilers/Proofs/Zephyr.ProofChecking/Zephyr.ProofChecking.csproj" />
+    <Project Path="src/Compilers/CSharp/Zephyr.CSharp/Zephyr.CSharp.csproj" />
+    <Project Path="src/Compilers/Verification/Zephyr.Verification/Zephyr.Verification.csproj" />
+    <Project Path="src/Compilers/CommandLine/Zephyr.CommandLine/Zephyr.CommandLine.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Zephyr.Tests/Zephyr.Tests.csproj" />
+    <Project Path="tests/Zephyr.IntegrationTests/Zephyr.IntegrationTests.csproj" />
+  </Folder>
+</Solution>

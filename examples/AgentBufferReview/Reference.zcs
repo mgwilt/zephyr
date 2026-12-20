@@ -1,0 +1,22 @@
+using System;
+using Zephyr;
+
+namespace AgentBufferReview;
+
+public static class Transcript
+{
+    // The host has already located the private prefix. Preserve every byte outside it.
+    [Total, NoAlloc]
+    public static verified int Mask(Span<byte> message, int count)
+        requires count >= 0 && count <= message.Length;
+        modifies message[..count];
+        ensures result == count;
+    {
+        for (int i = 0; i < count; i++)
+        {
+            message[i] = (byte)'*';
+        }
+
+        return count;
+    }
+}

@@ -1,0 +1,267 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using System.Reflection.Metadata;
+using Microsoft.CodeAnalysis;
+using Microsoft.Z3;
+
+namespace Zephyr.Verification;
+
+internal sealed partial class MethodVerifier
+{
+    // A guard can correspond to several source paths. Retain the union of
+    // the mapped CIL locals. Native register liveness also keeps any actual
+    // read of an unmapped temporary. Its initial value remains arbitrary.
+    private readonly Dictionary<int, ImmutableArray<int>> _observedLocals = [];
+    internal IReadOnlyDictionary<int, ImmutableArray<int>> ObservedLocals => _observedLocals;
+
+    // Recognize structured compiler loops with a unique entry and one
+    // backward branch each. Removing the guards must break every cycle.
+    private Dictionary<int, LoopMapping[]> MatchCilLoops(CilBody body, Dictionary<int, CilInstruction> instructions, bool slices)
+    {
+        SourceLoop[][] groups = SourceGuards();
+        CilInstruction[] backwards = instructions.Values.Where(i => i.Targets?.Any(t => t < i.Next) == true)
+            .OrderBy(i => i.Offset).ToArray();
+        if (backwards.Length != groups.Length)
+        {
+            throw CilImage.Unsupported(_method, "Expected one backward branch per source loop.");
+        }
+
+        var regions = new List<LoopRegion>(backwards.Length);
+        foreach (CilInstruction back in backwards)
+        {
+            if (back.Targets is not [int start])
+            {
+                throw CilImage.Unsupported(_method, "A loop needs a single backward target.");
+            }
+
+            int guard = CilInstruction.FindGuard(instructions.Values, start, back.Offset, _method);
+            CheckCilLoopShape(instructions, start, guard, back.Offset);
+            regions.Add(new LoopRegion(start, guard, back.Offset));
+        }
+
+        if (!StructuredRegions(regions))
+        {
+            throw CilImage.Unsupported(_method, "Expected separate or properly nested loop bodies.");
+        }
+
+        var result = new Dictionary<int, LoopMapping[]>();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            LoopRegion region = regions[i];
+            LoopMapping[] mappings = groups[i].Select(source =>
+                MapLoopLocals(source, body, instructions, region.Start, region.Guard, region.End, slices)).ToArray();
+            result.Add(region.Guard, mappings);
+            _observedLocals[region.Guard] = [.. Enumerable.Range(0, body.Locals.Length)
+                .Where(slot => mappings.Any(mapping => mapping.Locals[slot] != null))];
+        }
+
+        return result;
+    }
+
+    private void CheckCilLoopShape(Dictionary<int, CilInstruction> instructions, int start, int guard, int end)
+    {
+        foreach (CilInstruction instruction in instructions.Values)
+        {
+            if (instruction.Code == ILOpCode.Localloc && instruction.Offset >= start && instruction.Offset <= end)
+            {
+                throw CilImage.Unsupported(_method, "Allocate stack storage before entering the loop.");
+            }
+
+            foreach (int target in instruction.Targets ?? [])
+            {
+                if (instruction.Offset < guard && target > guard && target <= end)
+                {
+                    throw CilImage.Unsupported(_method, "A branch bypasses the loop condition.");
+                }
+            }
+        }
+    }
+
+    // Declaration order only proposes a correspondence. The guard can reuse
+    // a hidden index from an earlier foreach even when the collection lives
+    // in a later slot. Match the guard's hidden reads before named locals.
+    private LoopMapping MapLoopLocals(SourceLoop source, CilBody body,
+        Dictionary<int, CilInstruction> instructions, int start, int guard, int end, bool slices)
+    {
+        List<LoopLocal> declared = DeclaredLocals(source);
+        var locals = new LoopLocal?[body.Locals.Length];
+        // Retain the enclosing loop's proposed mapping, including captures
+        // hidden by a nested foreach. Its counter must survive the inner step.
+        if (source.Parent is { ManagedSlots: { } inherited } parent)
+        {
+            int depth = ReferenceEquals(parent.Head.Enumeration, source.Head.Enumeration) ? 0 : 1;
+            for (int i = 0; i < inherited.Length; i++)
+            {
+                if (inherited[i] is not { } previous)
+                {
+                    continue;
+                }
+
+                LoopLocal candidate = previous.Symbol == null ? previous with { Depth = previous.Depth + depth } : previous;
+                if (declared.Remove(candidate))
+                {
+                    locals[i] = candidate;
+                }
+            }
+        }
+
+        int[] guardReads = instructions.Values.Where(i => i.Offset >= guard && i.Offset <= end)
+            .OrderBy(i => i.Offset).Select(ReadSlot).Where(i => i >= 0).Distinct().ToArray();
+        var read = instructions.Values.Where(i => i.Offset >= start).Select(ReadSlot).ToHashSet();
+        foreach (LoopLocal local in declared.OrderBy(l => l.Symbol != null))
+        {
+            IEnumerable<int> candidates = Enumerable.Range(0, locals.Length)
+                .OrderByDescending(read.Contains);
+            if (local.Symbol == null)
+            {
+                candidates = guardReads.Concat(candidates);
+            }
+
+            int slot = candidates.FirstOrDefault(i => i < locals.Length && locals[i] == null &&
+                local.Type == body.Locals[i], -1);
+            if (slot < 0)
+            {
+                // Release builds can coalesce the named span and the hidden
+                // foreach capture into one descriptor. Only share an existing
+                // mapping when their bound views are identical at every cut.
+                if (local.Symbol != null && local.Type is { IsSpan: true } &&
+                    locals.Any(other => other != null && other.Type == local.Type &&
+                        SameBinding(local, other, source.Entry) && SameBinding(local, other, source.Head) &&
+                        source.Steps.All(step => SameBinding(local, other, step))))
+                {
+                    continue;
+                }
+
+                throw CilImage.Unsupported(_method, "Cannot map the live source variables to the CIL loop locals.");
+            }
+
+            locals[slot] = local;
+        }
+
+        // Native descriptors use an offset and a length. Preserve both slots
+        // even for compiler temporaries whose contents are unconstrained.
+        var slots = new List<LoopLocal?>();
+        for (int i = 0; i < locals.Length; i++)
+        {
+            if (body.Locals[i].IsTuple && locals[i] == null)
+            {
+                slots.AddRange(Enumerable.Repeat<LoopLocal?>(null, body.Locals[i].Fields.Count));
+            }
+            else if (body.Locals[i].IsScalar || body.Locals[i].IsTuple || slices && body.Locals[i].IsSpan)
+            {
+                slots.Add(locals[i]);
+                if (body.Locals[i].IsSpan && locals[i] == null)
+                {
+                    slots.Add(null);
+                }
+            }
+        }
+
+        source.NativeSlots = slots.ToArray();
+        source.ManagedSlots = locals;
+        return new LoopMapping(source, guard, locals);
+
+        static bool SameBinding(LoopLocal first, LoopLocal second, State state) =>
+            first.Read(state).Buffer is { } view && view == second.Read(state).Buffer;
+
+        static int ReadSlot(CilInstruction instruction) => instruction.Code switch
+        {
+            >= ILOpCode.Ldloc_0 and <= ILOpCode.Ldloc_3 => instruction.Code - ILOpCode.Ldloc_0,
+            ILOpCode.Ldloc or ILOpCode.Ldloc_s or ILOpCode.Ldloca or ILOpCode.Ldloca_s => (int)instruction.Operand,
+            _ => -1
+        };
+    }
+
+    private FrameState ArbitraryIteration(LoopMapping loop, CilBody body)
+    {
+        State head = loop.Source.Head.Fork();
+        CilSlot[] locals = body.Locals.Select((type, i) =>
+        {
+            if (loop.Locals[i] is not { } symbol)
+            {
+                // Leave extra reference slots unavailable until assigned.
+                return type.IsTuple ? InitialTuple(type, arbitrary: true) : type.IsScalar
+                    ? (CilSlot)PushValue(FromStack(Z.MkBVConst(FreshName("cil.temp"), StackWidth(type.Element)), type.Element))
+                    : default;
+            }
+
+            Value value = symbol.Read(head);
+            return TypedSlot(value, type);
+        }).ToArray();
+        return new FrameState(head, CilArguments(head), locals)
+        {
+            Offset = loop.Guard
+        };
+    }
+
+    private void MatchLoopState(FrameState frame, LoopMapping[] choices)
+    {
+        if (frame.Stack.Count != 0 || frame.PendingBlock != null)
+        {
+            throw CilImage.Unsupported(_method, "Expected an empty stack at the loop condition.");
+        }
+
+        BoolExpr Corresponds(LoopMapping loop, State source)
+        {
+            var facts = new List<BoolExpr> { source.Path, SameMemory(frame.State, source), SameScratch(frame.State, source) };
+            foreach (IParameterSymbol argument in _method.Symbol.Parameters)
+            {
+                CilSlot actual = frame.Arguments[argument.Ordinal];
+                Value expected = source.Bindings[argument];
+                if (expected.Tuple != null)
+                {
+                    facts.Add(EqualValues(expected, new Value(Tuple: actual.Tuple)));
+                }
+                else if (actual.View != null)
+                {
+                    if (actual.View != expected.Buffer)
+                    {
+                        throw CilImage.Unsupported(_method, "Cannot rebind buffers at a loop boundary.");
+                    }
+                }
+                else
+                {
+                    facts.Add(Z.MkEq(actual.Bits!, PushValue(expected)));
+                }
+            }
+
+            for (int i = 0; i < loop.Locals.Length; i++)
+            {
+                if (loop.Locals[i] is not { } symbol)
+                {
+                    continue;
+                }
+
+                CilSlot actual = frame.Locals[i];
+                Value expected = symbol.Read(source);
+                if (expected.Tuple != null)
+                {
+                    facts.Add(EqualValues(expected, new Value(Tuple: actual.Tuple)));
+                }
+                else if (expected.Buffer is { } buffer)
+                {
+                    if (actual.View == null)
+                    {
+                        throw CilImage.Unsupported(_method, "Expected an initialized buffer local at the loop boundary.");
+                    }
+
+                    facts.Add(buffer.IsArray ? SameArray(buffer, actual.View) : SameView(buffer, actual.View));
+                }
+                else
+                {
+                    facts.Add(Z.MkEq(actual.Bits!, PushValue(expected)));
+                }
+            }
+
+            return Z.MkAnd(facts.ToArray());
+        }
+
+        BoolExpr match = MatchTransition(frame.State, choices, Corresponds, out string phase);
+        _prover.Prove(frame.State, match, "ZPH4002",
+            $"CIL at IL_{frame.Offset:x4} can differ from the source {phase}.", choices[0].Source.Location,
+            "Check the initializer, branch conditions, body and increment against the source.");
+        _prover.ClearMemoryComparisons();
+    }
+}

@@ -1,0 +1,38 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentAudit;
+
+public static class PatchGate
+{
+    // The host has counted touched files and checked each path against its
+    // protected set. Only an accepted patch may replace the queued revision.
+    public static verified int Stage(Span<int> record, int revision, int files, int limit, bool touchesProtected)
+        requires record.Length >= 3 && revision > 0 && files >= 0 && limit > 0;
+        modifies record[..3];
+        throws InvalidOperationException when touchesProtected;
+        throws ArgumentOutOfRangeException when !touchesProtected && files > limit;
+        ensures on throw (InvalidOperationException) record[0] == old(record[0]) && record[1] == -1;
+        ensures on throw (ArgumentOutOfRangeException) record[0] == old(record[0]) && record[1] == -2;
+        ensures result == revision && record[0] == revision && record[1] == 1;
+        ensures record[2] == files;
+    {
+        record[2] = files;
+        if (touchesProtected)
+        {
+            record[1] = -1;
+            throw new InvalidOperationException("Protected paths require review.");
+        }
+
+        if (files > limit)
+        {
+            record[1] = -2;
+            throw new ArgumentOutOfRangeException(nameof(files), "Patch exceeds the file limit.");
+        }
+
+        record[0] = revision;
+        record[1] = 1;
+        return revision;
+    }
+}

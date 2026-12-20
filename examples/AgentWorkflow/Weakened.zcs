@@ -1,0 +1,17 @@
+using Zephyr;
+
+namespace AgentWorkflow;
+
+public static partial class ToolBudget
+{
+    // An agent may spend at most the remaining budget on a single tool call.
+    [Total, NoAlloc, Pure, CheckedEntryPoint]
+    private static verified int Grant(int budget, int spent, int requested)
+        requires budget >= 0;
+        requires spent >= 0 && spent <= budget;
+        requires requested >= 0;
+        ensures result >= 0 && result <= requested;
+    {
+        return spent + requested <= budget ? requested : budget - spent;
+    }
+}

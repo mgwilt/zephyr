@@ -1,0 +1,6 @@
+src/**
+scripts/**
+out/test/**
+out/reviews.js
+tsconfig.json
+node_modules/**

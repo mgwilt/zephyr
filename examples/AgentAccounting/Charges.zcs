@@ -1,0 +1,33 @@
+using Zephyr;
+
+namespace AgentAccounting;
+
+public static class Charges
+{
+    // A rollout can consume eight independent 32-bit usage counters. Widen
+    // before the first addition so no subtotal can wrap in a busy session.
+    [Total, NoAlloc, Pure]
+    public static verified ulong Tokens(uint prompt, uint completion, uint planning, uint retrieval,
+        uint tools, uint tests, uint review, uint retries)
+        ensures result >= prompt && result >= completion && result >= retries;
+        ensures result <= 8UL * uint.MaxValue;
+        ensures result == (ulong)prompt + completion + planning + retrieval + tools + tests + review + retries;
+        => checked((ulong)prompt + completion + planning + retrieval + tools + tests + review + retries);
+
+    // A negative correction refunds earlier charges. Integer division rounds
+    // toward zero and leaves an undistributed remainder in the ledger.
+    [Total, NoAlloc, Pure]
+    public static verified long PerWorker(long correction, long workers)
+        requires workers > 0;
+        ensures result == correction / workers;
+        => correction / workers;
+
+    // A signed offset may precede the epoch. Round down to the start of
+    // the containing review window, including for negative offsets.
+    [Total, NoAlloc, Pure]
+    public static verified long WindowStart(long offset, int exponent)
+        requires exponent >= 0 && exponent < 64;
+        ensures result <= offset;
+        ensures result == (offset & (-1L << exponent));
+        => (offset >> exponent) << exponent;
+}

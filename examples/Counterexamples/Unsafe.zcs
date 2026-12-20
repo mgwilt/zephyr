@@ -1,0 +1,21 @@
+// Expected ZPH1002
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Counterexamples;
+
+public static class Unsafe
+{
+    static verified int Unmodeled(int input)
+    {
+        try
+        {
+            return checked(input + 1);
+        }
+        catch (OverflowException)
+        {
+            return 0;
+        }
+    }
+}

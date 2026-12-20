@@ -1,0 +1,42 @@
+using Zephyr;
+
+namespace Native;
+
+public static class Admission
+{
+    // Check cost before reserving tokens. No machine addition can wrap here.
+    [Total, NoAlloc, Pure]
+    public static verified int Reserve(int capacity, int spent, int requested)
+        requires capacity >= 0 && spent >= 0 && spent <= capacity && requested >= 0;
+        ensures result >= 0 && result <= requested;
+        ensures (long)spent + result <= capacity;
+        ensures result == requested || result + spent == capacity;
+        => System.Math.Min(requested, checked(capacity - spent));
+
+    // Pick an available queue by its starting position in a power-of-two ring.
+    [Total, NoAlloc, Pure]
+    public static verified uint Slot(uint ticket)
+        ensures result < 1024;
+        ensures result == ticket % 1024;
+        => ticket & 1023;
+
+    // Combine a worker ID and a sequence number without losing either component.
+    [Total, NoAlloc, Pure]
+    public static verified ulong Sequence(uint worker, uint serial)
+        ensures (uint)(result >> 32) == worker;
+        ensures unchecked((uint)result) == serial;
+        => ((ulong)worker << 32) | serial;
+
+    [Total, NoAlloc, Pure]
+    public static verified byte Priority(int score)
+        ensures result <= 100;
+        ensures result == (score < 0 ? 0 : score > 100 ? 100 : score);
+        => checked((byte)System.Math.Clamp(score, 0, 100));
+
+    [Total, NoAlloc, Pure]
+    public static verified uint BatchCount(uint items, uint batchSize)
+        requires batchSize > 0;
+        ensures result <= items;
+        ensures result == (items == 0 ? 0 : 1 + (items - 1) / batchSize);
+        => items == 0 ? 0 : 1 + ((items - 1) / batchSize);
+}

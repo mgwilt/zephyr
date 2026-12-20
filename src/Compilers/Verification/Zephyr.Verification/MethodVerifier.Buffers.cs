@@ -1,0 +1,391 @@
+using System;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Operations;
+using Microsoft.Z3;
+
+namespace Zephyr.Verification;
+
+internal sealed partial class MethodVerifier
+{
+    private static bool IsSpan(ITypeSymbol? type) =>
+        type is INamedTypeSymbol { Arity: 1, Name: "Span" or "ReadOnlySpan" } named &&
+        named.ContainingNamespace.ToDisplayString() == "System" &&
+        MethodContract.IsFrameworkType(named);
+
+    private static Word? ElementType(ITypeSymbol? type) => type switch
+    {
+        IArrayTypeSymbol { Rank: 1, IsSZArray: true } array => Word.From(array.ElementType),
+        INamedTypeSymbol span when IsSpan(span) => Word.From(span.TypeArguments[0]),
+        _ => null
+    };
+
+    private Value CreateInput(IParameterSymbol parameter)
+    {
+        if (ElementType(parameter.Type) is not { } element)
+        {
+            return FreshValue(parameter.Type, parameter.Name, parameter.Locations[0]);
+        }
+
+        EnsureMemory(_entry, element);
+        bool array = parameter.Type is IArrayTypeSymbol;
+        BitVecExpr address = Z.MkBVConst(FreshName(parameter.Name + ".base"), 64);
+        BitVecExpr length = Z.MkBVConst(FreshName(parameter.Name + ".length"), 32);
+        BoolExpr present = array ? Z.MkBoolConst(FreshName(parameter.Name + ".present")) : Z.MkTrue();
+        var view = new BufferView(element, address, length, present, array);
+        Assume(_entry, Z.MkBVSGE(length, Z.MkBV(0, 32)));
+        // Addresses are abstract element positions. The upper half is reserved for fresh allocations.
+        Assume(_entry, Z.MkBVULT(End(view), Z.MkBV(1UL << 63, 64)));
+        Assume(_entry, Z.MkBVULT(address, Z.MkBV(1UL << 63, 64)));
+        if (array)
+        {
+            Assume(_entry, Z.MkImplies(Z.MkNot(present), Z.MkEq(length, Z.MkBV(0, 32))));
+            foreach (BufferView other in _arrays.Where(a => a.Element == element))
+            {
+                BoolExpr same = Z.MkAnd(Z.MkEq(address, other.Address), Z.MkEq(length, other.Length));
+                Assume(_entry, Z.MkOr(same, Disjoint(view, other)));
+            }
+
+            _arrays.Add(view);
+        }
+
+        return Value.View(view);
+    }
+
+    private ArrayExpr FreshMemory(Word element) =>
+        Z.MkArrayConst(FreshName("memory"), Z.MkBitVecSort(64), Z.MkBitVecSort(element.Width));
+
+    private void EnsureMemory(State state, Word element)
+    {
+        if (!state.Memory.ContainsKey(element))
+        {
+            state.Memory.Add(element, FreshMemory(element));
+        }
+    }
+
+    private Value EmptySpan(IOperation operation, State state)
+    {
+        Word element = ElementType(operation.Type) ?? throw VerificationFailure.Unsupported(operation);
+        EnsureMemory(state, element);
+        return Value.View(new BufferView(element, Z.MkBV(0, 64), Z.MkBV(0, 32), Z.MkTrue(), false));
+    }
+
+    private Value NullArray(Word element, State state)
+    {
+        EnsureMemory(state, element);
+        return Value.View(new BufferView(element, Z.MkBV(0, 64), Z.MkBV(0, 32), Z.MkFalse(), true));
+    }
+
+    private BoolExpr SameArray(BufferView first, BufferView second)
+    {
+        // A nonempty managed array has a stable base address. Empty inputs may
+        // share an identity, but there are no elements on which to test overlap.
+        BoolExpr identity = (BoolExpr)Z.MkITE(Z.MkEq(first.Length, Z.MkBV(0, 32)),
+            Z.MkEq(first.EmptyIdentity ?? first.Address, second.EmptyIdentity ?? second.Address),
+            Z.MkEq(first.Address, second.Address));
+        return Z.MkOr(Z.MkAnd(Z.MkNot(first.Present), Z.MkNot(second.Present)),
+            Z.MkAnd(first.Present, second.Present, Z.MkEq(first.Length, second.Length), identity));
+    }
+
+    private static BufferView GetBuffer(Value value, IOperation operation) =>
+        value.Buffer ?? throw VerificationFailure.Unsupported(operation, "Expected an integer span or one-dimensional array.");
+
+    private BitVecExpr Address(BufferView buffer, BitVecExpr index) =>
+        Z.MkBVAdd(buffer.Base, Z.MkZeroExt(32, buffer.Relative(index)));
+
+    private BitVecExpr End(BufferView buffer) => Address(buffer, buffer.Length);
+
+    private BoolExpr Disjoint(BufferView first, BufferView second)
+    {
+        BitVecExpr zero = Z.MkBV(0, 32);
+        BoolExpr empty = Z.MkOr(Z.MkEq(first.Length, zero), Z.MkEq(second.Length, zero));
+        if (first.Base.Equals(second.Base))
+        {
+            // Every offset plus length fits in its parent (at most Int32.MaxValue).
+            // Compare relative endpoints without introducing 64-bit base carries.
+            return Z.MkOr(empty, Z.MkBVULE(first.Relative(first.Length), second.Offset ?? zero),
+                Z.MkBVULE(second.Relative(second.Length), first.Offset ?? zero));
+        }
+
+        // Two one-element views overlap exactly when their addresses agree.
+        // Stating this case explicitly also lets the solver match the reads
+        // without deriving address equality from two 64-bit inequalities.
+        BitVecExpr one = Z.MkBV(1, 32);
+        BoolExpr singletons = Z.MkAnd(Z.MkEq(first.Length, one), Z.MkEq(second.Length, one));
+        return (BoolExpr)Z.MkITE(singletons, Z.MkNot(Z.MkEq(first.Address, second.Address)),
+            Z.MkOr(empty, Z.MkBVULE(End(first), second.Address), Z.MkBVULE(End(second), first.Address)));
+    }
+
+    private void CheckExclusive(MethodContract method, State entry, Location? callSite, string failureCode = "ZPH2013")
+    {
+        static ITypeSymbol? ElementSymbol(ITypeSymbol type) => type switch
+        {
+            IArrayTypeSymbol array => array.ElementType,
+            INamedTypeSymbol span when IsSpan(span) => span.TypeArguments[0],
+            _ => null
+        };
+
+        foreach (IParameterSymbol parameter in method.ExclusiveParameters)
+        {
+            Location location = parameter.Locations[0];
+            if (method.Pure || parameter.Type.Name == "ReadOnlySpan" ||
+                entry.Bindings[parameter].Buffer is not { } region)
+            {
+                throw new VerificationFailure("ZPH2011", "Exclusive requires a writable array or span on a non-pure method.", location);
+            }
+
+            if (callSite == null)
+            {
+                _writes.Add(region);
+            }
+
+            foreach (IParameterSymbol other in method.Symbol.Parameters)
+            {
+                if (other.Ordinal == parameter.Ordinal || entry.Bindings[other].Buffer is not { } second ||
+                    other.Ordinal < parameter.Ordinal && MethodContract.IsExclusive(other))
+                {
+                    continue;
+                }
+
+                if (!SymbolEqualityComparer.Default.Equals(ElementSymbol(parameter.Type), ElementSymbol(other.Type)))
+                {
+                    throw new VerificationFailure("ZPH1002", "Exclusive buffers require a single element type.", location,
+                        "Move type reinterpretations outside the verified boundary.");
+                }
+
+                BoolExpr separate = Disjoint(region, second);
+                if (callSite == null)
+                {
+                    Assume(entry, separate);
+                }
+                else
+                {
+                    _prover.Prove(entry, separate, failureCode,
+                        $"Exclusive parameter '{parameter.Name}' may overlap '{other.Name}'.", callSite,
+                        "Split the storage into disjoint slices or establish a separation precondition.", location);
+                }
+            }
+        }
+    }
+
+    private BitVecExpr Read(State state, BufferView buffer, BitVecExpr index) =>
+        (BitVecExpr)Z.MkSelect(buffer.Snapshot ?? state.Memory[buffer.Element], Address(buffer, index));
+
+    private void RequirePresent(State state, BufferView buffer, Location location)
+    {
+        if (buffer.IsArray)
+        {
+            _prover.Prove(state, buffer.Present, "ZPH2006", "An array may be null.", location,
+                "Guard against null or require a non-null array. Nullable annotations alone do not enforce that precondition.");
+        }
+    }
+
+    private static (IOperation Receiver, IOperation Offset)? ElementParts(IOperation operation) =>
+        operation switch
+        {
+            IArrayElementReferenceOperation { Indices.Length: 1 } array => (array.ArrayReference, array.Indices[0]),
+            IImplicitIndexerReferenceOperation indexer when IsSpan(indexer.Instance.Type) || indexer.Instance.Type is IArrayTypeSymbol
+                => (indexer.Instance, indexer.Argument),
+            IPropertyReferenceOperation { Property.IsIndexer: true, Instance: { } instance, Arguments.Length: 1 } property
+                when IsSpan(instance.Type) => (instance, property.Arguments[0].Value),
+            _ => null
+        };
+
+    private (BufferView Buffer, BitVecExpr Index) Element(IOperation operation, State state, Frame? frame)
+    {
+        (IOperation receiver, IOperation offset) = ElementParts(operation) ?? throw VerificationFailure.Unsupported(operation);
+
+        BufferView buffer = GetBuffer(Eval(receiver, state, frame), operation);
+        Value index = Index(offset, buffer, state, frame);
+        if (index.Type is not { Width: 32 })
+        {
+            throw VerificationFailure.Unsupported(offset, "Expected a 32-bit index.");
+        }
+
+        CheckIndex(state, buffer, index, offset.Syntax.GetLocation());
+        return (buffer, index.Bits);
+    }
+
+    private void CheckIndex(State state, BufferView buffer, Value index, Location location)
+    {
+        RequirePresent(state, buffer, location);
+        _prover.Track("$index", index);
+        _prover.Track("$length", Value.Number(buffer.Length, Word.Int32));
+        _prover.Prove(state, Z.MkBVULT(index.Bits, buffer.Length), "ZPH2005",
+            "This index may be outside the buffer.", location,
+            "Prove 0 <= index && index < buffer.Length. The upper bound is exclusive.");
+        _prover.Untrack("$index");
+        _prover.Untrack("$length");
+        _prover.ObserveIndex(index.Bits);
+    }
+
+    private Value Index(IOperation operation, BufferView buffer, State state, Frame? frame)
+    {
+        // A negative Index argument cannot slip past the unsigned bounds check.
+        // Length is a nonnegative Int32, so Length - negative is larger than Length
+        // when interpreted as an unsigned offset, even on signed overflow.
+        if (operation is IUnaryOperation { OperatorKind: UnaryOperatorKind.Hat } fromEnd)
+        {
+            Value distance = Eval(fromEnd.Operand, state, frame);
+            return Value.Number(Z.MkBVSub(buffer.Length, distance.Bits), Word.Int32);
+        }
+
+        if (operation is IConversionOperation { Operand.Type.SpecialType: SpecialType.System_Int32 } conversion &&
+            conversion.Type?.ToDisplayString() == "System.Index" && MethodContract.IsFrameworkType(conversion.Type))
+        {
+            return Eval(conversion.Operand, state, frame);
+        }
+
+        return Eval(operation, state, frame);
+    }
+
+    private Value Range(IOperation receiver, IRangeOperation range, IOperation operation, State state, Frame? frame)
+    {
+        if (!IsSpan(receiver.Type) && receiver.Type is not IArrayTypeSymbol)
+        {
+            throw VerificationFailure.Unsupported(operation);
+        }
+
+        BufferView buffer = GetBuffer(Eval(receiver, state, frame), operation);
+        Value first = range.LeftOperand == null ? _numbers.Constant(0, Word.Int32) : Index(range.LeftOperand, buffer, state, frame);
+        Value end = range.RightOperand == null ? Value.Number(buffer.Length, Word.Int32) : Index(range.RightOperand, buffer, state, frame);
+        Value count = Value.Number(Z.MkBVSub(end.Bits, first.Bits), Word.Int32);
+        RequirePresent(state, buffer, operation.Syntax.GetLocation());
+        Value view = Slice(buffer, [first, count], state, operation);
+        if (!buffer.IsArray)
+        {
+            return view;
+        }
+
+        if (frame != null)
+        {
+            throw VerificationFailure.Unsupported(operation, "Array ranges allocate. Use AsSpan before slicing in a specification.");
+        }
+
+        // Unlike a span range, an array range returns a distinct copy.
+        CheckLoanAccess(state, view.Buffer!, operation.Syntax.GetLocation(), write: false);
+        CheckAllocation(operation);
+        BufferView copy = NewArray(state, buffer.Element, count.Bits);
+        BitVecExpr address = Z.MkBVConst(FreshName("copy"), 64);
+        BitVecExpr from = Z.MkBVAdd(view.Buffer!.Address, Z.MkBVSub(address, copy.Address));
+        ArrayExpr memory = state.Memory[buffer.Element];
+        ReplaceRegion(state, copy, Z.MkLambda([address], Z.MkSelect(memory, from)));
+        // A runtime may reuse an empty array for a zero-length range.
+        return Value.View(copy with { EmptyIdentity = Z.MkBVConst(FreshName("empty"), 64) });
+    }
+
+    private Value Slice(BufferView buffer, Value[] arguments, State state, IOperation operation)
+    {
+        if (arguments.Length is not (1 or 2) || arguments.Any(a => a.Type != Word.Int32))
+        {
+            throw VerificationFailure.Unsupported(operation);
+        }
+
+        return Slice(buffer, arguments, state, operation.Syntax.GetLocation());
+    }
+
+    private Value Slice(BufferView buffer, Value[] arguments, State state, Location location)
+    {
+        BitVecExpr start = arguments[0].Bits;
+        BitVecExpr remaining = Z.MkBVSub(buffer.Length, start);
+        BitVecExpr length = arguments.Length == 1 ? remaining : arguments[1].Bits;
+        BoolExpr valid = Z.MkAnd(Z.MkBVULE(start, buffer.Length), Z.MkBVULE(length, remaining));
+        _prover.Prove(state, valid, "ZPH2005", "The slice may exceed its backing storage.", location,
+            "Check start against Length, then check count against Length - start.");
+        return Value.View(buffer with { Offset = buffer.Relative(start), Length = length, IsArray = false, Present = Z.MkTrue() });
+    }
+
+    private void RequireWritable(State state, BufferView region, Location location)
+    {
+        CheckLoanAccess(state, region, location, write: true);
+        BoolExpr allowed = Z.MkOr(_writes.Where(b => b.Element == region.Element).Select(Contains).ToArray());
+        BoolExpr local = Z.MkBVUGE(region.Base, Z.MkBV(1UL << 63, 64));
+        _prover.Prove(state, Z.MkOr(local, allowed, Z.MkEq(region.Length, Z.MkBV(0, 32))),
+            "ZPH2011", "This write can modify storage outside the declared write set.", location,
+            "Declare Modifies on the destination or restrict the write to an already permitted slice.");
+
+        BoolExpr Contains(BufferView permission)
+        {
+            if (!permission.Base.Equals(region.Base))
+            {
+                return Z.MkAnd(Z.MkBVUGE(region.Address, permission.Address), Z.MkBVULE(End(region), End(permission)));
+            }
+
+            BitVecExpr zero = Z.MkBV(0, 32);
+            return Z.MkAnd(Z.MkBVUGE(region.Offset ?? zero, permission.Offset ?? zero),
+                Z.MkBVULE(region.Relative(region.Length), permission.Relative(permission.Length)));
+        }
+    }
+
+    private void Write(State state, BufferView view, BitVecExpr index, Value value, Location location)
+    {
+        if (value.Type != view.Element || view.Snapshot != null)
+        {
+            throw new VerificationFailure("ZPH1002", "Unsupported store to a buffer.", location);
+        }
+
+        BitVecExpr at = Address(view, index);
+        BufferView cell = view with { Offset = view.Relative(index), Length = Z.MkBV(1, 32) };
+        RequireWritable(state, cell, location);
+        MarkInitialized(state, cell);
+        // Keep stores and region updates in the same form, so a read of a recent
+        // write reduces to a direct address comparison during simplification.
+        BitVecExpr address = Z.MkBVConst(FreshName("write"), 64);
+        state.Memory[view.Element] = Z.MkLambda([address], Z.MkITE(
+            Z.MkEq(address, at), value.Bits, Z.MkSelect(state.Memory[view.Element], address)));
+    }
+
+    private void CheckAllocation(IOperation operation)
+    {
+        if (_method.NoAlloc)
+        {
+            throw new VerificationFailure("ZPH2007", "Array allocation violates NoAlloc.", operation.Syntax.GetLocation(),
+                "Take a caller-owned span or return a scalar.");
+        }
+    }
+
+    private Value Allocate(IArrayCreationOperation operation, State state)
+    {
+        CheckAllocation(operation);
+        if (operation.DimensionSizes.Length != 1 || ElementType(operation.Type) is not { } element ||
+            operation.Initializer != null || Word.From(operation.DimensionSizes[0].Type) is not { Width: 32 })
+        {
+            throw VerificationFailure.Unsupported(operation);
+        }
+
+        Value dimension = Eval(operation.DimensionSizes[0], state);
+        BitVecExpr length = dimension.Bits;
+        _prover.Prove(state, Z.MkBVSGE(length, Z.MkBV(0, 32)), "ZPH2005", "Array length may be invalid.", operation.Syntax.GetLocation());
+        BufferView buffer = NewArray(state, element, length);
+        ReplaceRegion(state, buffer, Z.MkConstArray(Z.MkBitVecSort(64), Z.MkBV(0, element.Width)));
+        return Value.View(buffer);
+    }
+
+    private BufferView NewArray(State state, Word element, BitVecExpr length)
+    {
+        EnsureMemory(state, element);
+        BitVecExpr address = Z.MkBV((1UL << 63) + ((ulong)_nextId++ << 32), 64);
+        var buffer = new BufferView(element, address, length, Z.MkTrue(), true);
+        state.Allocations.Add(buffer);
+        return buffer;
+    }
+
+    private void ReplaceRegion(State state, BufferView view, ArrayExpr replacement)
+    {
+        BitVecExpr i = Z.MkBVConst(FreshName("address"), 64);
+        // Every view lies within one non-wrapping allocation. Subtracting
+        // its start makes reads through the same base simplify to a relative
+        // bounds check, including for overlapping copies. Earlier addresses
+        // wrap to an unsigned distance outside the interval.
+        BoolExpr inside = Z.MkBVULT(Z.MkBVSub(i, view.Address), Z.MkZeroExt(32, view.Length));
+        Expr value = Z.MkITE(inside, Z.MkSelect(replacement, i), Z.MkSelect(state.Memory[view.Element], i));
+        state.Memory[view.Element] = Z.MkLambda([i], value);
+    }
+
+    private BoolExpr EveryIndex(BitVecExpr start, BitVecExpr end, Func<BitVecExpr, BoolExpr> predicate)
+    {
+        BitVecExpr index = Z.MkBVConst(FreshName("index"), 32);
+        BoolExpr range = Z.MkAnd(Z.MkBVSGE(index, start), _prover.BeforeEnd(index, end));
+        return Z.MkForall([index], Z.MkImplies(range, predicate(index)));
+    }
+}

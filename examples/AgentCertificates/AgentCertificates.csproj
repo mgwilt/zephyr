@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ZephyrMode>Native</ZephyrMode>
+    <ZephyrNativeTarget Condition="'$(NETCoreSdkRuntimeIdentifier)' != 'osx-arm64' and '$(NETCoreSdkRuntimeIdentifier)' != 'linux-x64'">linux-arm64</ZephyrNativeTarget>
+    <ZephyrLockFile>$(MSBuildThisFileDirectory)contracts.lock.json</ZephyrLockFile>
+    <ZephyrEvidenceFile>$(ArtifactsPath)/reports/claim-$(Configuration).proof.json</ZephyrEvidenceFile>
+    <ZephyrCertificateFile>$(ArtifactsPath)/reports/claim-$(Configuration).rup.json</ZephyrCertificateFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ZephyrNativeCompile Include="Policy/*.zcs" />
+  </ItemGroup>
+  <Import Project="../../eng/Zephyr.Local.targets" />
+</Project>

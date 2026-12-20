@@ -1,0 +1,78 @@
+<Project>
+  <PropertyGroup>
+    <ZephyrToolPath Condition="'$(ZephyrToolPath)' == ''">$(MSBuildThisFileDirectory)../tools/net10.0/any/zephyr.dll</ZephyrToolPath>
+    <ZephyrDotNetHost Condition="'$(ZephyrDotNetHost)' == '' and '$(DotNetHostPath)' != ''">$(DotNetHostPath)</ZephyrDotNetHost>
+    <ZephyrDotNetHost Condition="'$(ZephyrDotNetHost)' == ''">dotnet</ZephyrDotNetHost>
+    <EnableDefaultZephyrItems Condition="'$(EnableDefaultZephyrItems)' == ''">true</EnableDefaultZephyrItems>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(EnableDefaultZephyrItems)' == 'true'">
+    <ZephyrCompile Include="**/*.zcs" Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)" />
+  </ItemGroup>
+
+  <Import Project="../tools/Zephyr.Native.targets" />
+
+  <Target Name="ZephyrValidateEvidence" BeforeTargets="ZephyrPrepare;ZephyrGenerateNative"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(ZephyrCertificateFile)' != ''">
+    <Error Condition="'$(ZephyrEvidenceFile)' == ''" Text="ZephyrCertificateFile requires ZephyrEvidenceFile." />
+  </Target>
+
+  <!-- Capture resolved references and sources before adding the generated dialect files.
+       Always rewrite the list so a removed file cannot silently survive in obj. -->
+  <Target Name="ZephyrPrepare" BeforeTargets="CoreCompile"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(ZephyrMode)' != 'Native'">
+    <PropertyGroup>
+      <_ZephyrDirectory>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)zephyr', '$(MSBuildProjectDirectory)'))</_ZephyrDirectory>
+      <_ZephyrRequest>$(_ZephyrDirectory)/inputs.txt</_ZephyrRequest>
+      <_ZephyrList>$(_ZephyrDirectory)/generated.txt</_ZephyrList>
+      <_ZephyrTool>&quot;$(ZephyrDotNetHost)&quot; &quot;$(ZephyrToolPath)&quot;</_ZephyrTool>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(ZephyrToolPath)')" Text="Zephyr compiler not found at $(ZephyrToolPath)." />
+    <MakeDir Directories="$(_ZephyrDirectory)" />
+    <ItemGroup>
+      <_ZephyrDefines Include="$(DefineConstants)" />
+      <_ZephyrLibrary Include="@(ReferencePath)" Condition="'%(ReferencePath.ZephyrVerified)' == 'true'" />
+      <_ZephyrLibrary Include="@(ZephyrLibrary)" />
+      <_ZephyrInput Include="name=$(AssemblyName);output=$(OutputType);checked=$(CheckForOverflowUnderflow)" />
+      <_ZephyrInput Include="@(_ZephyrLibrary->'library=%(FullPath)')" />
+      <_ZephyrInput Include="@(_ZephyrDefines->'define=%(Identity)')" />
+      <_ZephyrInput Include="@(ReferencePathWithRefAssemblies->'reference=%(FullPath)')" />
+      <_ZephyrInput Include="@(Compile->'source=%(FullPath)')" />
+      <_ZephyrInput Include="@(ZephyrCompile->'source=%(FullPath)')" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_ZephyrRequest)" Lines="@(_ZephyrInput)" Overwrite="true" WriteOnlyWhenDifferent="true" Encoding="UTF-8" />
+    <Exec Condition="'@(ZephyrCompile)' != ''"
+          Command="$(_ZephyrTool) lower --build-request &quot;$(_ZephyrRequest)&quot; -o &quot;$(_ZephyrList)&quot;" />
+    <ReadLinesFromFile Condition="'@(ZephyrCompile)' != ''" File="$(_ZephyrList)">
+      <Output TaskParameter="Lines" ItemName="_ZephyrGenerated" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <Compile Include="@(_ZephyrGenerated)" />
+      <FileWrites Include="$(_ZephyrRequest);$(_ZephyrList);@(_ZephyrGenerated)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Run the gate even on incremental builds and when RunAnalyzers=false. -->
+  <Target Name="ZephyrVerify" AfterTargets="CoreCompile" DependsOnTargets="ZephyrPrepare"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(SkipCompilerExecution)' != 'true' and '$(ZephyrMode)' != 'Native'">
+    <PropertyGroup>
+      <_ZephyrArgs>verify --build-request &quot;$(_ZephyrRequest)&quot;</_ZephyrArgs>
+      <_ZephyrArgs Condition="'$(ZephyrRequireAll)' == 'true'">$(_ZephyrArgs) --all</_ZephyrArgs>
+      <_ZephyrArgs Condition="'$(ZephyrVerifyIL)' == 'true' or '$(ZephyrExport)' == 'true' or '@(_ZephyrLibrary)' != '' or '$(ZephyrCertificateFile)' != ''">$(_ZephyrArgs) --il --binary &quot;@(IntermediateAssembly->'%(FullPath)')&quot;</_ZephyrArgs>
+      <_ZephyrArgs Condition="'$(ZephyrExport)' == 'true'">$(_ZephyrArgs) --export</_ZephyrArgs>
+      <_ZephyrArgs Condition="'$(ZephyrLockFile)' != ''">$(_ZephyrArgs) --lock &quot;$(ZephyrLockFile)&quot;</_ZephyrArgs>
+      <_ZephyrArgs Condition="'$(ZephyrReportFile)' != ''">$(_ZephyrArgs) --report &quot;$(ZephyrReportFile)&quot;</_ZephyrArgs>
+      <_ZephyrArgs Condition="'$(ZephyrEvidenceFile)' != ''">$(_ZephyrArgs) --evidence &quot;$(ZephyrEvidenceFile)&quot;</_ZephyrArgs>
+      <_ZephyrArgs Condition="'$(ZephyrCertificateFile)' != ''">$(_ZephyrArgs) --certificate &quot;$(ZephyrCertificateFile)&quot;</_ZephyrArgs>
+      <_ZephyrArgs Condition="'$(ZephyrTimeout)' != ''">$(_ZephyrArgs) --timeout &quot;$(ZephyrTimeout)&quot;</_ZephyrArgs>
+      <_ZephyrArgs Condition="'$(ZephyrJobs)' != ''">$(_ZephyrArgs) --jobs &quot;$(ZephyrJobs)&quot;</_ZephyrArgs>
+    </PropertyGroup>
+    <Exec Command="$(_ZephyrTool) $(_ZephyrArgs)" />
+    <ItemGroup Condition="'$(ZephyrExport)' == 'true'">
+      <_ZephyrCompanion Include="@(IntermediateAssembly->'%(FullPath).zephyr.json')" />
+      <FileWrites Include="@(_ZephyrCompanion);$(TargetPath).zephyr.json" />
+    </ItemGroup>
+    <Copy Condition="'$(ZephyrExport)' == 'true'" SourceFiles="@(_ZephyrCompanion)"
+          DestinationFiles="$(TargetPath).zephyr.json" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

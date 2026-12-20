@@ -1,0 +1,19 @@
+// Expected ZPH2010
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Counterexamples;
+
+public static class RetryLoop
+{
+    [Total]
+    static verified void Retry(int attempts)
+    {
+        while (attempts > 0)
+        {
+            decreases attempts;
+            attempts += 0;
+        }
+    }
+}

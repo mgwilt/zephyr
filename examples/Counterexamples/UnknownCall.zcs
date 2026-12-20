@@ -1,0 +1,14 @@
+// Expected ZPH1006
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Counterexamples;
+
+public static class UnknownCall
+{
+    static verified void Send()
+    {
+        Console.WriteLine("An unmodeled side effect");
+    }
+}

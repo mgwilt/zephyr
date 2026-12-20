@@ -1,0 +1,18 @@
+// Expected ZPH2015
+using System;
+using Zephyr;
+
+namespace Counterexamples;
+
+public static class UninitializedRecord
+{
+    [Total, NoAlloc]
+    public static verified void Publish(byte status, Span<byte> output)
+        requires output.Length >= 2;
+        modifies output[..2];
+    {
+        Span<byte> record = stackalloc byte[2];
+        record[0] = status;
+        record.CopyTo(output);
+    }
+}

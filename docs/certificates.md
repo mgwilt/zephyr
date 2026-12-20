@@ -1,0 +1,69 @@
+# Independently check a Zephyr proof
+
+Use a certificate when a build machine and a reviewer have different roles. The build machine extracts verification conditions from the selected C#, CIL and optional native code. A reviewer can check the resulting logic with a [small .NET tool](../src/Tools/Zephyr.ProofChecker) whose only project dependency is [Zephyr.ProofChecking](../src/Compilers/Proofs/Zephyr.ProofChecking). It has no reference to the compiler, Z3 or the proof search engine.
+
+**Start with a trusted extraction.** A proof can establish every formula in a fabricated archive. It cannot show that the producer extracted the right formulas or included every required method. Run fresh verification on infrastructure you control with a reviewed lock, source list, references and toolchain. Keep the SHA-256 of that evidence in a trusted channel. An agent that can change both the archive and the expected digest can substitute another problem.
+
+## Try it with a managed patch
+
+After `./build.sh`, from the repository root, run the following commands.
+
+```sh
+p=examples/AgentWorkflow
+out=artifacts/review
+mkdir -p "$out"
+./zephyr build "$p/Repair.zcs" --all --lock "$p/contracts.lock.json" \
+  -o "$out/Budget.dll" --evidence "$out/Budget.proof.json" \
+  --certificate "$out/Budget.rup.json"
+
+dotnet artifacts/bin/Zephyr.ProofChecker/release/zephyr-check.dll \
+  "$out/Budget.proof.json" "$out/Budget.rup.json" --binary "$out/Budget.dll" \
+  --lock "$p/contracts.lock.json" --json
+
+./zephyr replay "$p/Repair.zcs" --all --il --lock "$p/contracts.lock.json" \
+  --binary "$out/Budget.dll" --evidence "$out/Budget.proof.json" \
+  --certificate "$out/Budget.rup.json"
+```
+
+The standalone JSON response includes `success`, `evidenceSha256`, the recorded file digests, `obligations`, `domains` and `derivedClauses`. To check the same archive on a separate machine, install the [local tool](build.md#local-nuget-packages), transfer the files and supply the digest from the trusted job as `--expect "$EVIDENCE_SHA256"`. The checker reads only the paths given on the command line. It never executes the submitted program or follows paths embedded in the evidence.
+
+For a runnable example that includes a native object, generated interop and a mutable buffer, see [AgentCertificates](../examples/AgentCertificates).
+
+## What each check establishes
+
+| Operation | What happens |
+| --- | --- |
+| `verify`, `build`, `native` or `watch` with `--evidence E --certificate C` | Run the ordinary verifier, construct a proof for every successful query, serialize the certificate and validate those bytes before publishing the requested artifacts. A managed output or supplied binary enables CIL checking. |
+| `zephyr-check E C` | Check the exact archive digest, per-method domain coverage, query outcomes and each proof. Require `--binary`, `--bindings` and `--lock` for every corresponding digest in the archive. Reject unexpected file arguments. |
+| `replay` with `--evidence E --certificate C` | Check the certificate and perform ordinary [replay](build.md#evidence-and-replay), including fresh extraction, input and toolchain comparisons and solver checks. Use the original settings. |
+
+A certificate is an additional acceptance condition. A missing proof, unsupported expression, timeout, failed witness or invalid derivation fails the request. A previous successful output can remain on disk. Always check the current exit status. Verification failures use exit code 1, invalid arguments or I/O failures use 2 and cancellation uses 130. See `zephyr explain ZPH3008` for the compiler diagnostic.
+
+The evidence digest covers every byte of the archive. Binary and binding hashes cover exact bytes. The version 2 review lock digest covers the decoded text re-encoded as UTF-8, preserving whitespace and line endings. A native object digest identifies the relocatable object before linking. The binding digest identifies the generated source. Neither proves the host, marshaler or external linker correct.
+
+## Proof format
+
+[EvidenceQueries](../src/Compilers/Proofs/Zephyr.ProofChecking/EvidenceQueries.cs) reads `zephyr.evidence/v2` and a separate `zephyr.rup/v1` JSON document. The latter has `schema`, `evidenceSha256` and `proofs`. Each entry corresponds to exactly one obligation, in method order and then obligation order. The checker rejects duplicate JSON properties with the .NET [document](https://learn.microsoft.com/en-us/dotnet/api/system.text.json.jsondocumentoptions.allowduplicateproperties?view=net-10.0) and [serializer](https://learn.microsoft.com/en-us/dotnet/api/system.text.json.jsonserializeroptions.allowduplicateproperties?view=net-10.0) options. It also rejects unknown certificate properties. Version 1 depends on the checker's deterministic circuit encoding. Regenerate proofs after changing that encoding.
+
+* A `domain` query must be satisfiable. `assignment` is a string of zeros and ones, one per Boolean variable in construction order, and `steps` is null. Every clause must have at least one true literal. This guards against proofs based on an impossible entry condition.
+* Every other query describes a potential failure and must be unsatisfiable. `assignment` is null and `steps` is an array of integer arrays. Each line contains the proposed literals, a zero separator and positive clause identifiers. Positive literals mean true. Negative literals mean false. Clause IDs start at one with the original circuit clauses and extend in proof order.
+
+The [checker](../src/Compilers/Proofs/Zephyr.ProofChecking/ResolutionChecker.cs) negates each proposed clause and visits the indicated antecedents in order. Each intermediate antecedent must force exactly one new literal. The last must contradict the accumulated assignments. Only then may later steps cite the new clause. The last derived clause must be empty. For instance, if clauses 2 and 3 are `x` and `¬x`, the step `[0,2,3]` finishes the proof.
+
+This is a restricted form of [reverse unit propagation](https://www.cs.utexas.edu/~marijn/drup/) with ordered hints inspired by [LRAT](https://arxiv.org/abs/1612.02353). The JSON format is specific to Zephyr. It permits no additional axioms from the producer, deletion commands or fresh variables. The [producer](../src/Compilers/CommandLine/Zephyr.CommandLine/Certificates) uses conflict-driven search, probes for equivalent gates, restarts and trims unused derivations. Those heuristics have no authority to accept a result.
+
+## Formula boundary
+
+The [reader](../src/Compilers/Proofs/Zephyr.ProofChecking/FormulaReader.cs) accepts a bounded fragment of the SMT-LIB printed by Zephyr. It expects declarations followed by one assertion. Unknown commands, names, sorts and operations are errors.
+
+* [Boolean logic](https://smt-lib.org/theories-Core.shtml), simultaneous lexical `let` bindings and [fixed-size bit vectors](https://smt-lib.org/theories-FixedSizeBitVectors.shtml) of width 1–128 reduce to an explicit Boolean circuit. The [operators](../src/Compilers/Proofs/Zephyr.ProofChecking/FormulaReader.Operations.cs) include signed and unsigned comparisons, modular arithmetic, multiplication, division, remainder, shifts, extension, extraction and concatenation. C# exception and overflow conditions are separate obligations. The reader respects SMT-LIB division by zero. It can cancel equal-width sums modulo their width. Moving a summand across a signed comparison requires interval bounds for both expressions.
+* [Arrays](https://smt-lib.org/theories-ArraysEx.shtml) support scalar reads and writes, constant arrays and the array lambdas Zephyr uses for memory updates. Earlier writes are applied first. Observed applications of uninterpreted functions and base arrays use [Ackermann reduction](https://ktiml.mff.cuni.cz/~kucerap/satsmt/presentation/satsmt-05.pdf#page=48). Equal arguments must give equal results. The finite graph extends to a total function by assigning arbitrary results on unobserved inputs. Whole-array equality is outside this fragment.
+* A refutation can contain non-nested universal predicates with one bit-vector index. For each predicate, a fresh symbolic index witnesses failure if the predicate is false. A true predicate must hold at all matching witnesses and observed free input variables. Any original model extends to this finite problem by choosing a counterexample for every false predicate. Unsatisfiability of the finite problem therefore excludes an original model. The converse may fail. The checker rejects quantified domain witnesses.
+
+The checker applies resource limits. Each file can be at most 32 MiB with at most 10,000 queries per archive. A formula has limits of 250,000 token reads, 192 active expression frames, 16 universal predicates, 160,000 variables and four million Boolean operations. Refutations have a 64 million literal-visit budget per query. Search has at most two attempts per query, each limited to 50,000 conflicts and about two million trace integers. Both share the `--timeout` budget. More time cannot lift the structural limits. Use process-level memory and time limits when checking untrusted files.
+
+## Trust and tests
+
+For the archived formulas, the trusted components include the JSON reader, SMT-LIB parser, circuit translation, proof checker, digest code and .NET execution environment. Their implementation is tested and has no machine-checked soundness theorem. End-to-end claims still depend on the reviewed specification, trusted extraction, correct serialization of solver expressions and the [execution model](verification.md). A certificate removes the need to trust a solver's yes/no answer for the recorded formulas. It does not validate arbitrary C#, runtime services, scheduling or the JIT.
+
+The [circuit tests](../tests/Zephyr.Tests/CircuitTests.cs) exhaust small widths and sample larger operands. [Semantic comparisons](../tests/Zephyr.IntegrationTests/CertificateSemanticsTests.cs) cover wrapping, widening, functions, stores, lambdas and quantified predicates. [Integration tests](../tests/Zephyr.IntegrationTests/CertificateTests.cs) compare generated proofs with exhaustive search on small formulas and tamper with the archive, witness, proof, lock, interop and artifact.

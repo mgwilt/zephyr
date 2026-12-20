@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
+    <ZephyrMode>Native</ZephyrMode>
+    <!-- Cross-check the ELF object on hosts without a supported local ABI. -->
+    <ZephyrNativeTarget Condition="'$(NETCoreSdkRuntimeIdentifier)' != 'osx-arm64' and '$(NETCoreSdkRuntimeIdentifier)' != 'linux-x64'">linux-arm64</ZephyrNativeTarget>
+    <ZephyrReportFile>$(ArtifactsPath)/reports/native-client.json</ZephyrReportFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ZephyrNativeCompile Include="Channels.zcs" />
+    <ZephyrNativeCompile Include="../AgentAccounting/*.zcs" />
+    <ZephyrNativeCompile Include="../AgentAllowance/Policy/*.zcs" />
+    <ZephyrNativeCompile Include="../AgentDecisions/Policy/*.zcs" />
+    <ZephyrNativeCompile Include="../AgentDispatch/Policy/*.zcs" />
+    <ZephyrNativeCompile Include="../AgentEvents/*.zcs" />
+    <ZephyrNativeCompile Include="../AgentHandoff/*.zcs" />
+    <ZephyrNativeCompile Include="../AgentLeases/Policy/*.zcs" />
+    <ZephyrNativeCompile Include="../AgentProofs/*.zcs" />
+    <ZephyrNativeCompile Include="../AgentPermissions/*.zcs" />
+    <ZephyrNativeCompile Include="../AgentQuotas/*.zcs" />
+    <ZephyrNativeCompile Include="../AgentRules/Review.zcs" />
+    <ZephyrNativeCompile Include="../Buffers/Copy.zcs" />
+    <ZephyrNativeCompile Include="../NativeBuffers/*.zcs" />
+    <ZephyrNativeCompile Include="../NativeTuples/*.zcs" />
+    <ZephyrNativeCompile Include="../Native/Admission.zcs" />
+    <ZephyrNativeCompile Include="../ServiceKernels/Inventory.zcs" />
+  </ItemGroup>
+  <Import Project="../../eng/Zephyr.Local.targets" />
+</Project>

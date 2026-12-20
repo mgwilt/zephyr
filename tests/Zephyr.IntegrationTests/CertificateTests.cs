@@ -1,0 +1,207 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using Zephyr.CommandLine;
+using Zephyr.ProofChecking;
+using Checker = Zephyr.ProofChecker.Program;
+
+namespace Zephyr.IntegrationTests;
+
+public sealed class CertificateTests : CliFixture
+{
+    [Fact]
+    public async Task MalformedUnicodeProducesStructuredFailures()
+    {
+        string archive = FilePath("policy.proof.json");
+        string certificate = FilePath("policy.rup.json");
+        string[] options = [Example("AgentWorkflow/Repair.zcs"), "--evidence", archive, "--certificate", certificate, "--json"];
+        await Run(0, ["verify", .. options]);
+        byte[] intact = File.ReadAllBytes(certificate);
+        foreach (string path in new[] { certificate, archive })
+        {
+            File.WriteAllText(path, """{"schema":"\ud800","evidenceSha256":"","proofs":[]}""");
+            Assert.False(Standalone(1, archive, certificate).GetProperty("success").GetBoolean());
+            Execution result = await Run(1, ["replay", .. options]);
+            Assert.Equal("ZPH3008", result.Json.GetProperty("diagnostics")[0].GetProperty("code").GetString());
+            File.WriteAllBytes(certificate, intact);
+        }
+    }
+
+    [Theory]
+    [InlineData("linux-x64")]
+    [InlineData("linux-arm64")]
+    [InlineData("osx-arm64")]
+    public async Task IndependentlyChecksAllLayersAndPinsTheArtifact(string target)
+    {
+        string archive = FilePath("policy.proof.json");
+        string certificate = FilePath("policy.rup.json");
+        string binary = FilePath("policy.o");
+        string[] args = [Example("AgentWorkflow/Baseline.zcs"), "--all", "--target", target,
+            "--lock", Example("AgentWorkflow/contracts.lock.json"), "--evidence", archive, "--certificate", certificate];
+        await Run(0, ["native", .. args, "-o", binary]);
+        byte[] first = File.ReadAllBytes(certificate);
+        string expected = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(archive)));
+        string[] check = [archive, certificate, "--binary", binary, "--lock", Example("AgentWorkflow/contracts.lock.json"), "--expect", expected];
+        JsonElement report = Standalone(0, check);
+        Assert.True(report.GetProperty("derivedClauses").GetInt32() > 0);
+        Assert.Equal(1, report.GetProperty("domains").GetInt32());
+        Assert.Equal(expected, report.GetProperty("evidenceSha256").GetString());
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(binary))),
+            report.GetProperty("binarySha256").GetString());
+        await Run(0, ["replay", .. args, "--binary", binary]);
+        await Run(0, ["native", .. args, "-o", binary]);
+        Assert.Equal(first, File.ReadAllBytes(certificate));
+        Standalone(1, archive, certificate);
+        Standalone(1, archive, certificate, "--binary", binary);
+        Standalone(1, archive, certificate, "--binary", binary, "--lock", Example("AgentLemmas/contracts.lock.json"));
+        Standalone(1, [.. check[..^1], new string('0', 64)]);
+        File.AppendAllText(binary, "changed");
+        Standalone(1, check);
+    }
+
+    [Fact]
+    public async Task BindsAStatefulGateToItsReviewedLockAndGeneratedInterop()
+    {
+        string archive = FilePath("claim.proof.json");
+        string certificate = FilePath("claim.rup.json");
+        string binary = FilePath("claim.o");
+        string bindings = FilePath("claim.g.cs");
+        string review = Example("AgentCertificates/contracts.lock.json");
+        string[] options = [Example("AgentCertificates/Policy"), "--all", "--target", "linux-x64",
+            "--lock", review, "--evidence", archive, "--certificate", certificate, "--bindings", bindings];
+        await Run(0, ["native", .. options, "-o", binary]);
+        string[] check = [archive, certificate, "--binary", binary, "--lock", review];
+        Standalone(1, check);
+        JsonElement report = Standalone(0, [.. check, "--bindings", bindings]);
+        Assert.True(report.GetProperty("obligations").GetInt32() > 100);
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(bindings))),
+            report.GetProperty("bindingsSha256").GetString());
+        await Run(0, ["replay", .. options, "--binary", binary]);
+        File.AppendAllText(bindings, "\n");
+        Standalone(1, [.. check, "--bindings", bindings]);
+        await Run(1, ["replay", .. options, "--binary", binary]);
+    }
+
+    [Fact]
+    public async Task RejectsChangedInputWitnessesTraceStepsAndArchives()
+    {
+        string archive = FilePath("policy.proof.json");
+        string certificate = FilePath("policy.rup.json");
+        string[] args = [Example("AgentWorkflow/Repair.zcs"), "--all", "--il", "--evidence", archive, "--certificate", certificate];
+        await Run(0, ["verify", .. args]);
+        Standalone(0, archive, certificate);
+        byte[] intact = File.ReadAllBytes(certificate);
+        JsonNode proof = JsonNode.Parse(intact)!;
+        JsonArray queries = proof["proofs"]!.AsArray();
+        queries[0]!["assignment"] = new string('0', queries[0]!["assignment"]!.GetValue<string>().Length);
+        File.WriteAllText(certificate, proof.ToJsonString());
+        Standalone(1, archive, certificate);
+        Execution altered = await Run(1, ["replay", .. args, "--json"]);
+        Assert.Equal("ZPH3008", altered.Json.GetProperty("diagnostics")[0].GetProperty("code").GetString());
+
+        proof = JsonNode.Parse(intact)!;
+        proof["proofs"]![1]!["steps"]![0]![0] = int.MinValue;
+        File.WriteAllText(certificate, proof.ToJsonString());
+        Standalone(1, archive, certificate);
+
+        proof = JsonNode.Parse(intact)!;
+        proof["proofs"]!.AsArray().RemoveAt(1);
+        File.WriteAllText(certificate, proof.ToJsonString());
+        Standalone(1, archive, certificate);
+        File.WriteAllBytes(certificate, intact);
+        File.AppendAllText(archive, "\n");
+        Standalone(1, archive, certificate);
+        await Run(1, ["replay", .. args]);
+    }
+
+    [Fact]
+    public async Task RequiresMatchingEvidenceAndRejectsIneligibleBuildsBeforeWriting()
+    {
+        string archive = FilePath("budget.json");
+        string certificate = FilePath("budget.rup.json");
+        string binary = FilePath("budget.dll");
+        string source = Example("AgentWorkflow/Baseline.zcs");
+        await Run(2, "verify", source, "--certificate", certificate);
+        await Run(2, "verify", source, "--certificate", archive, "--evidence", archive);
+        await Run(2, "build", source, "--certificate", binary, "--evidence", archive, "-o", binary);
+
+        string[] options = ["--certificate", certificate, "--evidence", archive];
+        await Run(0, ["build", source, .. options, "-o", binary]);
+        Standalone(0, archive, certificate, "--binary", binary);
+        await Run(0, ["replay", source, .. options, "--binary", binary]);
+        string[] paths = [binary, archive, certificate];
+        byte[][] saved = paths.Select(File.ReadAllBytes).ToArray();
+        string unsupported = FilePath("Unsupported.zcs");
+        File.WriteAllText(unsupported, """
+            using static Zephyr.Contract;
+            static class A
+            {
+                static verified void RequiresEach(int[] input)
+                    requires input != null;
+                    requires ForAll(0, input.Length, i => input[i] > 0);
+                { }
+            }
+            """);
+        await Run(0, "verify", unsupported, "--il");
+        Execution result = await Run(1, ["build", unsupported, .. options, "-o", binary, "--json"]);
+        Assert.Equal("ZPH3008", result.Json.GetProperty("diagnostics")[0].GetProperty("code").GetString());
+        for (int i = 0; i < paths.Length; i++)
+        {
+            Assert.Equal(saved[i], File.ReadAllBytes(paths[i]));
+        }
+    }
+
+    [Fact]
+    public void ProofSearchAgreesWithAnExhaustiveOracleAndTheIndependentChecker()
+    {
+        var random = new Random(4087);
+        for (int run = 0; run < 600; run++)
+        {
+            int n = random.Next(1, 9);
+            var circuit = new BooleanCircuit(default);
+            int[] variables = [.. Enumerable.Range(0, n).Select(_ => circuit.Variable())];
+            var clauses = new List<int[]>();
+            int count = random.Next(1, 8 * n + 1);
+            for (int i = 0; i < count; i++)
+            {
+                int[] row = [.. Enumerable.Range(0, random.Next(1, 5)).Select(_ =>
+                    variables[random.Next(n)] * (random.Next(2) == 0 ? 1 : -1))];
+                clauses.Add(row);
+                circuit.Assert(row.Aggregate(BooleanCircuit.False, circuit.Or));
+            }
+
+            bool expected = Enumerable.Range(0, 1 << n).Any(bits =>
+                clauses.All(row => row.Any(x => ((bits & (1 << (Math.Abs(x) - 2))) != 0) == (x > 0))));
+            QueryProof proof = new ProofSearch(circuit.VariableCount, 5_000, default).Solve(circuit);
+            Assert.Equal(expected, proof.Assignment != null);
+            ResolutionChecker.Check(circuit, expected, proof);
+        }
+    }
+
+    [Fact]
+    public void CancellationDoesNotIssueAnAnswer()
+    {
+        var token = new CancellationToken(true);
+        var circuit = new BooleanCircuit(token);
+        var search = new ProofSearch(circuit.VariableCount, 5_000, token);
+        Assert.Throws<OperationCanceledException>(() => search.Solve(circuit));
+        Assert.Equal(130, Checker.Run(["file", "cert"], TextWriter.Null, TextWriter.Null, token));
+    }
+
+    private static JsonElement Standalone(int exit, params string[] args)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        int actual = Checker.Run([.. args, "--json"], output, error);
+        Assert.True(actual == exit, $"Expected {exit}, got {actual}. {output} {error}");
+        JsonElement report = JsonSerializer.Deserialize<JsonElement>(output.ToString());
+        Assert.Equal(exit == 0, report.GetProperty("success").GetBoolean());
+        return report;
+    }
+}

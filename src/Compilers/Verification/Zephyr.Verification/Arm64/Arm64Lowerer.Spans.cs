@@ -1,0 +1,189 @@
+using System.Collections.Generic;
+using System.Reflection.Metadata;
+using Zephyr.Native.Arm64;
+using static System.Reflection.Metadata.ILOpCode;
+
+namespace Zephyr.Verification;
+
+internal sealed partial class Arm64Lowerer
+{
+    // All stores to a slot must designate the same parameter. In a method
+    // without slicing this is the complete descriptor, including foreach
+    // captures. Otherwise retain an element offset and length in two registers.
+    private readonly Dictionary<int, int> _spanLocals = [];
+    private readonly Dictionary<int, StackSlot> _spanAddresses = [];
+
+    private void PushSpanParameter(int parameter)
+    {
+        int descriptor = _descriptors[parameter];
+        int top = Push(new StackSlot(false, parameter, Kind: _parameters[parameter].Kind, Descriptor: descriptor >= 0));
+        if (descriptor >= 0)
+        {
+            _code.Move(false, top, descriptor);
+            _code.Move(false, top + 1, descriptor + 1);
+        }
+    }
+
+    // A compiler-generated managed pointer may be saved while computing a
+    // range. Re-read a referenced local at the load, without materializing a
+    // machine address for it. An argument cannot be rebound by verified CIL.
+    private void SpanAddress(int slot, bool store)
+    {
+        if (store)
+        {
+            StackSlot source = Take();
+            if (source.Parameter < 0 || source.Element ||
+                new CilType(_parameters[source.Parameter].Element, source.Kind).Address != _locals[slot] ||
+                _spanAddresses.TryGetValue(slot, out StackSlot previous) && previous != source)
+            {
+                throw Unsupported("A managed span address needs one stable target.");
+            }
+
+            _spanAddresses[slot] = source;
+        }
+        else if (!_spanAddresses.TryGetValue(slot, out StackSlot address))
+        {
+            throw Unsupported("Unbound span address.");
+        }
+        else if (address.LocalAddress >= 0)
+        {
+            SpanLocal(address.LocalAddress, store: false, address: true);
+        }
+        else
+        {
+            PushSpanParameter(address.Parameter);
+        }
+    }
+
+    private void SpanLocal(int slot, bool store, bool address)
+    {
+        if (store)
+        {
+            StackSlot source = Take();
+            if (source.Element || source.Parameter < 0 || source.Kind != _locals[slot].Kind ||
+                _parameters[source.Parameter].Element != _locals[slot].Element ||
+                _spanLocals.TryGetValue(slot, out int prior) && prior != source.Parameter)
+            {
+                throw Unsupported("A span local must alias a single parameter of the same type.");
+            }
+
+            _spanLocals[slot] = source.Parameter;
+            if (_slices)
+            {
+                int target = _localRegisters[slot];
+                if (source.Descriptor)
+                {
+                    _code.Move(false, target, NextSlot);
+                    _code.Move(false, target + 1, NextSlot + 1);
+                }
+                else
+                {
+                    _code.Constant(false, target, 0);
+                    _code.Move(false, target + 1, _registers[source.Parameter] + 1);
+                }
+            }
+
+            return;
+        }
+
+        if (!_spanLocals.TryGetValue(slot, out int parameter))
+        {
+            throw Unsupported("Expected a span local bound to a parameter before use.");
+        }
+
+        int top = Push(new StackSlot(false, parameter, Kind: _locals[slot].Kind, Descriptor: _slices,
+            LocalAddress: address ? slot : -1));
+        if (_slices)
+        {
+            _code.Move(false, top, _localRegisters[slot]);
+            _code.Move(false, top + 1, _localRegisters[slot] + 1);
+        }
+    }
+
+    // Never forge a new native pointer. Accumulate offsets in element units,
+    // then address the original pointer with the absolute element index.
+    private void SpanCall(SpanMember member)
+    {
+        int count = member.Name == "Slice" && member.Count == 2 ? PopSlot(out _) : -1;
+        int index = member.Name is "get_Item" or "Slice" ? PopSlot(out _) : -1;
+        StackSlot span = Take();
+        if (span.Parameter < 0 || span.Element || span.Kind != member.Owner.Kind ||
+            _parameters[span.Parameter].Element != member.Owner.Element)
+        {
+            throw Unsupported("Expected a span bound to an input parameter.");
+        }
+
+        int first = NextSlot;
+        int length = span.Descriptor ? first + 1 : _registers[span.Parameter] + 1;
+        switch (member.Name)
+        {
+            case "op_Implicit" when member.Result.Kind == CilKind.ReadOnlySpan:
+                Push(span with { Kind = member.Result.Kind });
+                break;
+            case "Slice":
+                Offset(Push(span with { Descriptor = true, LocalAddress = -1 }));
+                if (count >= 0)
+                {
+                    _code.Move(false, first + 1, count);
+                }
+                else
+                {
+                    _code.Subtract(false, first + 1, length, index);
+                }
+
+                break;
+            case "get_Length":
+                _code.Move(false, Push(false), length);
+                break;
+            case "get_IsEmpty":
+                _code.Compare(false, length, Zero);
+                _code.Set(Push(false), Condition.Equal);
+                break;
+            case "get_Item":
+                Offset(Push(span with { Element = true, Descriptor = false, LocalAddress = -1 }));
+                break;
+            default:
+                throw Unsupported("Expected span indexing, slicing, read-only conversion, Length or IsEmpty.");
+        }
+
+        void Offset(int target)
+        {
+            if (span.Descriptor)
+            {
+                _code.Add(false, target, first, index);
+            }
+            else
+            {
+                _code.Move(false, target, index);
+            }
+        }
+    }
+
+    private void SpanAccess(ILOpCode op)
+    {
+        bool store = op is >= Stind_i1 and <= Stind_i8;
+        int data = store ? PopSlot(out _) : -1;
+        StackSlot reference = Take();
+        if (!reference.Element || reference.Parameter < 0 ||
+            store && reference.Kind == CilKind.ReadOnlySpan)
+        {
+            throw Unsupported("Expected a compatible span element reference.");
+        }
+
+        int width = op switch
+        {
+            Ldind_i1 or Ldind_u1 or Stind_i1 => 8,
+            Ldind_i2 or Ldind_u2 or Stind_i2 => 16,
+            Ldind_i4 or Ldind_u4 or Stind_i4 => 32,
+            Ldind_i8 or Stind_i8 => 64,
+            _ => throw Unsupported("Unsupported element width.")
+        };
+        int index = NextSlot;
+        if (!store)
+        {
+            data = Push(width == 64);
+        }
+
+        _code.Access(store, width, op is Ldind_i1 or Ldind_i2, data, _registers[reference.Parameter], index);
+    }
+}

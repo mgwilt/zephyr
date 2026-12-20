@@ -1,0 +1,227 @@
+using System;
+using System.Runtime.InteropServices;
+using static Zephyr.Generated.NativeMethods;
+using Lease = Zephyr.Generated.NativeRecords.AgentLeases_Lease;
+using Permission = Zephyr.Generated.NativeEnums.AgentDispatch_Permission;
+using Phase = Zephyr.Generated.NativeEnums.AgentLeases_Phase;
+using Tool = Zephyr.Generated.NativeEnums.AgentDispatch_Tool;
+using Verdict = Zephyr.Generated.NativeEnums.AgentDispatch_Verdict;
+
+namespace NativeClient;
+
+internal static class Program
+{
+    public static void Main()
+    {
+        Architecture architecture = RuntimeInformation.ProcessArchitecture;
+        if (!(OperatingSystem.IsMacOS() && architecture == Architecture.Arm64 ||
+              OperatingSystem.IsLinux() && architecture is Architecture.Arm64 or Architecture.X64))
+        {
+            try
+            {
+                Native_Admission_Slot(42);
+            }
+            catch (PlatformNotSupportedException)
+            {
+                Console.WriteLine("Cross-compiled native client rejected this host before loading the library.");
+                return;
+            }
+
+            throw new InvalidOperationException("Expected the generated platform guard.");
+        }
+
+        // A readonly record crosses the ABI as eight scalar arguments and
+        // two result registers. Keep the high bits of both identity fields.
+        var waiting = new Lease(0, uint.MaxValue - 2, ushort.MaxValue - 2, Phase.Waiting, false);
+        var active = AgentLeases_Work_Claim(waiting, long.MinValue, waiting.Generation, true);
+        var retry = AgentLeases_Work_Restart(active, long.MinValue, active.Generation, true);
+        Check(retry == new Lease(long.MinValue, uint.MaxValue, ushort.MaxValue, Phase.Running, false));
+        Check(AgentLeases_Work_Finish(retry, long.MinValue, active.Generation, true) == retry);
+        var completed = AgentLeases_Work_Finish(retry, long.MinValue, retry.Generation, true);
+        Check(completed == new Lease(0, uint.MaxValue, ushort.MaxValue, Phase.Completed, true));
+        Check(!AgentLeases_Work_Retry(completed));
+        Reject(() => AgentLeases_Work_Restart(active, long.MinValue, active.Generation, false));
+        Reject(() => AgentLeases_Work_Retry(completed with { Charged = false }));
+
+        Check(AgentAllowance_Budget_Grant(1_000, 950, 120) == 50);
+        Check(AgentAllowance_Budget_Next([2, 9, 4], 1, 5) == 3);
+        Reject(() => AgentAllowance_Budget_Grant(5, 7, 1));
+        Reject(() => AgentAllowance_Budget_Next([2, 9, 4], 4, 1));
+
+        // Enum wrappers are generated from the verified policy. The private
+        // import uses short, byte and sbyte even for tuple and span fields.
+        Permission grants = Permission.Read | Permission.Publish;
+        Check(AgentDispatch_Dispatch_Known(grants));
+        Check(!AgentDispatch_Dispatch_Known((Permission)255));
+        Check(AgentDispatch_Dispatch_Decide((Tool)short.MinValue, grants) == Verdict.Deny);
+        Check(AgentDispatch_Dispatch_Plan((Tool.Inspect, grants)) == (Verdict.Allow, true));
+        Check(AgentDispatch_Dispatch_Plan((Tool.Publish, grants)) == (Verdict.Review, false));
+        Check(AgentDispatch_Dispatch_Complete(Verdict.Review, true, 1, 2) == Verdict.Deny);
+        Check(AgentDispatch_Dispatch_Ready([Verdict.Allow, Verdict.Allow]));
+        Check(!AgentDispatch_Dispatch_Ready([Verdict.Allow, (Verdict)sbyte.MinValue]));
+        Reject(() => AgentDispatch_Dispatch_Complete(Verdict.Deny, true, 1, 1));
+
+        // A stale approval must never reach the unchecked NextRevision kernel.
+        Check(AgentRules_Review_Preview(4, 4, true, true, false));
+        Check(!AgentRules_Review_Preview(4, 5, true, true, false));
+        Check(AgentRules_Review_NextRevision(4, 4, true, true, false) == 5);
+        Reject(() => AgentRules_Review_NextRevision(4, 5, true, true, false));
+        Reject(() => AgentRules_Review_NextRevision(4, 4, true, true, true));
+        Reject(() => AgentRules_Review_NextRevision(int.MaxValue, int.MaxValue, true, true, false));
+
+        Check(Native_Admission_Reserve(int.MaxValue, int.MaxValue - 3, 100) == 3);
+        Check(Native_Admission_BatchCount(uint.MaxValue, 2) == 2147483648u);
+        Reject(() => Native_Admission_BatchCount(42, 0));
+
+        // The generated methods keep the original tuple names. The import
+        // uses scalar arguments and a fixed-width C result structure.
+        var pool = (Tokens: 100, Slots: 3);
+        Check(AgentDecisions_Planner_Allowed(pool, (true, 25)));
+        var reserved = AgentDecisions_Planner_Reserve(pool, (true, 25));
+        Check(reserved.Run && reserved.Charge == 25 && reserved.Tokens == 75 && reserved.Slots == 2);
+        Check(AgentDecisions_Planner_Reserve(pool, (false, 25)) == (false, 0, 100, 3));
+        Check(AgentDecisions_Planner_Prefix(pool, [10, 25, 80, 5]) == (2, 35, 65));
+        Check(AgentDecisions_Planner_Prefix(pool, []) == (0, 0, 100));
+        Check(AgentDecisions_Planner_Settle((25, 75), 13) == (12, 87));
+        Reject(() => AgentDecisions_Planner_Reserve((-1, 2), (true, 1)));
+        Reject(() => AgentDecisions_Planner_Settle((25, 75), 26));
+        var receipt = NativeTuples_Receipt_Stamp((0, '文', uint.MaxValue),
+            (uint.MaxValue, uint.MaxValue), true, long.MinValue, false);
+        Check(receipt == (true, 0, '文', uint.MaxValue, long.MinValue));
+        Check(NativeTuples_Receipt_Stamp((sbyte.MinValue, 'λ', 0), (0, 0), true, long.MaxValue, false)
+            == (false, sbyte.MinValue, 'λ', 0, long.MaxValue));
+        Check(!NativeTuples_Receipt_Stamp((0, 'X', 1), (1, 1), true, 0, true).Accepted);
+
+        Check(AgentAccounting_Charges_Tokens(uint.MaxValue, 2, 3, 4, 5, 6, 7, uint.MaxValue) == 2UL * uint.MaxValue + 27);
+        Check(AgentAccounting_Charges_PerWorker(long.MinValue, 1) == long.MinValue);
+        Check(ServiceKernels_Inventory_TryReserve(20, 5) == 15);
+        Check(ServiceKernels_Inventory_TryReserve(20, int.MinValue) == 20);
+        Check(ServiceKernels_Inventory_Debit(20, 20) == 0);
+        Reject(() => ServiceKernels_Inventory_Debit(20, 21));
+        Check(AgentAccounting_Charges_PerWorker(-9, 2) == -4);
+        Reject(() => AgentAccounting_Charges_PerWorker(1, 0));
+        Check(AgentAccounting_Charges_WindowStart(-9, 2) == -12);
+        Check(AgentAccounting_Charges_WindowStart(-1, 63) == long.MinValue);
+        Reject(() => AgentAccounting_Charges_WindowStart(1, 64));
+        Check(AgentAccounting_Ledger_Usage([]) == 0);
+        Check(AgentAccounting_Ledger_Usage([uint.MaxValue, 3, uint.MaxValue]) == 2L * uint.MaxValue + 3);
+        Check(AgentAccounting_Ledger_Net([int.MinValue, 7, int.MaxValue]) == 6);
+        Check(AgentAccounting_Ledger_Net([int.MinValue, int.MinValue]) == 2L * int.MinValue);
+        Check(AgentProofs_Accounting_Balance(100, [75, 40, -20]) == 5);
+        byte[] audit = [0, 0, 42];
+        AgentProofs_Accounting_Record(audit, 7);
+        Check(audit is [2, 7, 42]);
+        Reject(() => AgentProofs_Accounting_Record(new byte[1], 7));
+
+        Check(AgentPermissions_ToolBatch_Allows([2, 7, 3], [4, 5]));
+        Check(!AgentPermissions_ToolBatch_Allows([2, 7, 3], [3, 6]));
+        Check(AgentPermissions_ToolBatch_Allows([], [1]));
+        Check(AgentPermissions_ToolBatch_Unique([0, 255, 1]));
+        Check(!AgentPermissions_ToolBatch_Unique([7, 3, 7]));
+        Check(AgentQuotas_RunBudget_RetrySlots([1, 2, 1, 1], 2) == 2);
+        Check(AgentQuotas_RunBudget_RetrySlots([1, 2, 1, 1], 4) == 3);
+        Check(AgentQuotas_RunBudget_RetrySlots([1], 0) == 0);
+        Reject(() => AgentQuotas_RunBudget_RetrySlots([1], -1));
+
+        Check(AgentEvents_Framing_SingleLine("""{"event":"ready"}"""u8));
+        Check(!AgentEvents_Framing_SingleLine("job\nforged"u8));
+        Check(!AgentEvents_Framing_SingleLine("job\r"u8));
+        Check(!AgentEvents_Framing_SingleLine("job\0hidden"u8));
+        Check(!AgentEvents_Framing_SingleLine([]));
+        Check(AgentEvents_Framing_Completed("first\nsecond\npending"u8) == 2);
+        Check(AgentEvents_Framing_Completed([]) == 0);
+        byte[] invalid = "tool\nforged\0"u8.ToArray();
+        Check(!AgentEvents_Normalization_TryFlatten(invalid));
+        Check(invalid.AsSpan().SequenceEqual("tool\nforged\0"u8));
+        byte[] eventText = "start\r\nfinish"u8.ToArray();
+        Check(AgentEvents_Normalization_TryFlatten(eventText));
+        Check(eventText.AsSpan().SequenceEqual("start  finish"u8));
+
+        byte[] envelope = [0, 0, 42, 7, 8];
+        Check(AgentHandoff_Envelope_Prepare(envelope) == 42);
+        Check(envelope is [1, 42, 42, 7, 8]);
+        AgentHandoff_Envelope_WriteHeader(envelope, 8);
+        Check(envelope is [1, 8, 42, 7, 8]);
+        Reject(() => AgentHandoff_Envelope_WriteHeader(new byte[1], 7));
+        Reject(() => AgentHandoff_Envelope_Prepare(new byte[2]));
+        Check(AgentHandoff_Envelope_Completed("old\nnew\nend\n"u8, 4, 7) == 1);
+        Check(AgentHandoff_Envelope_Completed("job\n"u8, 4, 0) == 0);
+        Reject(() => AgentHandoff_Envelope_Completed("job\n"u8, 1, int.MaxValue));
+
+        // Spans stay managed at the call site. Only the generated binding pins them.
+        byte[] transcript = "job\t42\nnext"u8.ToArray();
+        int length = NativeBuffers_Scanner_FirstMarker(transcript, (byte)'\n');
+        Check(length == 6);
+        Check(NativeBuffers_Scanner_FirstMarker([], 0) == -1);
+        Span<byte> record = stackalloc byte[length];
+        Buffers_Copy_CopyPrefix(transcript.AsSpan(0, length), record);
+        NativeBuffers_Transcript_Flatten(record);
+        Check(record.SequenceEqual("job 42"u8));
+        Reject(() => Buffers_Copy_CopyPrefix(transcript.AsSpan(0, 4), transcript.AsSpan(1, 4)));
+        Reject(() => Buffers_Copy_CopyPrefix(transcript, new byte[1]));
+        Check(transcript.AsSpan().SequenceEqual("job\t42\nnext"u8));
+
+        // The compiled copy may use 64-byte groups, single vectors and a
+        // short tail. Use distinct unaligned starts and retain both canaries.
+        byte[] request = new byte[275];
+        byte[] staging = new byte[277];
+        for (int i = 0; i < request.Length; i++)
+        {
+            request[i] = unchecked((byte)(i * 17));
+        }
+
+        foreach (int used in new[] { 0, 1, 15, 16, 17, 63, 64, 65, 127, 128, 273 })
+        {
+            ReadOnlySpan<byte> batch = request.AsSpan(1, used);
+            foreach (byte marker in new byte[] { 0, 10, 127, 128, 255 })
+            {
+                Check(NativeBuffers_Scanner_FirstMarker(batch, marker) == batch.IndexOf(marker));
+            }
+
+            staging.AsSpan().Fill(0xa5);
+            Buffers_Copy_CopyPrefix(batch, staging.AsSpan(3));
+            Check(staging.AsSpan(3, used).SequenceEqual(batch));
+            Check(staging[2] == 0xa5 && staging[3 + used] == 0xa5);
+        }
+
+        Check(NativeBuffers_Records_ReadStatus([short.MinValue], 0) == short.MinValue);
+        Reject(() => NativeBuffers_Records_ReadStatus([], 0));
+        var packed = new byte[3];
+        Reject(() => NativeBuffers_Records_ReadStatus(MemoryMarshal.Cast<byte, short>(packed.AsSpan(1)), 0));
+        ulong[] owners = [ulong.MaxValue, 1];
+        Check(NativeBuffers_Records_ReplaceOwner(owners, 0, 42) == ulong.MaxValue);
+        Check(owners is [42, 1]);
+
+        char[] labels = ['a', 'λ'];
+        Check(NativeClient_Channels_Update(labels, "route/文", '文') == 'a');
+        Reject(() => NativeClient_Channels_Update(labels, "route/λ", 'x'));
+        Reject(() => NativeClient_Channels_Update(labels, labels, 'λ'));
+        Check(labels is ['文', 'λ']);
+        Check(NativeClient_Channels_Advance(uint.MaxValue, 0) == 0);
+        Reject(() => NativeClient_Channels_Advance(uint.MaxValue, 1));
+
+        Console.WriteLine($"Managed client passed {architecture} policy, record, tuple, span and runtime guard checks.");
+    }
+
+    private static void Check(bool condition)
+    {
+        if (!condition)
+        {
+            throw new InvalidOperationException("The native kernel returned an unexpected result.");
+        }
+    }
+
+    private static void Reject(Action proposal)
+    {
+        try
+        {
+            proposal();
+        }
+        catch (ArgumentException)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException("The generated guard accepted an invalid proposal.");
+    }
+}

@@ -1,0 +1,264 @@
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.Z3;
+
+namespace Zephyr.Verification;
+
+internal sealed partial class Prover
+{
+    private sealed record IndexedGoal(BitVecExpr Index, BitVecExpr? Second, BoolExpr Conclusion, BoolExpr[] Terms);
+    private readonly Dictionary<BoolExpr, BufferView[]> _quantifiedViews = [];
+    private readonly List<BitVecExpr> _positions = [];
+
+    // Preserve a few explicit positions from the program. A straight-line
+    // search or a precondition can supply useful witnesses without a loop.
+    public void ObserveIndex(BitVecExpr index)
+    {
+        if (_positions.Count < 4 && index is BitVecNum { SortSize: 32 } && !_positions.Contains(index))
+        {
+            _positions.Add(index);
+        }
+    }
+
+    private static bool IsIndex(Expr term) =>
+        term is Quantifier { IsUniversal: true, BoundVariableSorts: [BitVecSort { Size: 32 or 64 }] };
+
+    private static bool IsPair(Expr term) =>
+        term is Quantifier { IsUniversal: true, BoundVariableSorts: [BitVecSort { Size: 64 }] };
+
+    public void TrackPredicate(BoolExpr term, State state, BufferView[] views)
+    {
+        _quantifiedViews[term] = views.Select(v => v.Snapshot == null
+            ? v with { Snapshot = state.Memory[v.Element] } : v).ToArray();
+    }
+
+    // For a prefix extended by one, expose the old prefix and its last
+    // element directly. When current is Int32.MaxValue the bit-vector sum
+    // wraps to Int32.MinValue and the signed comparison is always false.
+    public BoolExpr BeforeEnd(BitVecExpr index, BitVecExpr end)
+    {
+        for (int i = _loopIndices.Count - 1; i >= 0; i--)
+        {
+            BitVecExpr current = _loopIndices[i];
+            BitVecExpr next = Context.MkBVAdd(current, Context.MkBV(1, 32));
+            if (end.Simplify().Equals(next.Simplify()))
+            {
+                return Context.MkAnd(Context.MkNot(Context.MkEq(current, Context.MkBV(int.MaxValue, 32))),
+                    Context.MkOr(Context.MkBVSLT(index, current), Context.MkEq(index, current)));
+            }
+        }
+
+        return Context.MkBVSLT(index, end);
+    }
+
+    private static IEnumerable<BoolExpr> Conjuncts(BoolExpr expression)
+    {
+        var pending = new Stack<BoolExpr>();
+        pending.Push(expression);
+        while (pending.TryPop(out BoolExpr? term))
+        {
+            if (!term.IsAnd)
+            {
+                yield return term;
+                continue;
+            }
+
+            Expr[] children = term.Args;
+            for (int i = children.Length - 1; i >= 0; i--)
+            {
+                pending.Push((BoolExpr)children[i]);
+            }
+        }
+    }
+
+    private bool TryInstantiate(BoolExpr path, BoolExpr property, out BoolExpr reduced, out IndexedGoal? goal)
+    {
+        goal = null;
+        reduced = property;
+        if (!property.IsAnd && !IsIndex(property) && !path.IsAnd && !IsIndex(path))
+        {
+            return false;
+        }
+
+        BoolExpr[] premises = Conjuncts(path).ToArray();
+        BoolExpr[] goals = Conjuncts(property).ToArray();
+        bool arbitraryIndex = goals.Any(IsIndex);
+        if (!arbitraryIndex && !premises.Any(IsIndex))
+        {
+            return false;
+        }
+
+        BitVecExpr index = Context.MkBVConst("proof.index", 32);
+        BitVecExpr? second = goals.Any(IsPair) ? Context.MkBVConst("proof.second", 32) : null;
+        BoolExpr Instantiate(BoolExpr term, bool premise)
+        {
+            if (!IsIndex(term))
+            {
+                return term;
+            }
+
+            // A goal over two independent views needs both coordinates.
+            // A universal prefix hypothesis may describe either one.
+            BoolExpr At(BitVecExpr position) => (BoolExpr)((Quantifier)term).Body.SubstituteVars([position]);
+            if (IsPair(term))
+            {
+                return At(Context.MkConcat(index, second ?? index));
+            }
+
+            return premise && second != null ? Context.MkAnd(At(index), At(second)) : At(index);
+        }
+
+        BoolExpr facts = Context.MkAnd(premises.Where(p => arbitraryIndex || !IsIndex(p))
+            .Select(p => Instantiate(p, true)).ToArray());
+        BoolExpr conclusion = Context.MkAnd(goals.Select(g => Instantiate(g, false)).ToArray());
+        reduced = Context.MkAnd(facts, Context.MkNot(conclusion));
+        if (arbitraryIndex)
+        {
+            goal = new IndexedGoal(index, second, conclusion, goals.Where(IsIndex).ToArray());
+            // Split out the most recently visited element, or the start of a view
+            // in straight-line code. This avoids solving base + i == base + j
+            // backwards in the common case of a singleton store.
+            BitVecExpr current = second != null && _loopIndices.Count >= 2 ? _loopIndices[^2] :
+                _loopIndices.Count > 0 ? _loopIndices[^1] : Context.MkBV(0, 32);
+            reduced = Context.MkOr((BoolExpr)reduced.Substitute(index, current),
+                Context.MkAnd(Context.MkNot(Context.MkEq(index, current)), reduced));
+        }
+
+        return true;
+    }
+
+    // A universal under equality, negation or disjunction can occur in
+    // either polarity. One arbitrary index is insufficient: two different
+    // predicates might be false at different places. Give each predicate
+    // its own fresh witness, then instantiate every predicate at ALL of
+    // those indices. In any model of the original query choose one witness
+    // for each false predicate. True predicates hold at every chosen point,
+    // so that assignment satisfies this weaker query as well. Only UNSAT
+    // transfers back to the original. SAT always needs the full query.
+    private bool TryExpandPredicates(BoolExpr path, BoolExpr property, out BoolExpr reduced)
+    {
+        const int MaxPredicates = 6;
+        reduced = property;
+        if (_quantifiedViews.Count == 0 && _loopIndices.Count == 0)
+        {
+            return false;
+        }
+
+        var seen = new HashSet<BoolExpr>();
+        var predicates = new List<Quantifier>();
+        Collect(property);
+        if (predicates.Count == 0)
+        {
+            return false;
+        }
+
+        // Positive conjuncts of the path are known true. Instantiate them at
+        // each observation without allocating additional failure witnesses.
+        BoolExpr[] premises = Conjuncts(path).ToArray();
+        BoolExpr assumptions = Context.MkAnd(premises.Where(p => !IsIndex(p)).ToArray());
+        Collect(assumptions);
+        if (predicates.Count > MaxPredicates)
+        {
+            return false;
+        }
+
+        var indices = new List<BitVecExpr>();
+        var pairs = new List<BitVecExpr>();
+        var witnesses = new BitVecExpr[predicates.Count];
+        for (int i = 0; i < predicates.Count; i++)
+        {
+            BitVecExpr index = witnesses[i] = Context.MkBVConst($"proof.predicate.{i}", 32);
+            indices.Add(index);
+            if (IsPair(predicates[i]))
+            {
+                BitVecExpr second = Context.MkBVConst($"proof.partner.{i}", 32);
+                indices.Add(second);
+                pairs.Add(witnesses[i] = Context.MkConcat(index, second));
+            }
+        }
+
+        // A failing pair search returns from inside the second loop. Both
+        // cursors make its particular comparison available to the proof.
+        if (pairs.Count != 0 && _loopIndices.Count >= 2)
+        {
+            pairs.Add(Context.MkConcat(_loopIndices[^2], _loopIndices[^1]));
+        }
+
+        if (_positions.Count != 0)
+        {
+            indices.AddRange(_positions);
+            if (pairs.Count != 0)
+            {
+                foreach (BitVecExpr left in _positions)
+                {
+                    foreach (BitVecExpr right in _positions)
+                    {
+                        pairs.Add(Context.MkConcat(left, right));
+                    }
+                }
+            }
+        }
+
+        var constraints = new List<BoolExpr>();
+        var expansions = new BoolExpr[predicates.Count];
+        for (int i = 0; i < predicates.Count; i++)
+        {
+            // A false predicate fails at its own witness. When true, it
+            // must hold at all observations, including those of its peers.
+            BoolExpr observed = (BoolExpr)predicates[i].Body.SubstituteVars([witnesses[i]]);
+            expansions[i] = observed;
+            constraints.Add(Context.MkImplies(observed, Expand(predicates[i])));
+        }
+
+        constraints.AddRange(premises.Where(IsIndex).Cast<Quantifier>().Select(Expand));
+        constraints.Add((BoolExpr)Context.MkAnd(assumptions, Context.MkNot(property))
+            .Substitute(predicates.ToArray(), expansions));
+        reduced = Context.MkAnd(constraints.ToArray());
+        return true;
+
+        BoolExpr Expand(Quantifier predicate)
+        {
+            BoolExpr At(BitVecExpr index) => (BoolExpr)predicate.Body.SubstituteVars([index]);
+            if (IsPair(predicate))
+            {
+                return Context.MkAnd(pairs.Select(At).ToArray());
+            }
+
+            if (_loopIndices.Count == 0)
+            {
+                return Context.MkAnd(indices.Select(At).ToArray());
+            }
+
+            // Instantiate the current element separately. This avoids
+            // recovering equality of indices from 64-bit array addresses.
+            BitVecExpr current = _loopIndices[^1];
+            return Context.MkAnd([At(current), .. indices.Select(index =>
+                Context.MkOr(Context.MkEq(index, current), At(index)))]);
+        }
+
+        void Collect(BoolExpr formula)
+        {
+            var pending = new Stack<BoolExpr>();
+            pending.Push(formula);
+            while (predicates.Count <= MaxPredicates && pending.TryPop(out BoolExpr? term))
+            {
+                if (!seen.Add(term))
+                {
+                    continue;
+                }
+
+                if (term is Quantifier predicate && IsIndex(predicate))
+                {
+                    predicates.Add(predicate);
+                }
+                else if (term.IsApp)
+                {
+                    foreach (BoolExpr child in term.Args.OfType<BoolExpr>())
+                    {
+                        pending.Push(child);
+                    }
+                }
+            }
+        }
+    }
+}

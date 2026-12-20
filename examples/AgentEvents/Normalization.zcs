@@ -1,0 +1,39 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentEvents;
+
+public static class Normalization
+{
+    // Reject an embedded NUL before touching the buffer. Keep the original
+    // bytes available to the caller for diagnosis if validation fails.
+    [Total, NoAlloc]
+    public static verified bool TryFlatten(exclusive Span<byte> payload)
+        ensures result == ForAll(old(payload), b => b != 0);
+        ensures result || UnchangedFrom(payload, 0);
+        ensures !result || ForAll(old(payload), payload,
+            (before, after) => after == (before == '\r' || before == '\n' ? (byte)' ' : before));
+    {
+        foreach (byte value in payload)
+        {
+            if (value == 0)
+            {
+                return false;
+            }
+        }
+
+        for (int i = 0; i < payload.Length; i++)
+        {
+            invariant ForAll(old(payload)[..i], payload[..i],
+                (before, after) => after == (before == '\r' || before == '\n' ? (byte)' ' : before));
+            invariant UnchangedFrom(payload, i);
+            if (payload[i] == '\r' || payload[i] == '\n')
+            {
+                payload[i] = (byte)' ';
+            }
+        }
+
+        return true;
+    }
+}

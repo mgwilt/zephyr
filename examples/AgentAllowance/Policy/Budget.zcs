@@ -1,0 +1,48 @@
+using System;
+using Zephyr;
+
+namespace AgentAllowance;
+
+public static partial class Budget
+{
+    public static refinement Tokens(int value) => value >= 0 && value <= 1_000_000;
+    public static refinement Within(int value, int limit) => value >= 0 && value <= limit;
+
+    public static refinement Window(int count, int start, int length) =>
+        start >= 0 && start <= length && count >= 0 && count <= length - start;
+
+    [Total, Pure, NoAlloc, CheckedEntryPoint]
+    private static verified Within<budget> Remaining(Tokens budget, Within<budget> spent)
+        ensures result == budget - spent;
+    {
+        Within<budget> left = budget;
+        left -= spent;
+        return left;
+    }
+
+    [Total, Pure, NoAlloc, CheckedEntryPoint]
+    private static verified Within<budget> Grant(Tokens budget, Within<budget> spent, Tokens requested)
+        ensures result == Math.Min(requested, budget - spent);
+    {
+        var left = Remaining(budget, spent);
+        return requested < left ? requested : left;
+    }
+
+    // A scheduler may change its batching policy without forcing a new
+    // proof at every caller. This contract leaves the choice of size open.
+    [Total, Pure, NoAlloc]
+    private static verified Window<start, queue.Length> Take(ReadOnlySpan<byte> queue,
+        Within<queue.Length> start, Tokens slots)
+        ensures result <= slots;
+        ensures (result == 0) == (start == queue.Length || slots == 0);
+        => Math.Min(slots, queue.Length - start);
+
+    // The bound returned by Take proves both the absence of overflow and
+    // the legality of a host slice queue[start..result].
+    [Total, Pure, NoAlloc, CheckedEntryPoint]
+    private static verified Within<queue.Length> Next(ReadOnlySpan<byte> queue,
+        Within<queue.Length> start, Tokens slots)
+        ensures result >= start && result - start <= slots;
+        ensures (result == start) == (start == queue.Length || slots == 0);
+        => checked(start + Take(queue, start, slots));
+}

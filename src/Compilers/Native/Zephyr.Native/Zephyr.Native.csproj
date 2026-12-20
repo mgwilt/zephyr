@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="Zephyr.Verification" />
+    <InternalsVisibleTo Include="Zephyr.Tests" />
+  </ItemGroup>
+</Project>

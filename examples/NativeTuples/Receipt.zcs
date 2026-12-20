@@ -1,0 +1,23 @@
+using Zephyr;
+
+namespace NativeTuples;
+
+public static class Receipt
+{
+    // A host records a tool result against the revision that was approved.
+    // Keep the signed status and the full tick value even when denied.
+    [Total, Pure, NoAlloc]
+    public static verified (bool Accepted, sbyte Status, char Channel, uint Revision, long Tick) Stamp(
+        (sbyte Status, char Channel, uint Revision) message,
+        (uint Approved, uint Head) review,
+        bool acknowledged, long tick, bool canceled)
+        ensures result.Accepted == (acknowledged && !canceled && message.Status == 0 &&
+            message.Revision == review.Head && review.Approved == review.Head);
+        ensures result.Status == message.Status && result.Channel == message.Channel;
+        ensures result.Revision == message.Revision && result.Tick == tick;
+    {
+        bool current = message.Revision == review.Head && review.Approved == review.Head;
+        return (current && message.Status == 0 && acknowledged && !canceled,
+            message.Status, message.Channel, message.Revision, tick);
+    }
+}

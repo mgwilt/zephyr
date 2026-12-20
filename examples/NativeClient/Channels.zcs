@@ -1,0 +1,28 @@
+using System;
+using Zephyr;
+
+namespace NativeClient;
+
+public static class Channels
+{
+    // Route the final UTF-16 code unit only if the caller reviewed it.
+    [Total, NoAlloc]
+    public static verified char Update(exclusive Span<char> labels, ReadOnlySpan<char> route, char reviewed)
+        requires !labels.IsEmpty && route.Length > 0;
+        requires route[^1] == reviewed;
+        ensures result == old(labels[0]);
+        ensures labels[0] == reviewed;
+        ensures route[^1] == reviewed;
+    {
+        char previous = labels[0];
+        labels[0] = reviewed;
+        return previous;
+    }
+
+    // Accept every successor in the nonnegative sequence, including wrap to zero.
+    [Total, Pure, NoAlloc]
+    public static verified uint Advance(uint current, uint next)
+        requires next == unchecked(current + 1u);
+        ensures result == next;
+        => unchecked(current + 1u);
+}

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ZephyrLockFile>$(MSBuildThisFileDirectory)contracts.lock.json</ZephyrLockFile>
+    <ZephyrReportFile>$(ArtifactsPath)/reports/agent-libraries-$(Configuration).json</ZephyrReportFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Policy/AgentPolicy.csproj" ZephyrVerified="true" />
+  </ItemGroup>
+  <Import Project="../../../eng/Zephyr.Local.targets" />
+</Project>

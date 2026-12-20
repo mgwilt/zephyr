@@ -1,0 +1,42 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Buffers;
+
+public static class TranscriptQueue
+{
+    // Remove a processed record, move pending bytes down and erase the stale tail.
+    // Source and destination generally overlap.
+    [Total, NoAlloc]
+    public static verified int Consume(Span<byte> queue, int used, int removed)
+        requires 0 <= removed && removed <= used && used <= queue.Length;
+        modifies queue[..used];
+        ensures result == used - removed;
+        ensures PrefixEquals(queue, old(queue[removed..used]));
+        ensures AllEqual(queue[result..used], (byte)0);
+        ensures UnchangedFrom(queue, used);
+    {
+        int remaining = used - removed;
+        queue[removed..used].CopyTo(queue);
+        queue[remaining..used].Clear();
+        return remaining;
+    }
+
+    // A short write cannot leave a partial record in the output.
+    [Total, NoAlloc]
+    public static verified bool TryStage(ReadOnlySpan<byte> record, Span<byte> output)
+        modifies output;
+        ensures result == (record.Length <= output.Length);
+        ensures !result || PrefixEquals(output, old(record));
+        ensures UnchangedFrom(output, result ? record.Length : 0);
+        => record.TryCopyTo(output);
+
+    [Total, NoAlloc]
+    public static verified void Redact(Span<byte> record, int start, int length)
+        requires 0 <= start && start <= record.Length;
+        requires 0 <= length && length <= record.Length - start;
+        modifies record.Slice(start, length);
+        ensures AllEqual(record.Slice(start, length), (byte)'*');
+        => record.Slice(start, length).Fill((byte)'*');
+}

@@ -1,0 +1,78 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentDispatch.Dispatch.Complete(AgentDispatch.Verdict, bool, uint, uint)",
+      "signature": "private static AgentDispatch.Verdict AgentDispatch.Dispatch.Complete(AgentDispatch.Verdict pending, bool approved, uint reviewed, uint current)",
+      "contracts": [
+        "CheckedEntryPoint",
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "enum AgentDispatch.Verdict : sbyte { Allow = 1, Deny = -1, Review = 2 }",
+        "global::Zephyr.Contract.Requires(pending == Verdict.Review)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<Verdict>() == (approved && reviewed == current ? Verdict.Allow : Verdict.Deny))"
+      ],
+      "contractHash": "70ca3460ad1b3ab1e0cf41a999ca281e15b2d4b8ea715cc9bfdd378f900ee183"
+    },
+    {
+      "method": "AgentDispatch.Dispatch.Decide(AgentDispatch.Tool, AgentDispatch.Permission)",
+      "signature": "public static AgentDispatch.Verdict AgentDispatch.Dispatch.Decide(AgentDispatch.Tool tool, AgentDispatch.Permission grants)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "enum AgentDispatch.Permission : byte { Edit = 2, None = 0, Publish = 4, Read = 1 }",
+        "enum AgentDispatch.Tool : short { ApplyPatch = 2, Inspect = 1, Publish = 3 }",
+        "enum AgentDispatch.Verdict : sbyte { Allow = 1, Deny = -1, Review = 2 }",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<Verdict>() == Verdict.Allow) == (Known(grants) && (tool == Tool.Inspect && (grants & Permission.Read) != 0 || tool == Tool.ApplyPatch && (grants & Permission.Edit) != 0)))",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<Verdict>() == Verdict.Review) == (Known(grants) && tool == Tool.Publish && (grants & Permission.Publish) != 0))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<Verdict>() == Verdict.Allow || global::Zephyr.Contract.Result<Verdict>() == Verdict.Review || global::Zephyr.Contract.Result<Verdict>() == Verdict.Deny)"
+      ],
+      "contractHash": "7487418be5c84417f1ed2ae2b3041a39d09219a83851ab57237e9da835a81d2a"
+    },
+    {
+      "method": "AgentDispatch.Dispatch.Known(AgentDispatch.Permission)",
+      "signature": "public static bool AgentDispatch.Dispatch.Known(AgentDispatch.Permission grants)",
+      "contracts": [
+        "Model",
+        "Verified",
+        "enum AgentDispatch.Permission : byte { Edit = 2, None = 0, Publish = 4, Read = 1 }",
+        "model => (grants & ~(Permission.Read | Permission.Edit | Permission.Publish)) == Permission.None"
+      ],
+      "contractHash": "d8837cedb3d22e95b7d302cf31e3de152db822e2ea1331cfa326686878a5b833"
+    },
+    {
+      "method": "AgentDispatch.Dispatch.Plan((AgentDispatch.Tool Kind, AgentDispatch.Permission Grants))",
+      "signature": "public static (AgentDispatch.Verdict Status, bool AutoRun) AgentDispatch.Dispatch.Plan((AgentDispatch.Tool Kind, AgentDispatch.Permission Grants) request)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "enum AgentDispatch.Permission : byte { Edit = 2, None = 0, Publish = 4, Read = 1 }",
+        "enum AgentDispatch.Tool : short { ApplyPatch = 2, Inspect = 1, Publish = 3 }",
+        "enum AgentDispatch.Verdict : sbyte { Allow = 1, Deny = -1, Review = 2 }",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(Verdict Status, bool AutoRun)>().AutoRun == (global::Zephyr.Contract.Result<(Verdict Status, bool AutoRun)>().Status == Verdict.Allow))",
+        "global::Zephyr.Contract.Ensures(request.Kind != Tool.Publish || !global::Zephyr.Contract.Result<(Verdict Status, bool AutoRun)>().AutoRun)",
+        "global::Zephyr.Contract.Ensures(Known(request.Grants) || global::Zephyr.Contract.Result<(Verdict Status, bool AutoRun)>().Status == Verdict.Deny)"
+      ],
+      "contractHash": "51556748b0e9eed776fb61c75792da8b15a3a50a112b13e30ac1cff744ec14de"
+    },
+    {
+      "method": "AgentDispatch.Dispatch.Ready(System.ReadOnlySpan<AgentDispatch.Verdict>)",
+      "signature": "public static bool AgentDispatch.Dispatch.Ready(System.ReadOnlySpan<AgentDispatch.Verdict> batch)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "enum AgentDispatch.Verdict : sbyte { Allow = 1, Deny = -1, Review = 2 }",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == (batch.Length > 0 && ForAll(batch, status => status == Verdict.Allow)))"
+      ],
+      "contractHash": "cd3026281deca0d73a1615e201b38cc591686262266899d009b6a1de7d16fdf0"
+    }
+  ]
+}

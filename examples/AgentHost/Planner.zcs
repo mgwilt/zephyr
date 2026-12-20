@@ -1,0 +1,28 @@
+using AgentPolicies;
+using Zephyr;
+
+namespace AgentHost;
+
+public static partial class Planner
+{
+    // A tool runs only if the whole reservation fits. A partial grant is unsafe
+    // because the host cannot suspend the tool midway through its operation.
+    [CheckedEntryPoint, NoAlloc, Pure, Total]
+    private static verified int Charge(int budget, int spent, int requested, bool write,
+        bool protectedWorkspace, bool approved, bool dryRun)
+        requires budget >= 0 && spent >= 0 && spent <= budget;
+        requires requested > 0;
+        ensures result == 0 || result == requested;
+        ensures (long)spent + result <= budget;
+        ensures !dryRun || result == 0;
+        ensures !write || !protectedWorkspace || approved || result == 0;
+        ensures (result > 0) == (!dryRun && (!write || !protectedWorkspace || approved) && requested <= budget - spent);
+    {
+        if (dryRun || !ToolPolicy.Allow(write, protectedWorkspace, approved, dryRun))
+        {
+            return 0;
+        }
+
+        return requested <= budget - spent ? requested : 0;
+    }
+}

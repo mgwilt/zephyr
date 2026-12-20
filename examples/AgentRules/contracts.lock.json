@@ -1,0 +1,53 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentRules.Review.Current(int, int)",
+      "signature": "public static bool AgentRules.Review.Current(int reviewed, int head)",
+      "contracts": [
+        "Model",
+        "Verified",
+        "model => reviewed == head"
+      ],
+      "contractHash": "b8da2f83776ef96fbfda0594f6b4fd8eddee75ed0219844a2d9cbd987da50519"
+    },
+    {
+      "method": "AgentRules.Review.Eligible(int, int, bool, bool, bool)",
+      "signature": "public static bool AgentRules.Review.Eligible(int reviewed, int head, bool checksPassed, bool approved, bool dryRun)",
+      "contracts": [
+        "Model",
+        "Verified",
+        "model => Current(reviewed, head) && checksPassed && approved && !dryRun"
+      ],
+      "contractHash": "a861c3129b266fbe3cc8394be7013e0779f59fee144eb578d82b03468179778e"
+    },
+    {
+      "method": "AgentRules.Review.NextRevision(int, int, bool, bool, bool)",
+      "signature": "private static int AgentRules.Review.NextRevision(int reviewed, int head, bool checksPassed, bool approved, bool dryRun)",
+      "contracts": [
+        "CheckedEntryPoint",
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(Eligible(reviewed, head, checksPassed, approved, dryRun))",
+        "global::Zephyr.Contract.Requires(head >= 0 && head < int.MaxValue)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == reviewed + 1)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() > head)"
+      ],
+      "contractHash": "4d47e20b053b410446f8b56b2c2413b18d3d46c0a32ef1b7c9e27827b6449fdf"
+    },
+    {
+      "method": "AgentRules.Review.Preview(int, int, bool, bool, bool)",
+      "signature": "public static bool AgentRules.Review.Preview(int reviewed, int head, bool checksPassed, bool approved, bool dryRun)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == Eligible(reviewed, head, checksPassed, approved, dryRun))"
+      ],
+      "contractHash": "980fd30a581f9675896404837146a4eda9504720f57630da183e76dc70472ba5"
+    }
+  ]
+}

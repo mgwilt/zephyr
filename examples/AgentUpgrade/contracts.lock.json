@@ -1,0 +1,20 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentUpgrade.TokenPolicy.Grant(int, int)",
+      "signature": "public static int AgentUpgrade.TokenPolicy.Grant(int available, int requested)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(available >= 0)",
+        "global::Zephyr.Contract.Requires(requested >= 0 && requested <= 1000)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() >= 0 && global::Zephyr.Contract.Result<int>() <= requested)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() <= available)"
+      ],
+      "contractHash": "f5a82e0a7eb73d0674e2600fdbb2710143708facc7f01a622a0210ece6e0689c"
+    }
+  ]
+}

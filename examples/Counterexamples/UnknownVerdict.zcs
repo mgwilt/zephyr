@@ -1,0 +1,13 @@
+// Expected ZPH2001
+namespace Counterexamples;
+
+public enum WireStatus : sbyte { Denied = -1, Approved = 1 }
+
+public static class UnknownVerdict
+{
+    // A future status value has never received an approval. A deny list of
+    // known failures silently accepts every unrecognized byte.
+    public static verified bool AutoRun(WireStatus status)
+        ensures result == (status == WireStatus.Approved);
+        => status != WireStatus.Denied;
+}

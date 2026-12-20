@@ -1,0 +1,59 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Buffers;
+
+public static class TranscriptFrame
+{
+    // A four-byte header and one-byte terminator surround the editable payload.
+    [Pure, NoAlloc, Total]
+    public static verified Span<byte> Payload(Span<byte> frame)
+        requires frame.Length >= 5;
+        borrows frame[4..^1];
+        ensures result.Length == frame.Length - 5;
+        => frame.Slice(4, frame.Length - 5);
+
+    [Pure, NoAlloc, Total]
+    public static verified ReadOnlySpan<byte> Header(ReadOnlySpan<byte> frame)
+        requires frame.Length >= 5;
+        borrows frame[..4];
+        ensures result.Length == 4;
+        => frame.Slice(0, 4);
+
+    [NoAlloc, Total]
+    public static verified void SetStatus(Span<byte> frame, byte status)
+        requires frame.Length >= 6;
+        modifies frame.Slice(4, 1);
+        ensures frame[4] == status;
+        ensures ForAll(old(frame), frame, (i, before, after) => i == 4 || before == after);
+    {
+        Span<byte> payload = Payload(frame);
+        payload[0] = status;
+    }
+
+    [Pure, NoAlloc, Total]
+    public static verified byte Kind(ReadOnlySpan<byte> frame)
+        requires frame.Length >= 5;
+        ensures result == frame[0];
+    {
+        ReadOnlySpan<byte> header = Header(frame);
+        return header[0];
+    }
+
+    // The modified region has an exact boundary. The header and terminator
+    // stay outside the write set throughout the loop.
+    [NoAlloc, Total]
+    public static verified void ClearPayload(Span<byte> frame)
+        requires frame.Length >= 5;
+        modifies frame[4..^1];
+        ensures AllEqual(frame[4..^1], (byte)0);
+        ensures frame[^1] == old(frame[^1]);
+    {
+        Span<byte> payload = Payload(frame);
+        for (int i = 0; i < payload.Length; i++)
+        {
+            payload[i] = 0;
+        }
+    }
+}

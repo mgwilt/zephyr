@@ -1,0 +1,29 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentPermissions.ToolBatch.Allows(System.ReadOnlySpan<byte>, System.ReadOnlySpan<byte>)",
+      "signature": "public static bool AgentPermissions.ToolBatch.Allows(System.ReadOnlySpan<byte> requests, System.ReadOnlySpan<byte> blocked)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == ForAllPairs(requests, blocked, (id, tag) => id != tag))"
+      ],
+      "contractHash": "54960f38fd6c9c2f4b5b7aabce39ea21230fd7b21291fb9999034a376ff41076"
+    },
+    {
+      "method": "AgentPermissions.ToolBatch.Unique(System.ReadOnlySpan<byte>)",
+      "signature": "public static bool AgentPermissions.ToolBatch.Unique(System.ReadOnlySpan<byte> ids)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == ForAllPairs(ids, ids, (i, x, j, y) => i >= j || x != y))"
+      ],
+      "contractHash": "1c9b8ead802ed4ca4a446c204916df4b85b5f4c0d73a916b2439b6d30514fcbb"
+    }
+  ]
+}

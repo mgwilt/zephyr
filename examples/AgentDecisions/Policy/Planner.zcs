@@ -1,0 +1,83 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentDecisions;
+
+public static partial class Planner
+{
+    // The host supplies the approval bit. A denied call must leave both
+    // resources unchanged, including when an estimate is negative.
+    private static model bool Allowed((int Tokens, int Slots) pool, (bool Approved, int Estimate) call) =>
+        call is (true, > 0) && pool.Slots > 0 && call.Estimate <= pool.Tokens;
+
+    [CheckedEntryPoint, Total, NoAlloc, Pure]
+    private static verified (bool Run, int Charge, int Tokens, int Slots) Reserve(
+        (int Tokens, int Slots) pool, (bool Approved, int Estimate) call)
+        requires pool.Tokens >= 0 && pool.Slots >= 0;
+        ensures result.Run == Allowed(pool, call);
+        ensures result.Charge == (result.Run ? call.Estimate : 0);
+        ensures result.Tokens == pool.Tokens - result.Charge;
+        ensures result.Slots == pool.Slots - (result.Run ? 1 : 0);
+        ensures result.Tokens >= 0 && result.Slots >= 0;
+    {
+        if (!Allowed(pool, call))
+        {
+            return (false, 0, pool.Tokens, pool.Slots);
+        }
+
+        return (true, call.Estimate, checked(pool.Tokens - call.Estimate), checked(pool.Slots - 1));
+    }
+
+    // Schedule an ordered list of previously approved calls. Never skip a
+    // blocked tool to run a later call whose input may depend on its output.
+    [CheckedEntryPoint, Total, NoAlloc, Pure]
+    private static verified (int Count, int Charge, int Remaining) Prefix(
+        (int Tokens, int Slots) pool, ReadOnlySpan<int> estimates)
+        requires pool.Tokens >= 0 && pool.Slots >= 0;
+        ensures result.Count >= 0 && result.Count <= estimates.Length && result.Count <= pool.Slots;
+        ensures result.Charge >= 0 && result.Charge <= pool.Tokens;
+        ensures result.Remaining == pool.Tokens - result.Charge;
+        ensures result.Charge == Sum(estimates[..result.Count]);
+        ensures ForAll(estimates[..result.Count], cost => cost > 0);
+        ensures result.Count == estimates.Length || result.Count == pool.Slots ||
+            estimates[result.Count] <= 0 || estimates[result.Count] > result.Remaining;
+    {
+        var plan = (Count: 0, Charge: 0, Remaining: pool.Tokens);
+        while (plan.Count < estimates.Length)
+        {
+            invariant plan.Count >= 0 && plan.Count <= estimates.Length && plan.Count <= pool.Slots;
+            invariant plan.Charge >= 0 && plan.Charge <= pool.Tokens;
+            invariant plan.Remaining == pool.Tokens - plan.Charge;
+            invariant plan.Charge == Sum(estimates[..plan.Count]);
+            invariant ForAll(estimates[..plan.Count], cost => cost > 0);
+            decreases estimates.Length - plan.Count;
+
+            var (run, charge, tokens, _) = Reserve((plan.Remaining, pool.Slots - plan.Count),
+                (true, estimates[plan.Count]));
+            if (!run)
+            {
+                break;
+            }
+
+            plan = (checked(plan.Count + 1), checked(plan.Charge + charge), tokens);
+        }
+
+        return plan;
+    }
+
+    // Return unused tokens only after a valid completion report.
+    [CheckedEntryPoint, Total, NoAlloc, Pure]
+    private static verified (int Refund, int Balance) Settle(
+        (int Charge, int Remaining) reservation, int actual)
+        requires reservation.Charge >= 0 && reservation.Remaining >= 0;
+        requires reservation.Charge <= int.MaxValue - reservation.Remaining;
+        requires actual >= 0 && actual <= reservation.Charge;
+        ensures result.Refund == reservation.Charge - actual;
+        ensures result.Balance == reservation.Remaining + result.Refund;
+        ensures result.Refund >= 0 && result.Balance >= reservation.Remaining;
+    {
+        int refund = checked(reservation.Charge - actual);
+        return (refund, checked(reservation.Remaining + refund));
+    }
+}

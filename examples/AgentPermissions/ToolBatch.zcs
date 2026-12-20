@@ -1,0 +1,57 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentPermissions;
+
+public static class ToolBatch
+{
+    // The host maps every recognized tool to its own byte ID. Check each
+    // requested ID against the complete deny list before dispatch.
+    [Total, Pure, NoAlloc]
+    public static verified bool Allows(ReadOnlySpan<byte> requests, ReadOnlySpan<byte> blocked)
+        ensures result == ForAllPairs(requests, blocked, (id, tag) => id != tag);
+    {
+        foreach (byte id in requests)
+        {
+            invariant ForAllPairs(requests[..iteration()], blocked, (x, y) => x != y);
+            foreach (byte tag in blocked)
+            {
+                invariant ForAll(blocked[..iteration()], y => id != y);
+                if (id == tag)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    // Each single-use approval can appear at most once in this batch.
+    // Visit just the upper triangle of the position pairs.
+    [Total, Pure, NoAlloc]
+    public static verified bool Unique(ReadOnlySpan<byte> ids)
+        ensures result == ForAllPairs(ids, ids, (i, x, j, y) => i >= j || x != y);
+    {
+        for (int i = 0; i < ids.Length; i++)
+        {
+            invariant ForAllPairs(ids[..i], ids, (k, x, j, y) => k >= j || x != y);
+
+            byte current = ids[i];
+            for (int j = i + 1; j < ids.Length; j++)
+            {
+                invariant i < j && j <= ids.Length;
+                invariant ForAll(ids[..j], (k, y) => i >= k || current != y);
+                decreases ids.Length - j;
+
+                if (current == ids[j])
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+}

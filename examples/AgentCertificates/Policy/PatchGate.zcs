@@ -1,0 +1,34 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentCertificates;
+
+public static class PatchGate
+{
+    // The caller holds the workspace lease. Byte zero records whether
+    // this approval has been claimed. Later bytes belong to the reviewer.
+    [Total, NoAlloc]
+    public static verified bool TryClaim(Span<byte> review, uint approvedRevision,
+        uint currentRevision, byte allowedChanges, byte requestedChanges)
+        requires review.Length >= 1;
+        modifies review[..1];
+        ensures result == (old(review[0]) == 0 && approvedRevision == currentRevision &&
+            requestedChanges != 0 && (requestedChanges & allowedChanges) == requestedChanges);
+        ensures review[0] == (result ? (byte)1 : old(review[0]));
+        ensures UnchangedFrom(review, 1);
+    {
+        if (review[0] != 0 || currentRevision != approvedRevision)
+        {
+            return false;
+        }
+
+        if (requestedChanges == 0 || (requestedChanges & ~allowedChanges) != 0)
+        {
+            return false;
+        }
+
+        review[0] = 1;
+        return true;
+    }
+}

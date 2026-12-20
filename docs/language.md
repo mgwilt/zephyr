@@ -1,0 +1,397 @@
+# Language reference
+
+Zephyr has two source forms. Both bind against the same typed [contract API](../src/Contracts/Zephyr.Contracts/Contract.cs) and use the same verifier.
+
+| `.zcs` | Ordinary `.cs` |
+| --- | --- |
+| `static verified int F(int x)` | `[Verified] static int F(int x)` |
+| `static model bool Allowed(int x)` | `[Verified, Model] static bool Allowed(int x)` |
+| `static refinement Tokens(int x)` | `[Verified, Model, Refinement] static bool Tokens(int x)` |
+| `Tokens budget` as a parameter | `int budget` and `RequiresRefinement(budget, Tokens(budget));` |
+| `private static lemma void Bound(int x)` | `[Verified, Lemma, System.Diagnostics.Conditional("ZEPHYR_SPECIFICATIONS_ONLY")] private static void Bound(int x)` |
+| `prove Bound(x);` | `{ Prove(); Bound(x); }` |
+| `exclusive scoped Span<int> data` | `[Exclusive] scoped Span<int> data` |
+| `move var outgoing = pending;` | `var outgoing = pending; Move(outgoing);` |
+| `borrow Span<byte> header = data[..2];` | `Span<byte> header = data[..2]; Borrow(header);` |
+| `requires x >= 0;` | `Requires(x >= 0);` |
+| `ensures result == x;` | `Ensures(Result<int>() == x);` |
+| `throws ArgumentOutOfRangeException when x < 0;` | `ThrowsWhen<ArgumentOutOfRangeException>(x < 0);` |
+| `ensures on throw (ArgumentException) a[0] == old(a[0]);` | `EnsuresOnThrow<ArgumentException>(a[0] == Old(a[0]));` |
+| `modifies data[..count];` | `Modifies(data[..count]);` |
+| `borrows data[1..];` | `Borrows(data[1..]);` |
+| `decreases remaining;` | `Decreases(remaining);` |
+| `invariant i <= count;` | `Invariant(i <= count);` |
+| `invariant count <= iteration();` | `Invariant(count <= Iteration());` |
+| `assert x < limit;` | `Assert(x < limit);` |
+| `refined int n = 0 where n >= 0;` | `int n = 0; Refine(n, n >= 0);` |
+| `ghost var saved = data;` | `Ghost(Bind(out var saved, data));` |
+| `ghost long used = 0;` | `Ghost(Bind(out long used, 0));` |
+| `ghost used = used + cost;` | `Ghost(Bind(out used, used + cost));` |
+| `old(data[0])` | `Old(data[0])` |
+
+Use `using Zephyr;` for attributes and `using static Zephyr.Contract;` for unqualified marker calls and buffer predicates. In dialect files, method clauses appear between the parameter list and either a block or an expression body. A header clause, `exclusive`, `model`, `lemma` or `verified` opts a method into verification. Semicolons on header clauses are recommended. Use semicolons for statements. Escape identifiers such as `@result` when they would be read as specification keywords.
+
+In C# files, place method clauses at the start of the body. The compiler binds and erases conditional specification calls. The reserved symbol `ZEPHYR_SPECIFICATIONS_ONLY` must remain undefined. Never invoke a logical function such as `Old` as executable code. The [lowering command](build.md) shows which C# declarations the dialect produces.
+
+## What a contract means
+
+* **Requires** limits the input domain. Preconditions are evaluated in order. An earlier requirement can justify a later array access. Zephyr checks that at least one input satisfies the conjunction. A verified caller must establish every requirement before a call.
+* **Ensures** must hold on each normal return. Parameters refer to entry values, even if the implementation later reassigns them. A buffer reference denotes the original view with its final contents. `result` denotes a non-void return value of the declared type. Each expression must itself be safe to evaluate.
+* **Old** evaluates an expression in the entry state. `old(data)` fixes the entry contents for later slicing and reading. This creates no runtime copy. Nesting `old` or requesting the result in the entry state is invalid.
+* **ThrowsWhen** declares an exact exceptional case. Normal exits must exclude its condition. An explicit throw needs a matching exception type and a true declared condition. Different exception types must have disjoint conditions under the preconditions. Several clauses for the same type are alternatives. Throw a new framework exception with zero to two constant string arguments. This includes `nameof` and null string constants. A verified caller must exclude all declared exceptional cases before calling. Catch handlers are outside the subset.
+* **Assert** creates an obligation at that program point. A proved assertion may be used in the remaining proof. There is no unchecked assumption statement.
+
+Default checks include integer division, checked overflow, managed array nullability, buffer bounds, write permissions, undeclared exceptions and callee requirements. Plain verification is partial correctness. Use `[Total]` when termination is part of the requirement.
+
+### Effects
+
+| Attribute | Consequence |
+| --- | --- |
+| `[NoAlloc]` | No modeled managed allocation, including array copies, boxing, exceptions and calls without this guarantee |
+| `[NoThrow]` | No modeled exceptional exit inside the verified domain |
+| `[Total]` | Normal completion in the model, with termination measures for loops and direct recursion. Calls must target total methods |
+| `[Pure]` | No writes to caller-owned storage. Local computation and reads remain allowed |
+| `[CheckedEntryPoint]` | Generate a public `NameChecked` forwarding method that checks executable preconditions and exclusive permissions |
+
+Put a checked entry point on a private static verified method with required value parameters inside a top-level partial static class. The wrapper rejects invalid inputs with `ArgumentException`. With `--il`, Zephyr [verifies the public wrapper](verification.md#checked-managed-entry-points) in the compiled DLL. Its checks can allocate and throw outside the kernel's domain. Among Zephyr's logical buffer predicates, only `Disjoint` is executable in a wrapper requirement. Regular callers of an exposed kernel must establish the preconditions themselves.
+
+## Reusable models
+
+A model is a verified method whose return expression can be used as a definition in other contracts. It is pure, total and allocation-free over its required domain. This [review policy](../examples/AgentRules/Review.zcs) uses one definition in a preview and a generated runtime guard.
+
+```csharp
+static model bool Current(int reviewed, int head) => reviewed == head;
+
+static verified int Next(int reviewed, int head)
+    requires Current(reviewed, head);
+    requires head >= 0 && head < int.MaxValue;
+    ensures result > reviewed;
+    => head + 1;
+```
+
+Use a scalar or [tuple](#multiple-results) return expression, optionally preceded by `requires` clauses. The verifier checks every model call's preconditions, including calls in specifications. A model can read arrays or spans and call other models and supported pure intrinsics. Recursion, writes, arbitrary verified callees and executable uses of ghost expressions are rejected. Model calls inside erased contracts disappear from the caller's IL. Calls from ordinary code and runtime guards execute the same C# definition.
+
+Model definitions are part of the review surface. Editing a shared definition changes the fingerprint of each contract that directly or indirectly uses it. Verification bounds expansion depth at 64 and limits the number of expansions per method with `--max-paths`.
+
+## Named refinements
+
+Use a predicate as a type when the same condition matters to callers, implementations and generated guards. The first parameter supplies the runtime type. Other parameters name bounds supplied at each use.
+
+```csharp
+static refinement Tokens(int value) => value >= 0 && value <= 1_000_000;
+static refinement Within(int value, int limit) => value >= 0 && value <= limit;
+
+static verified Within<budget> Remaining(Tokens budget, Within<budget> spent)
+    ensures result == budget - spent;
+{
+    Within<budget> left = budget;
+    left -= spent;
+    return left;
+}
+```
+
+* **Parameter**. Callers prove `Tokens(budget)` and `Within(spent, budget)`. These requirements appear in parameter order before any explicit `requires`. Changing either `spent` or `budget` rechecks the dependent rule in the body. A generated checked entry point evaluates the predicates before the call.
+* **Result**. Every normal exit must prove `Within(result, budget)` with the **entry** value of `budget`. Callers may use this promise without seeing the calculation.
+* **Local**. Zephyr applies the [refined local rules](#refined-locals) to `left`. The condition must hold after initialization and each update, including changes to the bound. Loop induction carries live refinements. An invalid update reports `ZPH2019` at the write.
+
+Declare a unique static Boolean predicate with one expression and no preconditions. The inputs may be scalars, flat tuples or [positional records](#positional-records). Use its name for an entire parameter, return type or single initialized local. Bounds are in-scope names or member paths such as `request.Limit` and `queue.Length`. For a calculation, give it a name first or use an explicit clause. Refined types erase to their storage types. Two predicates over `int` cannot distinguish overloads, and an ordinary C# method can pass any `int` to an unguarded method.
+
+The predicate is callable as a [model](#reusable-models). A declaration can follow its uses, live in a partial class or come from a [verified library](build.md#verified-project-references). Use a qualified name such as `ToolBudget.Balance` or import the declaring class with `using static`. An accessible C# type takes precedence over an imported rule. A bind error or an ambiguous import needs qualification. `ZPH1015` identifies a malformed declaration.
+
+[AgentAllowance](../examples/AgentAllowance) uses a result bound `Window<start, queue.Length>` to justify a caller's checked addition. [ShrunkBudget](../examples/Counterexamples/ShrunkBudget.zcs) shows why checking just the initial argument would miss a stale reservation.
+
+## Reusable proofs
+
+A `lemma` establishes a fact about its inputs. It must be a private static `void` method with at least one `ensures` clause. It is implicitly pure, total, allocation-free and nonthrowing. It can use assertions, ghost values, loops and other proofs. Direct recursion must prove strict progress on a nonnegative measure. The [dispatch reservation example](../examples/AgentLemmas) uses induction to prove a sum bound for batches of any length.
+
+```csharp
+private static lemma void Split(int budget)
+    requires budget >= 0;
+    ensures budget / 2 <= budget;
+    ensures budget - budget / 2 >= 0;
+{ }
+
+static verified int HoldBack(int budget)
+    requires budget >= 0;
+    ensures result >= 0;
+{
+    prove Split(budget);
+    return budget - budget / 2;
+}
+```
+
+An empty proof body still requires the solver to establish every guarantee. At `prove Split(budget);` the caller must prove `Split`'s requirements. Only then can it rely on the guarantees for those arguments along that path. If the proof fails, every dependent result is invalidated.
+
+Prefer `prove` for proof calls in dialect files. It requires the selected overload to be a lemma and admits `old(...)` and `iteration()` in arguments. Direct standalone calls work in both source forms with the ordinary `Old(...)` and `Iteration()` spellings. Arguments may include ghost values and initialized snapshots. Overlapping buffers in one invocation must refer to the same symbolic store. Use separate facts or pass scalar elements to compare snapshots of the same region taken at different times.
+
+The program pays no runtime cost for a proof call or its arguments. Managed output may contain the private method definition. Its body receives a source proof and is outside the checked executable surface. Native objects omit it entirely. Private lemmas do not enter the reviewed contract lock. Replacing a reviewed executable method with a lemma removes that contract and fails review.
+
+## Exceptional guarantees
+
+A normal postcondition says nothing about the state a caller observes if the method throws. Use `ensures on throw (Type)` to constrain those writes.
+
+```csharp
+static verified void Apply(System.Span<int> queue, int revision, bool approved)
+    requires queue.Length > 0;
+    modifies queue[..1];
+    throws System.InvalidOperationException when !approved;
+    ensures on throw (System.InvalidOperationException) queue[0] == old(queue[0]);
+    ensures queue[0] == revision;
+{
+    if (!approved) throw new System.InvalidOperationException("Review required.");
+    queue[0] = revision;
+}
+```
+
+The syntax lowers to `Zephyr.Contract.EnsuresOnThrow<TException>`, following the [.NET contract naming pattern](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.contracts.contract.ensuresonthrow?view=net-10.0). Each clause needs a `throws` declaration of the same **exact** type. Every clause for that type must hold. Parameter values come from method entry, buffer contents from the exceptional exit, and `old` reads the entry state. There is no `result` on an exceptional exit.
+
+Use an explicit throw statement or a throw expression in a supported conditional or switch expression. The [audit example](../examples/AgentAudit) protects a queue entry and writes a reason before rejection. `ZPH2020` reports a failed guarantee at a throw site. The managed backend checks these paths in emitted CIL. Native kernels cannot allocate or throw a .NET exception.
+
+## Arithmetic and control flow
+
+The verifier uses the bit widths and operand promotions bound by Roslyn. It supports Boolean values, `sbyte`, `byte`, `short`, `ushort`, `char`, `int`, `uint`, `long`, `ulong` and enums. Unchecked arithmetic wraps. `checked` creates representability obligations. `--checked` changes the compilation default. Widen before adding if the contract needs a mathematical sum.
+
+```csharp
+[Verified, NoAlloc, Total, Pure]
+static uint Midpoint(uint a, uint b)
+{
+    Ensures((ulong)Result<uint>() == ((ulong)a + b) / 2);
+    return (a & b) + ((a ^ b) >> 1);
+}
+```
+
+Common operations include local bindings, simple assignment, increments, selected compound assignments, short-circuit Boolean logic, comparisons, shifts, bitwise operations, `if`, conditional expressions, switches, integral and relational patterns, `for`, `while`, `break` and `continue`. Supported integral `Math` intrinsics include `Min`, `Max`, `Abs` and `Clamp`. Unsupported overloads and effects are rejected.
+
+### Enums and flags
+
+A [C# enumeration](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/enum) ranges over all bit patterns of its backing integer. `default` can be unnamed. Two named values may be equal. `[Flags]` does not limit the set of possible inputs. A switch over known members still needs a fallback or a proof that other inputs cannot occur. A [checked enum conversion](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/conversions#1033-explicit-enumeration-conversions) requires representability in the target storage type. It does not require a declared name.
+
+```csharp
+enum Verdict : sbyte { Deny = -1, Allow = 1, Review = 2 }
+
+static verified bool AutoRun(Verdict status)
+    ensures result == (status == Verdict.Allow);
+    => status switch { Verdict.Allow => true, _ => false };
+```
+
+Use declared enums in scalar positions, tuple fields, arrays and spans. [AgentDispatch](../examples/AgentDispatch) demonstrates flags, a signed result, a batch predicate and a generated boundary guard. The [native ABI](native.md#enum-mapping) preserves the storage widths.
+
+## Multiple results
+
+Return a [C# value tuple](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/value-tuples) when a guarantee relates several outputs. The fields can be booleans, integral primitives and enums. Use two to seven fields, with optional names. Nested tuples, reference fields and custom `Deconstruct` methods are outside this subset.
+
+```csharp
+static verified (bool Run, int Charge) Decide((bool Approved, int Estimate) call)
+    ensures result.Run == (call.Approved && call.Estimate > 0);
+    ensures result.Charge == (result.Run ? call.Estimate : 0);
+    => call is (true, > 0) ? (true, call.Estimate) : default;
+```
+
+Ordinary C# can write `Result<(bool Run, int Charge)>().Charge`. Tuples support value copies, initialized variable field writes, equality, positional and field patterns, conditional and switch expressions, and primitive conversions. A checked narrowing cast must fit every field. In a [deconstruction](https://github.com/dotnet/roslyn/blob/main/docs/features/deconstruction.md), all right-hand values are evaluated before the writes. Targets can be variables, tuple fields on those variables or discards. Swapping `(x, y) = (y, x)` therefore retains both original values.
+
+The [ordered scheduling example](../examples/AgentDecisions) uses an approval model, a tuple passed to a verified helper and a tuple updated on every iteration. The [native calling convention](native.md#tuple-layout) also supports these values. Arguments occupy one slot per element. Returned tuples must fit 16 bytes after alignment.
+
+## Positional records
+
+Use a [readonly record struct](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/record) when field names and the type's identity should travel together. Zephyr keeps that identity across verified calls, even when two records have identical storage. A record may have one to seven positional fields of supported scalar types including enums. Use a single declaration, without attributes, optional parameters, a base list, type parameters or custom members.
+
+```csharp
+public readonly record struct Ticket(long Worker, uint Generation, bool Completed);
+
+static refinement Assigned(Ticket ticket) => ticket.Worker != 0;
+
+static verified Assigned Finish(Assigned ticket, long worker, uint generation)
+    ensures result.Worker == ticket.Worker;
+    ensures result.Generation == ticket.Generation;
+    ensures result.Completed == (ticket.Completed ||
+        (ticket.Worker == worker && ticket.Generation == generation));
+{
+    if (ticket.Worker != worker || ticket.Generation != generation)
+    {
+        return ticket;
+    }
+
+    return ticket with { Completed = true };
+}
+```
+
+Zephyr supports positional construction, named arguments, `default`, object initializers, `with` copies, property reads, equality, typed `Equals`, deconstruction and property or positional patterns. Initializers run in written order. A `with` expression creates a copy, so each assignment still sees the original variable until the entire expression is assigned. A zero-initialized record may violate its refinement. Callers must still prove the predicate.
+
+Use records in model and verified signatures, locals, ghost snapshots and loop invariants. Arrays or spans of records, record classes and user-defined equality are outside this subset. A record imported from a [verified library](build.md#verified-project-references) must occur in an exported contract of that library. The [lease example](../examples/AgentLeases) combines records, refinements, a proof procedure, checked entry points and [native calls](native.md#record-layout).
+
+## Refined locals
+
+A `refined` declaration gives a runtime variable a predicate that follows it through its block. Zephyr proves the predicate at initialization and after each update of any variable it reads. This includes tuple field assignments, parameter updates and changes to ghost values. A deconstruction updates the variables together. A refined variable entering a loop carries its predicate as an additional inductive invariant. Only the ordinary declaration and updates survive compilation.
+
+```csharp
+[Total]
+static verified int Spend(int attempts, int budget)
+    requires attempts >= 0 && budget >= 0;
+    ensures result >= 0 && result <= budget;
+{
+    refined int spent = 0 where spent >= 0 && spent <= budget;
+    for (int i = 0; i < attempts; i++)
+    {
+        if (spent < budget)
+        {
+            spent++;
+        }
+    }
+
+    return spent;
+}
+```
+
+Use a single initialized scalar, flat tuple or positional record. Its predicate must mention the declared variable. It can read live values, entry expressions such as `old(budget)`, models and buffer descriptors such as `data.Length`. Use explicit loop invariants to reason about mutable memory contents. The predicate must be pure and cannot introduce a binding. In ordinary C#, place `Refine` immediately after the declaration in the same block.
+
+A failed refinement (`ZPH2019`) links the invalid initializer or update to its predicate. [Retry quotas](../examples/AgentQuotas) illustrates the difference between a local constraint and the final result required by a reviewed contract. Like an assertion, a local refinement is internal to the implementation and stays outside the contract lock.
+
+## Proof-only locals
+
+Use `ghost` inside a block to explain a calculation without maintaining a second runtime result. Every initializer and update is a checked, pure expression. It can use the same models and logical buffer operations as assertions. Ordinary code cannot read or assign the name. C# may diagnose an attempted read as an unassigned local (`CS0165`). Zephyr rejects executable writes and invalid bindings with `ZPH2018`.
+
+```csharp
+static verified int Debit(int initial, int cost)
+    requires cost >= 0 && cost <= initial;
+    ensures result >= 0;
+{
+    int remaining = initial;
+    ghost var available = remaining;
+    remaining -= cost;
+    assert remaining == available - cost;
+    return remaining;
+}
+```
+
+Proof variables have ordinary lexical scope. A scalar, tuple or record can be reassigned with `ghost name = expression;`. In a loop supply invariants that relate any proof bookkeeping to the real state. In [Accounting](../examples/AgentProofs/Accounting.zcs), `posted` records an exact ledger sum while the executable maintains only a balance.
+
+A buffer binding freezes its view and initialized contents at the declaration, even when another alias later writes through that view. It is immutable. Use `ghost var saved = data[..written];` for a partially initialized stack buffer. `old(data)` refers to method entry. A ghost can capture this expression, but `old(saved)` would refer to a local that did not exist at entry.
+
+## Loop contracts
+
+Place invariants and a decreasing measure before the first executable statement of a loop body. They describe the state **before the condition test**, including the final test that exits the loop.
+
+```csharp
+[Total]
+static verified int Count(int end)
+    requires end >= 0;
+    ensures result == end;
+{
+    int i = 0;
+    while (i < end)
+    {
+        invariant i >= 0 && i <= end;
+        decreases end - i;
+        i++;
+    }
+    return i;
+}
+```
+
+The checker proves initialization and preservation across the body, `continue` paths and the `for` increment. An explicit measure must remain nonnegative and decrease strictly on every back edge. A canonical `for (int i = 0; i < limit; i++)` can infer a nonnegative counter invariant and remaining-distance measure. The inferred facts still require proof. A directly recursive method needs a method-level measure. Mutually recursive groups are rejected.
+
+For a canonical counted loop with no written invariant and one statement, Zephyr can also infer content properties used in the postconditions. The [copy](../examples/Buffers/Copy.zcs) and [fill](../examples/Buffers/Redaction.zcs) examples establish what was written to the prefix and what stayed unchanged in the suffix. The [first-match search](../examples/Buffers/Lookup.cs) establishes that every earlier element failed the comparison. These facts refer to the state just before the loop. Earlier mutations still have to satisfy any method-entry guarantee. The JSON report records both proof phases under `ZPH2009`. For other traversal patterns, write the invariants at the start of the body.
+
+### Iterating over arrays and spans
+
+Use a by-value `foreach` over an integral array, `Span<T>` or `ReadOnlySpan<T>`, with `var` or the declared element type. The verifier captures the collection once, checks array presence and proves index bounds, initialization and termination. Each iteration reads the current store. An assignment through an alias can affect a later element.
+
+The specification expression `iteration()` gives the number of completed iterations of the nearest enclosing `foreach`. At the loop head it can equal the length. The current element is available only inside the body, including `assert`. See the [event collector](../examples/AgentEvents/Framing.zcs) for a quantified prefix and an early return with an inferred invariant.
+
+```csharp
+[Total, Pure, NoAlloc]
+static verified int CountFailures(System.ReadOnlySpan<int> codes)
+    ensures result >= 0 && result <= codes.Length;
+{
+    int failures = 0;
+    foreach (int code in codes)
+    {
+        invariant failures >= 0 && failures <= iteration();
+        assert code == codes[iteration()];
+        if (code != 0) failures++;
+    }
+    return failures;
+}
+```
+
+### Sums and counts
+
+Use `CountOf(view, value)` for the exact number of occurrences as an `int`. Use `Sum(view)` for the signed `long` mathematical total of integral elements up to 32 bits wide. A .NET view contains at most `int.MaxValue` elements, so every such sum fits. The accumulator in executable C# still needs a suitable type. A checked addition in a narrow variable can fail before it widens.
+
+Both operations are erased. They work in assertions, invariants and postconditions. Use `old(data)` to refer to the initial contents. The [ledger](../examples/AgentAccounting/Ledger.zcs) shows two ways to prove a sum. `Usage` states just the postcondition and lets the verifier infer the completed prefix. `Net` writes out the invariant. The [event collector](../examples/AgentEvents/Framing.zcs) proves the exact newline count as well as a separate property relating zero to the absence of a newline.
+
+```csharp
+[Total, Pure, NoAlloc]
+static verified int CountFailures(System.ReadOnlySpan<byte> status, byte failed)
+    ensures result == CountOf(status, failed);
+{
+    int count = 0;
+    foreach (byte code in status)
+    {
+        if (code == failed) count++;
+    }
+    return count;
+}
+```
+
+For inference use `result == Sum(data)` or `result == CountOf(data, key)` over a direct input or [a slice](../examples/AgentHandoff/Envelope.zcs) and one statement updating a single accumulator. For a loop with other state, supply the prefix equation yourself.
+
+## Buffers and aliasing
+
+Use one-dimensional arrays or `Span<T>` and `ReadOnlySpan<T>` of integral elements. A C# non-nullable annotation alone supplies no proof of array presence. Use `requires data != null;` before reading its length. Bounds use zero-based half-open intervals. `data[^1]` is the last element. `data[^0]` is outside the buffer. A span range creates another view, while an array range creates a copy.
+
+* Array equality tests reference identity. Distinct managed arrays have disjoint elements. Two empty arrays can be disjoint and still reference the same object. Use `Disjoint` for views since slices can partially overlap.
+* `modifies data[a..b];` permits writes inside that entry range on a span. Unlisted storage stays outside the write set. Local fresh arrays have their own write permission. A callee may modify its whole declared region, so prove a stronger postcondition if a caller needs to know which bytes actually change.
+* `borrows data[a..b];` specifies the exact region a span-valued method returns. The verifier checks offset and length, even for slices with identical contents. Use exactly one clause over an input span or view. A borrowed return may narrow a writable span to a read-only one. The returning method has no write permission. The returned view shares the caller's existing storage and permissions. Roslyn still enforces reference lifetimes.
+* `exclusive Span<byte> output` permits writes to the whole output and requires it to be disjoint from every other buffer argument. Empty slices are disjoint. The current exclusive rule requires a common element type. It governs the duration of this call. External aliases and concurrent writers remain the host's responsibility.
+* `Disjoint(a, b)` expresses separation without granting writes. `ReadOnlySpan<T>` forbids writes through that view but a writable alias can still change its contents.
+* `PrefixEquals(destination, old(source))` checks the length and corresponding elements. `AllEqual(data[..n], value)` is a uniform-value predicate. `UnchangedFrom(data, n)` compares the suffix to the entry store.
+* `ForAll(start, end, i => predicate)` quantifies over signed `int` indices in `[start, end)`. An empty range satisfies it.
+* `ForAll(data, value => value >= 0)` and `ForAll(data, (i, value) => value == i)` pass scalar elements to the lambda. Indices start at zero relative to the supplied view. The lambda never captures a span. See [first delimiter](../examples/NativeBuffers/Scanner.zcs).
+* `ForAllPairs(left, right, (x, y) => x != y)` compares **every** left element with **every** right element. The indexed form takes `(i, x, j, y)`, using separate zero-based indices relative to the two views. Lengths can differ. An empty view on either side makes the predicate true. [Batch permissions](../examples/AgentPermissions) shows nested loops and a duplicate search over one view. A counterexample to a directly quantified guarantee can report both positions and their values.
+* `ForAll(old(data), data, (before, after) => after >= before)` requires equal lengths and evaluates the predicate at corresponding positions. The indexed form takes `(i, before, after)`. Either view can be a slice. For a direct destination in a counted loop, Zephyr can infer the paired property over the completed prefix and preservation of the unvisited suffix. The [transcript filter](../examples/NativeBuffers/Transcript.zcs) uses this rule.
+
+Use expression lambdas. These logical expressions appear only in erased specifications. A violated universal property can report `$index` and `$value` or `$left` and `$right` even when the failing element lies beyond the input preview. A failure of length equality alone has no violating element.
+
+See the [buffer examples](../examples/Buffers) for copy, redaction, search, ranges and ownership. [TranscriptFrame](../examples/Buffers/TranscriptFrame.zcs) lends a payload view, updates one byte through it and clears only the payload in a loop. The [verification model](verification.md) describes unsupported constructs and trust assumptions.
+
+### Moves and scoped borrows
+
+The [envelope example](../examples/AgentHandoff/Envelope.zcs) transfers a work buffer, lends the header to a writer and shares the payload with a reader. At the end of the block, the owner can read the header again.
+
+```csharp
+static verified byte Stamp(exclusive System.Span<byte> work)
+    requires work.Length >= 2;
+    ensures result == old(work[1]);
+{
+    move var packet = work;
+    {
+        borrow var header = packet[..1];
+        borrow System.ReadOnlySpan<byte> payload = packet[1..];
+        header[0] = payload[0];
+    }
+    return packet[0];
+}
+```
+
+* `move` initializes one local from an array or span variable of the same type. Every other live buffer binding must be disjoint. The old name becomes unavailable for executable reads until assigned another value. Entry contracts can still refer to the original arguments. Move an outer variable before entering a loop. [Stale use](../examples/Counterexamples/MovedWork.zcs) produces `ZPH2016`.
+* `borrow` binds a span local until the end of its enclosing block. A `Span<T>` needs existing write permission and excludes other access to its region. A `ReadOnlySpan<T>` allows other readers. The checker proves separation of actual cells, slices, bulk copies and call arguments. It permits disjoint updates and rejects [a conflicting write](../examples/Counterexamples/LoanConflict.zcs) with `ZPH2017`.
+* Pass a borrowed view directly to a verified call or use it in place. Reassigning the local, saving a derived view in another variable and returning the loan are disallowed. To return a span, end the scope and use a `borrows` clause on the method.
+
+The syntax requires one initialized local in a block. In ordinary C# put `Move(local);` or `Borrow(local);` immediately after its declaration. The markers disappear during compilation. These rules govern source access within the verified method. A move copies a descriptor at runtime. It cannot invalidate aliases outside the method, erase bytes, guarantee synchronization or constrain the behavior of an ordinary C# caller.
+
+### Bulk operations
+
+The [transcript queue](../examples/Buffers/TranscriptQueue.zcs) compacts overlapping records, clears stale bytes and redacts a slice. Zephyr checks the actual written region against `modifies`, including the following operations.
+
+* `data.Clear()` writes the default value. `data.Fill(value)` writes the supplied scalar throughout the view.
+* [CopyTo](https://learn.microsoft.com/en-us/dotnet/api/system.span-1.copyto?view=net-10.0) requires enough space. The copied prefix equals the original source, even if the destination starts inside it. The suffix keeps its previous contents.
+* [TryCopyTo](https://learn.microsoft.com/en-us/dotnet/api/system.readonlyspan-1.trycopyto?view=net-10.0) returns `false` without writing anything when the destination is short. Otherwise it has the same effect as `CopyTo`. Use it directly in an `if`, local declaration, assignment to a variable, return or standalone statement. Keep mutations out of conditional subexpressions and specifications.
+
+### Stack storage
+
+Use a local declaration such as `Span<byte> scratch = stackalloc byte[size];` outside a loop. [C# stack allocation](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/stackalloc) is compatible with `NoAlloc`. The count must be nonnegative and the byte extent must fit a signed 32-bit integer. The developer remains responsible for keeping allocations within the available stack. The [agent journal](../examples/AgentJournal/Journal.zcs) limits its payload to 512 bytes before allocating two extra bytes for metadata.
+
+An uninitialized span starts with **no readable cells**. An initializer, indexed store, `Clear`, `Fill` or successful copy establishes initialized cells. Slices share that information. A counted loop that assigns `scratch[i]` in its single statement can establish an initialized prefix by induction. A compound assignment or increment needs the old value. Calls to other verified methods require the entire view passed to them to be initialized. Pass only a filled slice when a scratch suffix remains unused.
+
+The [missing status byte](../examples/Counterexamples/UninitializedRecord.zcs) fails with `ZPH2015`. Its witness gives the uninitialized index relative to the view being read or copied.

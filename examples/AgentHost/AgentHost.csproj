@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ZephyrVerifyIL>true</ZephyrVerifyIL>
+    <ZephyrLockFile>$(MSBuildThisFileDirectory)contracts.lock.json</ZephyrLockFile>
+    <ZephyrReportFile>$(ArtifactsPath)/reports/agent-host.json</ZephyrReportFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ZephyrCompile Include="../AgentPolicies/ToolPolicy.zcs" Link="Policies/ToolPolicy.zcs" />
+    <None Update="proposals.jsonl" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Import Project="../../eng/Zephyr.Local.targets" />
+</Project>

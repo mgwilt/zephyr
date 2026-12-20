@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <ProjectReference Include="../../../Analyzers/Zephyr.Analyzers/Zephyr.Analyzers.csproj" />
+    <ProjectReference Include="../../../Contracts/Zephyr.Contracts/Zephyr.Contracts.csproj" />
+    <InternalsVisibleTo Include="Zephyr.Tests" />
+    <InternalsVisibleTo Include="Zephyr.Verification" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,20 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace NativeBuffers;
+
+public static class Transcript
+{
+    // Flatten control bytes in a log record without altering any other byte.
+    [Total, NoAlloc]
+    public static verified void Flatten(Span<byte> record)
+        modifies record;
+        ensures ForAll(old(record), record, (before, after) => after == (before < 32 ? 32 : before));
+    {
+        for (int i = 0; i < record.Length; i++)
+        {
+            record[i] = record[i] < 32 ? (byte)32 : record[i];
+        }
+    }
+}

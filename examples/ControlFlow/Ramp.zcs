@@ -1,0 +1,30 @@
+using Zephyr;
+
+namespace ControlFlow;
+
+public static class Ramp
+{
+    // Move a rollout toward a target using independent increments.
+    [Total, NoAlloc, Pure]
+    public static verified int FinishRollout(int initial, int target)
+        requires 0 <= initial && initial <= target && target <= 100;
+        ensures result == target;
+    {
+        int current = initial;
+        while (current < target)
+        {
+            invariant current >= initial && current <= target;
+            decreases target - current;
+
+            if (target - current >= 10)
+            {
+                current += 10;
+                continue;
+            }
+
+            current++;
+        }
+
+        return current;
+    }
+}

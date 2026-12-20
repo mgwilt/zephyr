@@ -1,0 +1,15 @@
+using System;
+using Zephyr;
+
+namespace AgentUpgrade;
+
+public static class TokenPolicy
+{
+    // The implementation is still safe. Future changes could grant more than is available.
+    [Total, NoAlloc, Pure]
+    public static verified int Grant(int available, int requested)
+        requires available >= 0;
+        requires requested >= 0 && requested <= 1000;
+        ensures result >= 0 && result <= requested;
+        => Math.Min(available, requested);
+}

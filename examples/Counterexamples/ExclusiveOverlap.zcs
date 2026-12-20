@@ -1,0 +1,22 @@
+// Expected ZPH2013
+using System;
+using Zephyr;
+
+namespace Counterexamples;
+
+public static class ExclusiveOverlap
+{
+    static verified void Move(ReadOnlySpan<int> from, exclusive Span<int> to)
+        requires !from.IsEmpty && !to.IsEmpty;
+        ensures to[0] == old(from[0]);
+    {
+        to[0] = from[0];
+    }
+
+    static verified void Reorder(Span<int> data)
+        requires data.Length >= 3;
+        modifies data;
+    {
+        Move(data[..2], data[1..]);
+    }
+}

@@ -1,0 +1,27 @@
+using System;
+using Zephyr;
+
+namespace NativeBuffers;
+
+public static class Records
+{
+    // Signed service statuses must retain their sign when promoted for routing.
+    [Total, NoAlloc, Pure]
+    public static verified int ReadStatus(ReadOnlySpan<short> statuses, int row)
+        requires row >= 0 && row < statuses.Length;
+        ensures result == statuses[row];
+        => statuses[row];
+
+    // Return the previous owner so callers can audit a task handoff.
+    [Total, NoAlloc]
+    public static verified ulong ReplaceOwner(Span<ulong> owners, int row, ulong next)
+        requires row >= 0 && row < owners.Length;
+        modifies owners.Slice(row, 1);
+        ensures result == old(owners[row]);
+        ensures owners[row] == next;
+    {
+        ulong previous = owners[row];
+        owners[row] = next;
+        return previous;
+    }
+}

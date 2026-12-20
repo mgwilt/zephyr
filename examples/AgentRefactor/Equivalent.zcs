@@ -1,0 +1,17 @@
+using Zephyr;
+
+namespace AgentRefactor;
+
+public static class Dispatch
+{
+    // Both workers are legitimate choices for a tie. Existing clients still
+    // depend on stable assignments when the outstanding counts are equal.
+    [Total, Pure, NoAlloc]
+    public static verified int ChooseWorker(int queuedA, int queuedB)
+        requires queuedA >= 0 && queuedB >= 0;
+        ensures result == 0 || result == 1;
+        ensures result == 0 ? queuedA <= queuedB : queuedB <= queuedA;
+    {
+        return queuedB < queuedA ? 1 : 0;
+    }
+}

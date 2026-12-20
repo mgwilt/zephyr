@@ -1,0 +1,7 @@
+// Expected ZPH1012
+namespace Counterexamples;
+
+public static class RecursiveModel
+{
+    public static model bool Eligible(int revision) => Eligible(revision);
+}

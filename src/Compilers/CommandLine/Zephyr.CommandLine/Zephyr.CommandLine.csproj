@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>zephyr</AssemblyName>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>zephyr</ToolCommandName>
+    <PackageId>Zephyr.CommandLine</PackageId>
+    <Description>Compiler and verifier for Zephyr C#.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Verification/Zephyr.Verification/Zephyr.Verification.csproj" />
+    <ProjectReference Include="../../Proofs/Zephyr.ProofChecking/Zephyr.ProofChecking.csproj" />
+    <ProjectReference Include="../../../Tools/Zephyr.LanguageServer/Zephyr.LanguageServer.csproj" />
+    <InternalsVisibleTo Include="Zephyr.IntegrationTests" />
+  </ItemGroup>
+  <!-- The launcher must observe builds where only a dependency changed. -->
+  <Target Name="RecordZephyrBuild" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Touch Files="$(IntermediateOutputPath)zephyr.build" AlwaysCreate="true" />
+  </Target>
+</Project>

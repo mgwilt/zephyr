@@ -1,0 +1,119 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentLeases.Work.CanClaim(AgentLeases.Lease, long, uint, bool)",
+      "signature": "public static bool AgentLeases.Work.CanClaim(AgentLeases.Lease lease, long worker, uint expected, bool approved)",
+      "contracts": [
+        "Model",
+        "Verified",
+        "enum AgentLeases.Phase : byte { Completed = 2, Running = 1, Waiting = 0 }",
+        "readonly record struct AgentLeases.Lease(long Owner, uint Generation, ushort Attempts, AgentLeases.Phase State, bool Charged)",
+        "global::Zephyr.Contract.RequiresRefinement(lease, global::AgentLeases.Work.Valid(lease))",
+        "model => approved && worker != 0 && lease.State == Phase.Waiting && lease.Generation == expected && expected != uint.MaxValue && lease.Attempts != ushort.MaxValue"
+      ],
+      "contractHash": "19926e0e7273db83d38f43533d81e7ce3225a44b6d19f271a227ee993c234273"
+    },
+    {
+      "method": "AgentLeases.Work.Claim(AgentLeases.Lease, long, uint, bool)",
+      "signature": "private static AgentLeases.Lease AgentLeases.Work.Claim(AgentLeases.Lease lease, long worker, uint expected, bool approved)",
+      "contracts": [
+        "CheckedEntryPoint",
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "enum AgentLeases.Phase : byte { Completed = 2, Running = 1, Waiting = 0 }",
+        "readonly record struct AgentLeases.Lease(long Owner, uint Generation, ushort Attempts, AgentLeases.Phase State, bool Charged)",
+        "global::Zephyr.Contract.RequiresRefinement(lease, global::AgentLeases.Work.Valid(lease))",
+        "global::Zephyr.Contract.Ensures(global::AgentLeases.Work.Valid(global::Zephyr.Contract.Result<Lease>()))",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<Lease>() != lease) == CanClaim(lease, worker, expected, approved))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<Lease>() == lease || global::Zephyr.Contract.Result<Lease>() == new Lease(worker, expected + 1, (ushort)(lease.Attempts + 1), Phase.Running, false))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<Lease>().Generation >= lease.Generation)"
+      ],
+      "contractHash": "c90e4111fd592021cb1c8068e2d8d497ec7f6cd71004b77611bd525cae80b1f6"
+    },
+    {
+      "method": "AgentLeases.Work.Finish(AgentLeases.Lease, long, uint, bool)",
+      "signature": "private static AgentLeases.Lease AgentLeases.Work.Finish(AgentLeases.Lease lease, long worker, uint generation, bool success)",
+      "contracts": [
+        "CheckedEntryPoint",
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "enum AgentLeases.Phase : byte { Completed = 2, Running = 1, Waiting = 0 }",
+        "readonly record struct AgentLeases.Lease(long Owner, uint Generation, ushort Attempts, AgentLeases.Phase State, bool Charged)",
+        "global::Zephyr.Contract.RequiresRefinement(lease, global::AgentLeases.Work.Valid(lease))",
+        "global::Zephyr.Contract.Ensures(global::AgentLeases.Work.Valid(global::Zephyr.Contract.Result<Lease>()))",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<Lease>() != lease) == Owns(lease, worker, generation))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<Lease>().Charged == (lease.Charged || (success && Owns(lease, worker, generation))))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<Lease>().Generation == lease.Generation && global::Zephyr.Contract.Result<Lease>().Attempts == lease.Attempts)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<Lease>() == lease || (global::Zephyr.Contract.Result<Lease>().Owner == 0 && global::Zephyr.Contract.Result<Lease>().State == (success ? Phase.Completed : Phase.Waiting)))"
+      ],
+      "contractHash": "4cc0544ff159cefb9769436910aba016d900ecdf89bd9cec2ed7e71a952a3e8e"
+    },
+    {
+      "method": "AgentLeases.Work.Owns(AgentLeases.Lease, long, uint)",
+      "signature": "public static bool AgentLeases.Work.Owns(AgentLeases.Lease lease, long worker, uint generation)",
+      "contracts": [
+        "Model",
+        "Verified",
+        "enum AgentLeases.Phase : byte { Completed = 2, Running = 1, Waiting = 0 }",
+        "readonly record struct AgentLeases.Lease(long Owner, uint Generation, ushort Attempts, AgentLeases.Phase State, bool Charged)",
+        "global::Zephyr.Contract.RequiresRefinement(lease, global::AgentLeases.Work.Valid(lease))",
+        "model => lease.State == Phase.Running && lease.Owner == worker && lease.Generation == generation"
+      ],
+      "contractHash": "b8f17ae08274d71794345fcc364486258680e2197c24ca904a1c65d28b28420e"
+    },
+    {
+      "method": "AgentLeases.Work.Restart(AgentLeases.Lease, long, uint, bool)",
+      "signature": "private static AgentLeases.Lease AgentLeases.Work.Restart(AgentLeases.Lease lease, long worker, uint generation, bool approved)",
+      "contracts": [
+        "CheckedEntryPoint",
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "enum AgentLeases.Phase : byte { Completed = 2, Running = 1, Waiting = 0 }",
+        "readonly record struct AgentLeases.Lease(long Owner, uint Generation, ushort Attempts, AgentLeases.Phase State, bool Charged)",
+        "global::Zephyr.Contract.RequiresRefinement(lease, global::AgentLeases.Work.Valid(lease))",
+        "global::Zephyr.Contract.Ensures(global::AgentLeases.Work.Valid(global::Zephyr.Contract.Result<Lease>()))",
+        "global::Zephyr.Contract.Requires(approved && Owns(lease, worker, generation))",
+        "global::Zephyr.Contract.Requires(generation < uint.MaxValue && lease.Attempts < ushort.MaxValue)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<Lease>() == (lease with { Generation = generation + 1, Attempts = (ushort)(lease.Attempts + 1) }))",
+        "global::Zephyr.Contract.Ensures(!Owns(global::Zephyr.Contract.Result<Lease>(), worker, generation))"
+      ],
+      "contractHash": "83ecc30c669055b487d4d7206458ecbc92121920cb328aff0d2da3978e74c023"
+    },
+    {
+      "method": "AgentLeases.Work.Retry(AgentLeases.Lease)",
+      "signature": "private static bool AgentLeases.Work.Retry(AgentLeases.Lease lease)",
+      "contracts": [
+        "CheckedEntryPoint",
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "enum AgentLeases.Phase : byte { Completed = 2, Running = 1, Waiting = 0 }",
+        "readonly record struct AgentLeases.Lease(long Owner, uint Generation, ushort Attempts, AgentLeases.Phase State, bool Charged)",
+        "global::Zephyr.Contract.RequiresRefinement(lease, global::AgentLeases.Work.Valid(lease))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == (lease.State == Phase.Waiting && lease.Attempts > 0 && lease.Attempts < ushort.MaxValue && lease.Generation < uint.MaxValue))"
+      ],
+      "contractHash": "57fdd419628335f11cd594667fbcb1aa5c70eb12d60f296f52cfb60f0a812cf1"
+    },
+    {
+      "method": "AgentLeases.Work.Valid(AgentLeases.Lease)",
+      "signature": "public static bool AgentLeases.Work.Valid(AgentLeases.Lease lease)",
+      "contracts": [
+        "Model",
+        "Refinement",
+        "Verified",
+        "enum AgentLeases.Phase : byte { Completed = 2, Running = 1, Waiting = 0 }",
+        "readonly record struct AgentLeases.Lease(long Owner, uint Generation, ushort Attempts, AgentLeases.Phase State, bool Charged)",
+        "model => lease.State is Phase.Waiting or Phase.Running or Phase.Completed && (lease.Owner != 0) == (lease.State == Phase.Running) && (lease.State == Phase.Waiting || lease.Attempts != 0) && lease.Charged == (lease.State == Phase.Completed)"
+      ],
+      "contractHash": "e3d37d347d12deebe50e6cc448f8f7ae49ad46ff67ce538f0a4dbab96e63f283"
+    }
+  ]
+}

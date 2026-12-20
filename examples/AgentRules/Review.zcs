@@ -1,0 +1,36 @@
+using Zephyr;
+
+namespace AgentRules;
+
+public static partial class Review
+{
+    // The approval belongs to a particular revision of the workspace.
+    public static model bool Current(int reviewed, int head)
+        => reviewed == head;
+
+    public static model bool Eligible(int reviewed, int head, bool checksPassed, bool approved, bool dryRun)
+        => Current(reviewed, head) && checksPassed && approved && !dryRun;
+
+    // A user interface can explain this decision before attempting a write.
+    [Total, Pure, NoAlloc]
+    public static verified bool Preview(int reviewed, int head, bool checksPassed, bool approved, bool dryRun)
+        ensures result == Eligible(reviewed, head, checksPassed, approved, dryRun);
+    {
+        if (dryRun || !checksPassed || !approved)
+        {
+            return false;
+        }
+
+        return head == reviewed;
+    }
+
+    // The host supplies its latest observation again. Publish the change with
+    // a compare-and-swap outside the kernel so a newer edit is never overwritten.
+    [Total, Pure, NoAlloc, CheckedEntryPoint]
+    private static verified int NextRevision(int reviewed, int head, bool checksPassed, bool approved, bool dryRun)
+        requires Eligible(reviewed, head, checksPassed, approved, dryRun);
+        requires head >= 0 && head < int.MaxValue;
+        ensures result == reviewed + 1;
+        ensures result > head;
+        => head + 1;
+}

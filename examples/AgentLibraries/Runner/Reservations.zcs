@@ -1,0 +1,20 @@
+using AgentPolicy;
+using Zephyr;
+
+namespace AgentRunner;
+
+public static class Reservations
+{
+    [Total, Pure, NoAlloc]
+    public static verified ToolBudget.Balance Reserve(bool approved, ToolBudget.Balance remaining, int requested)
+        ensures result >= 0 && result <= remaining;
+        ensures result == (ToolBudget.CanRun(approved, remaining, requested) ? remaining - requested : remaining);
+    {
+        if (!ToolBudget.CanRun(approved, remaining, requested))
+        {
+            return remaining;
+        }
+
+        return ToolBudget.Debit(approved, remaining, requested);
+    }
+}

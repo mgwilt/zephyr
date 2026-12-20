@@ -1,0 +1,30 @@
+using System;
+using Zephyr;
+
+namespace AgentPolicies;
+
+public static class ContextBudget
+{
+    [Total, NoAlloc, Pure]
+    public static verified int Available(int window, int prompt, int outputReserve)
+        requires window > 0;
+        requires prompt >= 0 && prompt <= window;
+        requires outputReserve >= 0 && outputReserve <= window - prompt;
+        ensures result >= 0;
+        ensures (long)result + prompt + outputReserve == window;
+        => checked(window - prompt - outputReserve);
+
+    // Charge a retrieved document only for the space that is actually available.
+    [Total, NoAlloc, Pure]
+    public static verified int Admit(int window, int prompt, int outputReserve, int document)
+        requires window > 0 && prompt >= 0 && prompt <= window;
+        requires outputReserve >= 0 && outputReserve <= window - prompt;
+        requires document >= 0;
+        ensures result >= 0 && result <= document;
+        ensures (long)result + prompt + outputReserve <= window;
+        ensures result == document || (long)result + prompt + outputReserve == window;
+    {
+        int available = Available(window, prompt, outputReserve);
+        return Math.Min(document, available);
+    }
+}

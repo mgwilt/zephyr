@@ -1,0 +1,25 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace NativeBuffers;
+
+public static class Scanner
+{
+    // Find the first delimiter before cutting a transcript into records.
+    [Total, NoAlloc, Pure]
+    public static verified int FirstMarker(ReadOnlySpan<byte> message, byte marker)
+        ensures result == -1 || result >= 0 && result < message.Length && message[result] == marker;
+        ensures ForAll(message[..(result == -1 ? message.Length : result)], value => value != marker);
+    {
+        for (int i = 0; i < message.Length; i++)
+        {
+            if (message[i] == marker)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+}

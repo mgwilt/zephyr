@@ -1,0 +1,18 @@
+// Expected ZPH2002
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Counterexamples;
+
+public static class BadDelegation
+{
+    static verified int Charge(int credits, int cost)
+        requires cost >= 0 && cost <= credits;
+        ensures result >= 0;
+        => credits - cost;
+
+    static verified int Delegate(int credits, int requested)
+        requires credits >= 0 && requested >= 0;
+        => Charge(credits, requested);
+}

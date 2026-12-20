@@ -1,0 +1,14 @@
+// Expected ZPH2014
+using System;
+using Zephyr;
+
+namespace Counterexamples;
+
+public static class WrongBorrow
+{
+    [Pure, Total]
+    public static verified ReadOnlySpan<byte> Body(ReadOnlySpan<byte> message)
+        requires message.Length >= 2;
+        borrows message[1..];
+        => message[..^1];
+}

@@ -1,0 +1,11 @@
+// Expected ZPH2001
+namespace Counterexamples;
+
+public static class DeniedCharge
+{
+    public static verified (bool Run, int Charge) Plan((bool Approved, int Estimate) call)
+        requires call.Estimate > 0;
+        ensures result.Run == call.Approved;
+        ensures result.Run || result.Charge == 0;
+        => (call.Approved, call.Estimate); // A denied request still charges the estimate.
+}

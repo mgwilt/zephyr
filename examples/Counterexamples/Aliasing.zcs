@@ -1,0 +1,26 @@
+// Expected ZPH2002
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Counterexamples;
+
+public static class Aliasing
+{
+    static verified void Transform(ReadOnlySpan<byte> input, Span<byte> output)
+        requires Disjoint(input, output);
+        modifies output;
+    {
+        if (input.Length > 0 && output.Length > 0)
+        {
+            output[0] = input[0];
+        }
+    }
+
+    static verified void Reuse(Span<byte> data)
+        requires data.Length >= 3;
+        modifies data;
+    {
+        Transform(data.Slice(0, 2), data.Slice(1, 2));
+    }
+}

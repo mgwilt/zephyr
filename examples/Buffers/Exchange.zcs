@@ -1,0 +1,28 @@
+using System;
+using Zephyr;
+
+namespace Buffers;
+
+public static partial class Exchange
+{
+    [CheckedEntryPoint, Total, NoAlloc]
+    private static verified void Swap(exclusive scoped Span<int> left, exclusive scoped Span<int> right)
+        requires left.Length > 0 && right.Length > 0;
+        ensures left[0] == old(right[0]);
+        ensures right[0] == old(left[0]);
+    {
+        int first = left[0];
+        left[0] = right[0];
+        right[0] = first;
+    }
+
+    [Total, NoAlloc]
+    public static verified void SwapTopTwo(Span<int> queue)
+        requires queue.Length >= 2;
+        modifies queue[..2];
+        ensures queue[0] == old(queue[1]);
+        ensures queue[1] == old(queue[0]);
+    {
+        Swap(queue[..1], queue[1..2]);
+    }
+}

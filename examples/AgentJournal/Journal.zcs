@@ -1,0 +1,27 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentJournal;
+
+public static partial class Journal
+{
+    // A record consists of a tool ID, an opaque payload, and a final status.
+    // Readers already know the payload length. The spans may share storage.
+    [CheckedEntryPoint, Total, NoAlloc]
+    private static verified bool TryStage(byte tool, ReadOnlySpan<byte> payload, byte status, Span<byte> output)
+        requires payload.Length <= 512;
+        modifies output;
+        ensures result == (output.Length >= payload.Length + 2);
+        ensures !result || output[0] == tool;
+        ensures !result || PrefixEquals(output[1..], old(payload));
+        ensures !result || output[payload.Length + 1] == status;
+        ensures UnchangedFrom(output, result ? payload.Length + 2 : 0);
+    {
+        Span<byte> record = stackalloc byte[payload.Length + 2];
+        record[0] = tool;
+        payload.CopyTo(record[1..]);
+        record[^1] = status;
+        return record.TryCopyTo(output);
+    }
+}

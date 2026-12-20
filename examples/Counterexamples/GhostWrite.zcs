@@ -1,0 +1,12 @@
+// Expected ZPH2018
+namespace Counterexamples;
+
+public static class GhostWrite
+{
+    public static verified int Estimate(int cost)
+    {
+        ghost var saved = cost;
+        saved = 0; // Executable writes cannot target a proof-only variable.
+        return cost;
+    }
+}

@@ -1,0 +1,24 @@
+using Zephyr;
+
+namespace ControlFlow;
+
+public static class Deduplication
+{
+    // A merge job repeatedly halves a positive workload until a single batch remains.
+    [Total, NoAlloc, Pure]
+    public static verified int MergePasses(int batches)
+        requires batches > 0;
+        decreases batches;
+        ensures result >= 0;
+        ensures result < batches;
+        ensures (result == 0) == (batches == 1);
+    {
+        if (batches == 1)
+        {
+            return 0;
+        }
+
+        int next = batches / 2 + batches % 2;
+        return checked(1 + MergePasses(next));
+    }
+}

@@ -1,0 +1,18 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Buffers;
+
+public static partial class Copy
+{
+    [Total, NoAlloc]
+    public static verified void DuplicateFirstHalf(Span<byte> storage, int count)
+        requires count >= 0 && count <= storage.Length / 2;
+        modifies storage;
+        ensures PrefixEquals(storage.Slice(count, count), old(storage).Slice(0, count));
+        ensures UnchangedFrom(storage, count + count);
+    {
+        CopyPrefix(storage.Slice(0, count), storage.Slice(count, count));
+    }
+}

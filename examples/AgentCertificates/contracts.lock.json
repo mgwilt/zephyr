@@ -1,0 +1,20 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentCertificates.PatchGate.TryClaim(System.Span<byte>, uint, uint, byte, byte)",
+      "signature": "public static bool AgentCertificates.PatchGate.TryClaim(System.Span<byte> review, uint approvedRevision, uint currentRevision, byte allowedChanges, byte requestedChanges)",
+      "contracts": [
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(review.Length >= 1)",
+        "global::Zephyr.Contract.Modifies(review[..1])",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == (global::Zephyr.Contract.Old(review[0]) == 0 && approvedRevision == currentRevision && requestedChanges != 0 && (requestedChanges & allowedChanges) == requestedChanges))",
+        "global::Zephyr.Contract.Ensures(review[0] == (global::Zephyr.Contract.Result<bool>() ? (byte)1 : global::Zephyr.Contract.Old(review[0])))",
+        "global::Zephyr.Contract.Ensures(UnchangedFrom(review, 1))"
+      ],
+      "contractHash": "752e8efe1a9db1075888daf466cb8c3ff502833e30680227d607eb0a824ea869"
+    }
+  ]
+}

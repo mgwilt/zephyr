@@ -1,0 +1,104 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentAllowance.Budget.Grant(int, int, int)",
+      "signature": "private static int AgentAllowance.Budget.Grant(int budget, int spent, int requested)",
+      "contracts": [
+        "CheckedEntryPoint",
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.RequiresRefinement(budget, global::AgentAllowance.Budget.Tokens(budget))",
+        "global::Zephyr.Contract.RequiresRefinement(spent, global::AgentAllowance.Budget.Within(spent, budget))",
+        "global::Zephyr.Contract.RequiresRefinement(requested, global::AgentAllowance.Budget.Tokens(requested))",
+        "global::Zephyr.Contract.Ensures(global::AgentAllowance.Budget.Within(global::Zephyr.Contract.Result<int>(), budget))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == Math.Min(requested, budget - spent))"
+      ],
+      "contractHash": "d741fde548101f1530b34e6d40b14cfea9eb685b7fa77f66391eb4a3831eac8b"
+    },
+    {
+      "method": "AgentAllowance.Budget.Next(System.ReadOnlySpan<byte>, int, int)",
+      "signature": "private static int AgentAllowance.Budget.Next(System.ReadOnlySpan<byte> queue, int start, int slots)",
+      "contracts": [
+        "CheckedEntryPoint",
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.RequiresRefinement(start, global::AgentAllowance.Budget.Within(start, queue.Length))",
+        "global::Zephyr.Contract.RequiresRefinement(slots, global::AgentAllowance.Budget.Tokens(slots))",
+        "global::Zephyr.Contract.Ensures(global::AgentAllowance.Budget.Within(global::Zephyr.Contract.Result<int>(), queue.Length))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() >= start && global::Zephyr.Contract.Result<int>() - start <= slots)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<int>() == start) == (start == queue.Length || slots == 0))"
+      ],
+      "contractHash": "fd7984ce7405e593268515b92be604256f4ba1899d190e770a8ee45d0157003f"
+    },
+    {
+      "method": "AgentAllowance.Budget.Remaining(int, int)",
+      "signature": "private static int AgentAllowance.Budget.Remaining(int budget, int spent)",
+      "contracts": [
+        "CheckedEntryPoint",
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.RequiresRefinement(budget, global::AgentAllowance.Budget.Tokens(budget))",
+        "global::Zephyr.Contract.RequiresRefinement(spent, global::AgentAllowance.Budget.Within(spent, budget))",
+        "global::Zephyr.Contract.Ensures(global::AgentAllowance.Budget.Within(global::Zephyr.Contract.Result<int>(), budget))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == budget - spent)"
+      ],
+      "contractHash": "94d4a57765a1178a0744c3ed2859ac1afdcb33aa6c9c91310f8c639a99d687fd"
+    },
+    {
+      "method": "AgentAllowance.Budget.Take(System.ReadOnlySpan<byte>, int, int)",
+      "signature": "private static int AgentAllowance.Budget.Take(System.ReadOnlySpan<byte> queue, int start, int slots)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.RequiresRefinement(start, global::AgentAllowance.Budget.Within(start, queue.Length))",
+        "global::Zephyr.Contract.RequiresRefinement(slots, global::AgentAllowance.Budget.Tokens(slots))",
+        "global::Zephyr.Contract.Ensures(global::AgentAllowance.Budget.Window(global::Zephyr.Contract.Result<int>(), start, queue.Length))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() <= slots)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<int>() == 0) == (start == queue.Length || slots == 0))"
+      ],
+      "contractHash": "51f7e2040a806fbbaa74b3fa78c9b9efdf52959706fd8f9caded030734670393"
+    },
+    {
+      "method": "AgentAllowance.Budget.Tokens(int)",
+      "signature": "public static bool AgentAllowance.Budget.Tokens(int value)",
+      "contracts": [
+        "Model",
+        "Refinement",
+        "Verified",
+        "model => value >= 0 && value <= 1_000_000"
+      ],
+      "contractHash": "b876b71cf0e7482bc75797569929d4b26926ec1d5480d163b2a58308949d65ad"
+    },
+    {
+      "method": "AgentAllowance.Budget.Window(int, int, int)",
+      "signature": "public static bool AgentAllowance.Budget.Window(int count, int start, int length)",
+      "contracts": [
+        "Model",
+        "Refinement",
+        "Verified",
+        "model => start >= 0 && start <= length && count >= 0 && count <= length - start"
+      ],
+      "contractHash": "2dd4dbb168c5f81516097fc431c8c10b66f857119f7c90eb5f1caa90f8d60e5e"
+    },
+    {
+      "method": "AgentAllowance.Budget.Within(int, int)",
+      "signature": "public static bool AgentAllowance.Budget.Within(int value, int limit)",
+      "contracts": [
+        "Model",
+        "Refinement",
+        "Verified",
+        "model => value >= 0 && value <= limit"
+      ],
+      "contractHash": "8555e573592650d3402e11efda198a51dd64c8ffe635646be0839b10317c2700"
+    }
+  ]
+}

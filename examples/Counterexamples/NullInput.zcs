@@ -1,0 +1,11 @@
+// Expected ZPH2006
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Counterexamples;
+
+public static class NullInput
+{
+    static verified int Count(int[] ids) => ids.Length;
+}
