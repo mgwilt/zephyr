@@ -18,9 +18,10 @@ internal static class Help
         zephyr lower INPUT.zcs [-o OUT.cs]    Inspect generated C# without verifying
         zephyr explain CODE                   Describe a diagnostic
 
-        --format text|json|sarif     Choose diagnostic output (default text)
+        --format text|json|agent|sarif
+                                     Use agent for compact JSON with witnesses (default text)
         --json                       Shorthand for --format json
-        --report FILE                Also save a machine-readable JSON report
+        --report FILE                Also save the full JSON report, including all obligations
         --lock FILE                  Require the reviewed surface (on BEFORE for refine)
         --evidence FILE              Save solver inputs and input hashes on success
         --certificate FILE           Require a checked bit-vector proof for every query in --evidence

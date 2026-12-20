@@ -45,6 +45,8 @@ Use `build.cmd` on Windows. The launcher `./zephyr` builds the Release tool as n
 
 ## Review an agent's change
 
+Point a coding agent at the [Zephyr C# skill](skills/zephyr-csharp/SKILL.md). Use [`--format agent`](docs/agents.md#request-a-compact-result) for a compact JSON response with input witnesses and `--report FILE` to retain every proof obligation for review.
+
 The [budget exercise](examples/AgentWorkflow/TASK.md) includes three proposed edits and a [stale DLL](examples/AgentWorkflow/TASK.md#check-the-dll-that-will-ship) with an outdated public guard. Run these individually. The first two commands intentionally return exit code 1.
 
 ```sh

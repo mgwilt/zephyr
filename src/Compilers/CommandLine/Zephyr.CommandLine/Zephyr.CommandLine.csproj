@@ -9,6 +9,7 @@
     <Description>Compiler and verifier for Zephyr C#.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../Tools/Shared/AgentReport.cs" Link="Shared/AgentReport.cs" />
     <ProjectReference Include="../../Verification/Zephyr.Verification/Zephyr.Verification.csproj" />
     <ProjectReference Include="../../Proofs/Zephyr.ProofChecking/Zephyr.ProofChecking.csproj" />
     <ProjectReference Include="../../../Tools/Zephyr.LanguageServer/Zephyr.LanguageServer.csproj" />

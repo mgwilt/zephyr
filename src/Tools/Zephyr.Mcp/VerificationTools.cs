@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using ModelContextProtocol.Protocol;
 using Zephyr.CSharp;
 using Zephyr.Native;
+using Zephyr.Tools;
 using Zephyr.Verification;
 
 namespace Zephyr.Mcp;
@@ -39,7 +40,8 @@ internal sealed class VerificationTools : IDisposable
         [Description("Also check native output in memory for linux-arm64, osx-arm64 or linux-x64. Includes CIL.")] string? nativeTarget = null,
         [Description("Return individual checks, layers and original source locations.")] bool includeObligations = false,
         [Description("Validate a standalone Linux command for a Linux nativeTarget. Requires a total byte Main(ReadOnlySpan<byte>).")]
-        bool nativeExecutable = false) =>
+        bool nativeExecutable = false,
+        [Description("Use checked integral arithmetic by default, as with --checked.")] bool checkedArithmetic = false) =>
         RunAsync(token =>
         {
             var options = new VerificationOptions
@@ -50,12 +52,7 @@ internal sealed class VerificationTools : IDisposable
                 NativeTarget = nativeTarget == null ? null : NativeTargets.Parse(nativeTarget)
             };
             ContractLock? baseline = ReadLock(contractLock);
-            VerificationResult result = _edits.Verify(Compile(sources), options, token);
-            if (baseline != null)
-            {
-                result = baseline.Enforce(result);
-            }
-
+            VerificationResult result = _edits.Verify(Compile(sources, checkedArithmetic), options, baseline, token);
             string target = options.NativeTarget is { } platform ? NativeTargets.VerificationLayers(platform) :
                 checkIl ? "csharp+cil" : "csharp";
             return Report(result, target, options.NativeTarget, includeObligations);
@@ -64,9 +61,17 @@ internal sealed class VerificationTools : IDisposable
     [Description("Check whether two complete sets of methods have identical contracts, return values and memory effects. " +
         "Use the reviewed implementation as baseline. Both revisions must fit the CIL subset.")]
     public Task<CallToolResult> CompareAsync(VirtualSource[] baseline, VirtualSource[] candidate,
-        CancellationToken cancellationToken) =>
-        RunAsync(token => Report(new ZephyrVerifier().Compare(Compile(baseline), Compile(candidate),
-            new VerificationOptions { RequireAll = true }, token), "equivalence"), cancellationToken);
+        CancellationToken cancellationToken,
+        [Description("Optional reviewed lock for the unchanged interface.")] JsonElement? contractLock = null,
+        [Description("Use checked integral arithmetic by default on both sides.")] bool checkedArithmetic = false,
+        [Description("Include individual candidate and comparison obligations.")] bool includeObligations = false) =>
+        RunAsync(token =>
+        {
+            ContractLock? reviewed = ReadLock(contractLock);
+            VerificationResult comparison = new ZephyrVerifier().Compare(Compile(baseline, checkedArithmetic),
+                Compile(candidate, checkedArithmetic), new VerificationOptions { RequireAll = true }, token);
+            return Report(reviewed?.Enforce(comparison) ?? comparison, "equivalence", includeObligations: includeObligations);
+        }, cancellationToken);
 
     [Description("Prove a proposed contract change preserves previously valid calls, guarantees and effects. " +
         "Supply both complete source sets. An allowed outcome witness describes what the new contract permits.")]
@@ -74,10 +79,16 @@ internal sealed class VerificationTools : IDisposable
         CancellationToken cancellationToken,
         [Description("Optional reviewed zephyr.contracts/v1 object checked against the baseline.")] JsonElement? contractLock = null,
         [Description("Check the candidate's emitted CIL too.")] bool checkIl = false,
-        [Description("Return individual checks including refinement obligations.")] bool includeObligations = false) =>
-        RunAsync(token => Report(new ZephyrVerifier().Refine(Compile(baseline), Compile(candidate),
-            new VerificationOptions { RequireAll = true, CheckIntermediateLanguage = checkIl }, ReadLock(contractLock), token),
-            checkIl ? "refinement+cil" : "refinement", includeObligations: includeObligations), cancellationToken);
+        [Description("Return individual checks including refinement obligations.")] bool includeObligations = false,
+        [Description("Use checked integral arithmetic by default on both sides.")] bool checkedArithmetic = false) =>
+        RunAsync(token =>
+        {
+            ContractLock? reviewed = ReadLock(contractLock);
+            VerificationResult refinement = new ZephyrVerifier().Refine(Compile(baseline, checkedArithmetic),
+                Compile(candidate, checkedArithmetic), new VerificationOptions { RequireAll = true, CheckIntermediateLanguage = checkIl },
+                reviewed, token);
+            return Report(refinement, checkIl ? "refinement+cil" : "refinement", includeObligations: includeObligations);
+        }, cancellationToken);
 
     private static ContractLock? ReadLock(JsonElement? contractLock)
     {
@@ -94,10 +105,12 @@ internal sealed class VerificationTools : IDisposable
 
     [Description("Extract a candidate contract lock from a verified source set for independent review. " +
         "Never replace a reviewed lock with one derived from an unreviewed edit.")]
-    public Task<CallToolResult> ContractsAsync(VirtualSource[] sources, CancellationToken cancellationToken) =>
+    public Task<CallToolResult> ContractsAsync(VirtualSource[] sources, CancellationToken cancellationToken,
+        [Description("Use checked integral arithmetic by default, as with --checked.")] bool checkedArithmetic = false) =>
         RunAsync(token =>
         {
-            VerificationResult result = _edits.Verify(Compile(sources), new VerificationOptions { RequireAll = true }, token);
+            VerificationResult result = new ZephyrVerifier().Verify(Compile(sources, checkedArithmetic),
+                new VerificationOptions { RequireAll = true }, token);
             return result.Success ? Response(new { success = true, contractLock = ContractLock.Create(result) })
                 : Report(result, "csharp");
         }, cancellationToken);
@@ -116,7 +129,7 @@ internal sealed class VerificationTools : IDisposable
         }
     }
 
-    private static ZephyrCompilation Compile(VirtualSource[] sources)
+    private static ZephyrCompilation Compile(VirtualSource[] sources, bool checkedArithmetic)
     {
         const int MaxCharacters = 512 * 1024;
         if (sources == null || sources.Length is < 1 or > 32)
@@ -147,7 +160,8 @@ internal sealed class VerificationTools : IDisposable
             documents.Add(SourceDocument.Parse(source.Path, source.Text));
         }
 
-        return ZephyrCompilation.Create(documents.OrderBy(d => d.Path, StringComparer.Ordinal));
+        return ZephyrCompilation.Create(documents.OrderBy(d => d.Path, StringComparer.Ordinal),
+            options: ZephyrCompilation.CreateOptions(checkOverflow: checkedArithmetic));
     }
 
     private async Task<CallToolResult> RunAsync(Func<CancellationToken, CallToolResult> operation, CancellationToken caller)
@@ -174,35 +188,8 @@ internal sealed class VerificationTools : IDisposable
     }
 
     private static CallToolResult Report(VerificationResult result, string target,
-        NativeTarget? nativeTarget = null, bool includeObligations = false) => Response(new
-        {
-            schema = "zephyr.agent/v1",
-            result.Success,
-            target,
-            nativeTarget = nativeTarget?.ToString(),
-            nativeObjectSha256 = result.NativeObject?.EntryPoint == null ? result.NativeObject?.Sha256 : null,
-            nativeExecutableSha256 = result.NativeObject?.EntryPoint != null ? result.NativeObject.Sha256 : null,
-            nativeEntryPoint = result.NativeObject?.EntryPoint,
-            nativeSymbols = result.NativeObject?.Symbols,
-            result.Diagnostics,
-            methods = result.Methods.Select(m => new
-            {
-                m.Method,
-                m.Location,
-                m.IsLemma,
-                m.Verified,
-                m.Reused,
-                m.ContractHash,
-                m.ReviewedChange,
-                m.Dependencies,
-                m.CilSha256,
-                m.GuardSha256,
-                m.Arm64Sha256,
-                m.X64Sha256,
-                checks = includeObligations ? m.Obligations.AsEnumerable() : null,
-                obligations = m.Obligations.Length
-            })
-        });
+        NativeTarget? nativeTarget = null, bool includeObligations = false) =>
+        Response(AgentReport.Create(result, target, nativeTarget, includeObligations));
 
     private static CallToolResult Invalid(string message) => Response(new { success = false, error = message }, isError: true);
 

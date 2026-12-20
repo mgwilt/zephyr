@@ -11,8 +11,10 @@ namespace Zephyr.IntegrationTests;
 
 public sealed class WatchTests : CliFixture
 {
-    [Fact]
-    public async Task ReportsInputLossAndRecoversEvenWhenRestoredContentIsIdentical()
+    [Theory]
+    [InlineData("json", "zephyr.verification/v1")]
+    [InlineData("agent", "zephyr.agent/v1")]
+    public async Task ReportsInputLossAndRecoversEvenWhenRestoredContentIsIdentical(string format, string schema)
     {
         string source = FilePath("test.zcs");
         string report = FilePath("result.json");
@@ -24,12 +26,13 @@ public sealed class WatchTests : CliFixture
         using var output = new JsonLines();
         using var error = new StringWriter();
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(45));
-        Task<int> watch = Program.RunAsync(["watch", source, "--json", "--report", report, "--lock", baseline],
+        Task<int> watch = Program.RunAsync(["watch", source, "--format", format, "--report", report, "--lock", baseline],
             output, error, stop.Token);
 
         async Task Expect(string? diagnostic = null)
         {
             JsonElement result = await output.ReceiveAsync(stop.Token);
+            Assert.Equal(schema, result.GetProperty("schema").GetString());
             Assert.Equal(diagnostic == null, result.GetProperty("success").GetBoolean());
             Assert.Equal(diagnostic == null, JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(report))
                 .GetProperty("success").GetBoolean());

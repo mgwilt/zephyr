@@ -150,9 +150,9 @@ internal sealed record CommandOptions
             }
         }
 
-        if (result.Format is not ("text" or "json" or "sarif"))
+        if (result.Format is not ("text" or "json" or "agent" or "sarif"))
         {
-            throw new ArgumentException("Choose text, json or sarif for --format.");
+            throw new ArgumentException("Choose text, json, agent or sarif for --format.");
         }
 
         if (result.Certificate != null)

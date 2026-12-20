@@ -1,0 +1,4 @@
+interface:
+  display_name: "Zephyr for C#"
+  short_description: "Verify and repair C# under reviewed Zephyr contracts"
+  default_prompt: "Use $zephyr-csharp to review a patch against the original contract lock and verify the compiled result."

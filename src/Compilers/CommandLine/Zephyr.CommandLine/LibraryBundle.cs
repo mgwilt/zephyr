@@ -105,8 +105,7 @@ internal sealed record LibraryBundle(string Schema, string Name, string ImageSha
 
             LibraryBundle bundle = provider.Bundle;
             var parse = new CSharpParseOptions(LanguageVersion.CSharp14, preprocessorSymbols: bundle.Symbols);
-            var settings = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, checkOverflow: bundle.CheckedArithmetic,
-                optimizationLevel: OptimizationLevel.Release, nullableContextOptions: NullableContextOptions.Enable, deterministic: true);
+            var settings = ZephyrCompilation.CreateOptions(checkOverflow: bundle.CheckedArithmetic);
             ZephyrCompilation source = ZephyrCompilation.Create(
                 bundle.Sources.Select(s => SourceDocument.Parse(s.Path, s.Text, parse)), bundle.Name, settings,
                 bundle.References.Select(r => available.TryGetValue(r, out MetadataReference? reference) ? reference :

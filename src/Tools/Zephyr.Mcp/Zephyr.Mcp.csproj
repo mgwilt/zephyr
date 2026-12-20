@@ -8,6 +8,7 @@
     <Description>Local Model Context Protocol verification tools for coding agents.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/AgentReport.cs" Link="Shared/AgentReport.cs" />
     <PackageReference Include="ModelContextProtocol.Core" />
     <None Include="../../../eng/notices/ModelContextProtocol.LICENSE.txt" Pack="true" PackagePath="notices/" />
     <ProjectReference Include="../../Compilers/Verification/Zephyr.Verification/Zephyr.Verification.csproj" />

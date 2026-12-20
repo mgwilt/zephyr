@@ -71,9 +71,22 @@ public sealed class McpTests : CliFixture
         JsonElement comparison = await Call("zephyr_compare", new()
         {
             ["baseline"] = Sources("Baseline"),
-            ["candidate"] = Sources("Repair")
+            ["candidate"] = Sources("Repair"),
+            ["contractLock"] = baseline,
+            ["includeObligations"] = true
         });
         Assert.True(comparison.GetProperty("success").GetBoolean());
+        Assert.Contains(comparison.GetProperty("methods")[0].GetProperty("checks").EnumerateArray(),
+            c => c.GetProperty("layer").GetString() == "comparison");
+
+        JsonElement checkedResult = await Call("zephyr_verify", new()
+        {
+            ["sources"] = new[] { new { path = "Add.zcs", text = "class A { static verified int Add(int x) => x + 1; }" } },
+            ["checkedArithmetic"] = true
+        });
+        Assert.False(checkedResult.GetProperty("success").GetBoolean());
+        Assert.Equal("ZPH2003", checkedResult.GetProperty("diagnostics")[0].GetProperty("code").GetString());
+        Assert.Equal(1, checkedResult.GetProperty("statistics").GetProperty("errors").GetInt32());
 
         JsonElement refinement = await Call("zephyr_refine", new()
         {
@@ -135,6 +148,7 @@ public sealed class McpTests : CliFixture
         string contents = File.ReadAllText(Example("AgentWorkflow/contracts.lock.json"));
         JsonElement mixed = JsonSerializer.Deserialize<JsonElement>(contents.Replace("\"methods\"", "\"Methods\"", StringComparison.Ordinal));
         Assert.True((await tools.VerifyAsync(inputs, default, contractLock: mixed)).IsError);
+        Assert.True((await tools.CompareAsync(inputs, inputs, default, contractLock: mixed)).IsError);
         Assert.True((await tools.RefineAsync(inputs, inputs, default, contractLock: mixed)).IsError);
     }
 

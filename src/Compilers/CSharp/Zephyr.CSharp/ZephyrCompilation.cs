@@ -67,6 +67,12 @@ public sealed class ZephyrCompilation
     /// <summary>Get the document whose tree and source map are used by this compilation.</summary>
     public SourceDocument Resolve(SourceDocument document) => _bound[document.Original.Tree];
 
+    /// <summary>Use the same deterministic C# settings for CLI, library and virtual source inputs.</summary>
+    public static CSharpCompilationOptions CreateOptions(OutputKind outputKind = OutputKind.DynamicallyLinkedLibrary,
+        bool checkOverflow = false) =>
+        new(outputKind, optimizationLevel: OptimizationLevel.Release, deterministic: true,
+            checkOverflow: checkOverflow, nullableContextOptions: NullableContextOptions.Enable);
+
     public static ZephyrCompilation Create(
         IEnumerable<SourceDocument> sources,
         string assemblyName = "VerifiedLibrary",
@@ -85,10 +91,7 @@ public sealed class ZephyrCompilation
             }
         }
 
-        options ??= new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,
-            optimizationLevel: OptimizationLevel.Release,
-            deterministic: true,
-            nullableContextOptions: NullableContextOptions.Enable);
+        options ??= CreateOptions();
         CSharpCompilation compilation = CSharpCompilation.Create(assemblyName,
             documents.Select(document => document.Tree),
             (references ?? DefaultReferences).Concat(imports.Select(library => library.Reference)), options);

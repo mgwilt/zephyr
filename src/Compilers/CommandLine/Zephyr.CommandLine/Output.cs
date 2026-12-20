@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Zephyr.CSharp;
 using Zephyr.Native;
+using Zephyr.Tools;
 using Zephyr.Verification;
 
 namespace Zephyr.CommandLine;
@@ -22,6 +23,8 @@ internal static class Output
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
     };
+
+    private static readonly JsonSerializerOptions CompactJson = new(Json) { WriteIndented = false };
 
     public static void Write(string path, string text, bool overwrite = true) =>
         Write(path, Encoding.UTF8.GetBytes(text), overwrite);
@@ -57,8 +60,7 @@ internal static class Output
 
     public static void Print(TextWriter writer, CommandOptions options, VerificationResult result, string? artifact)
     {
-        int obligations = result.Methods.Sum(m => m.Obligations.Length);
-        int lemmas = result.Methods.Count(m => m.IsLemma);
+        var statistics = AgentReport.Counts.From(result);
         var report = new
         {
             schema = "zephyr.verification/v1",
@@ -73,14 +75,7 @@ internal static class Output
             nativeEntryPoint = result.NativeObject?.EntryPoint,
             nativeSymbols = result.NativeObject?.Symbols,
             bindings = result.NativeObject?.ManagedBindings == null ? null : options.Bindings,
-            statistics = new
-            {
-                methods = result.Methods.Length,
-                lemmas,
-                reused = result.Methods.Count(m => m.Reused),
-                obligations,
-                errors = result.Diagnostics.Length
-            },
+            statistics,
             artifact,
             certificate = result.Success ? options.Certificate : null,
             export = result.Success ? options.ExportPath : null,
@@ -95,9 +90,25 @@ internal static class Output
 
         if (options.Format != "text")
         {
-            object document = options.Format == "sarif" ? Sarif(result) : report;
-            writer.WriteLine(JsonSerializer.Serialize(document, options.Command == "watch" ?
-                new JsonSerializerOptions(Json) { WriteIndented = false } : Json));
+            object document = options.Format switch
+            {
+                "sarif" => Sarif(result),
+                "agent" => AgentReport.Create(result, report.target, options.Target, files: new
+                {
+                    options.Report,
+                    options.Binary,
+                    options.Lock,
+                    report.artifact,
+                    report.bindings,
+                    report.certificate,
+                    report.export,
+                    report.libraries,
+                    evidence = result.Success ? options.Evidence : null
+                }),
+                _ => report
+            };
+            bool compact = options.Command == "watch" || options.Format == "agent";
+            writer.WriteLine(JsonSerializer.Serialize(document, compact ? CompactJson : Json));
             return;
         }
 
@@ -152,9 +163,9 @@ internal static class Output
         string target = options.Target != null ? $"C#, CIL and {options.Target}" :
             options.Command == "refine" ? (options.CheckIl ? "contract refinement and CIL" : "contract refinement") :
             options.Command == "compare" ? "C# and CIL equivalence" : options.CheckIl ? "C# and CIL" : "C#";
-        string proofs = lemmas == 0 ? "" : $", {lemmas} lemma(s)";
+        string proofs = statistics.Lemmas == 0 ? "" : $", {statistics.Lemmas} lemma(s)";
         writer.WriteLine(result.Success
-            ? $"Verified {result.Methods.Length - lemmas} method(s){proofs}, {obligations} obligation(s) ({target})."
+            ? $"Verified {statistics.Methods - statistics.Lemmas} method(s){proofs}, {statistics.Obligations} obligation(s) ({target})."
             : $"Verification failed with {result.Diagnostics.Length} error(s).");
         if (artifact != null)
         {

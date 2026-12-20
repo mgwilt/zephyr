@@ -101,9 +101,8 @@ internal sealed class Inputs
             return next;
         }
 
-        var options = new CSharpCompilationOptions(_executable ? OutputKind.ConsoleApplication : OutputKind.DynamicallyLinkedLibrary,
-            optimizationLevel: OptimizationLevel.Release, deterministic: true, checkOverflow: _checkOverflow,
-            nullableContextOptions: NullableContextOptions.Enable);
+        var options = ZephyrCompilation.CreateOptions(
+            _executable ? OutputKind.ConsoleApplication : OutputKind.DynamicallyLinkedLibrary, _checkOverflow);
         ImmutableArray<MetadataReference> references = _references.Count == 0 ? ZephyrCompilation.DefaultReferences :
             [.. _references.Distinct(PathComparer).Select(path => MetadataReference.CreateFromFile(path))];
         if (_libraries.Count == 0 || _options.Command == "lower")

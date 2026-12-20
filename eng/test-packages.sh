@@ -68,7 +68,10 @@ fi
 grep -Fq 'ZPH2001' rejected.log || { cat rejected.log; exit 1; }
 grep -Fq '"success": false' verification.json
 
-"$work/tool/zephyr" verify "$root/examples/AgentWorkflow/Repair.zcs" --il --lock "$root/examples/AgentWorkflow/contracts.lock.json"
+"$work/tool/zephyr" verify "$root/examples/AgentWorkflow/Repair.zcs" --il --lock "$root/examples/AgentWorkflow/contracts.lock.json" \
+    --format agent --report policy.json > agent.json
+grep -Fq '"schema":"zephyr.agent/v1"' agent.json
+grep -Fq '"schema": "zephyr.verification/v1"' policy.json
 dotnet tool install Zephyr.Mcp --version 0.1.0 --tool-path "$work/tool" --configfile "$work/NuGet.config"
 dotnet "$root/artifacts/bin/AgentClient/$configuration/AgentClient.dll" "$work/tool/zephyr-mcp"
 

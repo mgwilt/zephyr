@@ -1,5 +1,21 @@
 # Verification in an agent workflow
 
+The [Zephyr C# skill](../skills/zephyr-csharp/SKILL.md) gives an agent the review commands and explains how to act on a failure. Copy the whole `skills/zephyr-csharp` directory into the skills location supported by your agent, or point the agent at the file in a trusted checkout. The skill does not install a compiler or run a server.
+
+## Request a compact result
+
+Use `--format agent` when sending diagnostics to a coding agent. Add `--report` to save the full result for a reviewer.
+
+```sh
+p=examples/AgentLeases
+./zephyr verify "$p/Policy" --all --checked --il --lock "$p/contracts.lock.json" \
+    --format agent --report artifacts/leases-review.json
+```
+
+The CLI returns a single line in the `zephyr.agent/v1` format shared with MCP. `statistics` counts methods, proof-only lemmas, reused results, obligations and errors. `methods` retains every identity, location, contract hash, dependency list, available code digests, proof count and proposed contract change. `diagnostics` contains the same locations, hints, counterexamples and contract edits as `--json`. Only the full report includes every clause and obligation by default. Use `--evidence` when the reviewer also needs the solver inputs.
+
+`files.report` names the full report if requested. `files.binary` and `files.lock` describe inputs. Only successful checks can return `files.artifact`, `files.evidence` or `files.certificate`. An old file at a requested destination may still exist after a failure. Check the current exit code and `success` before selecting an artifact. In `watch --format agent`, consume one response per line.
+
 ## Choose a trusted baseline
 
 Review the method signatures, effects, exceptional cases and predicates separately from a proposed implementation. The checker cannot discover an unstated requirement. Use a behavioral comparison when a refactor should preserve even the choices left open by the contract.
@@ -91,10 +107,12 @@ The server uses the [official C# MCP SDK](https://github.com/modelcontextprotoco
 | Tool | Arguments | Response |
 | --- | --- | --- |
 | `zephyr_verify` | `sources` plus optional `contractLock`, `checkIl`, `requireAll`, `nativeTarget`, `nativeExecutable` and `includeObligations` | Success, diagnostics, witnesses, contract hashes, dependencies and counts |
-| `zephyr_compare` | `baseline` and `candidate` source sets | Behavior comparison, including differing return values and buffer elements |
+| `zephyr_compare` | `baseline` and `candidate` with optional `contractLock` and `includeObligations` | Behavior comparison, including differing return values and buffer elements |
 | `zephyr_refine` | `baseline` and `candidate` with optional `contractLock`, `checkIl` and `includeObligations` | Contract compatibility, changes and witnesses for rejected calls or permitted outcomes |
 | `zephyr_contracts` | `sources` | A proposed `contractLock` for independent review after successful verification |
 | `zephyr_explain` | `code` | Explanation and repair guidance for a Zephyr diagnostic |
+
+Each tool that accepts source code also accepts `checkedArithmetic`. Set it to `true` for projects built with `CheckForOverflowUnderflow` enabled. This matches the CLI's `--checked` setting for both sides of a comparison. The verifier enforces the supplied lock on reused proofs. A rejected lock or a proposed lock from `zephyr_contracts` leaves its last accepted snapshot intact.
 
 For example, call `zephyr_verify` with this argument object.
 
