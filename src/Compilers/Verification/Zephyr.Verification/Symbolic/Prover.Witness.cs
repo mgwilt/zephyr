@@ -96,6 +96,20 @@ internal sealed partial class Prover
     {
         foreach ((string name, Value value) in _inputs)
         {
+            if (value.Bounds is { } bounds)
+            {
+                string start = bounds.End == null ? name : name + ".Start";
+                yield return (start + ".Value", Value.Number(bounds.Start.Distance, Word.Int32));
+                yield return (start + ".IsFromEnd", Value.Boolean(bounds.Start.FromEnd));
+                if (bounds.End is { } end)
+                {
+                    yield return (name + ".End.Value", Value.Number(end.Distance, Word.Int32));
+                    yield return (name + ".End.IsFromEnd", Value.Boolean(end.FromEnd));
+                }
+
+                continue;
+            }
+
             if (value.Tuple is not { } tuple)
             {
                 yield return (name, value);

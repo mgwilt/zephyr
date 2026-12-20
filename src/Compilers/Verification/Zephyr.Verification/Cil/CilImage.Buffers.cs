@@ -27,7 +27,11 @@ internal enum CilKind
     LocalOffset,
     DataHandle,
     DataAddress,
-    Null
+    Null,
+    Index,
+    Range,
+    IndexAddress,
+    RangeAddress
 }
 
 internal readonly record struct CilType(SignatureTypeCode Element, CilKind Kind = CilKind.Scalar,
@@ -35,6 +39,7 @@ internal readonly record struct CilType(SignatureTypeCode Element, CilKind Kind 
 {
     public bool IsScalar => Kind == CilKind.Scalar;
     public bool IsTuple => Kind == CilKind.Tuple;
+    public bool IsBound => Kind is CilKind.Index or CilKind.Range;
     public bool IsSpan => Kind is CilKind.Span or CilKind.ReadOnlySpan;
     public bool IsSpanAddress => Kind is CilKind.SpanAddress or CilKind.ReadOnlySpanAddress;
 
@@ -45,7 +50,9 @@ internal readonly record struct CilType(SignatureTypeCode Element, CilKind Kind 
             CilKind.Span => CilKind.SpanAddress,
             CilKind.ReadOnlySpan => CilKind.ReadOnlySpanAddress,
             CilKind.Tuple => CilKind.TupleAddress,
-            _ => throw new InvalidOperationException("Expected a span or tuple type.")
+            CilKind.Index => CilKind.IndexAddress,
+            CilKind.Range => CilKind.RangeAddress,
+            _ => throw new InvalidOperationException("Expected a span, tuple, index or range.")
         }
     };
 }
@@ -144,10 +151,15 @@ internal sealed partial class CilImage
         return blob.RemainingBytes == 0;
     }
 
-    private CilType? ReadType(ref BlobReader blob, CilType? argument = null)
+    private CilType? ReadType(ref BlobReader blob, CilType? argument = null, bool allowVoid = false)
     {
         BlobReader start = blob;
         SignatureTypeCode code = blob.ReadSignatureTypeCode();
+        if (allowVoid && code == SignatureTypeCode.Void)
+        {
+            return new CilType(code);
+        }
+
         bool address = code == SignatureTypeCode.ByReference;
         if (address)
         {
@@ -158,11 +170,22 @@ internal sealed partial class CilImage
         if (code == SignatureTypeCode.TypeHandle)
         {
             // ReadSignatureTypeCode maps both CLASS and VALUETYPE to
-            // TypeHandle. Only the latter can denote an enum or record.
+            // TypeHandle. These operations require value types.
             blob = start;
-            if (blob.ReadByte() == (byte)SignatureTypeKind.ValueType && _records.TryGetValue(blob.ReadTypeHandle(), out var record))
+            if (blob.ReadByte() != (byte)SignatureTypeKind.ValueType)
+            {
+                return null;
+            }
+
+            EntityHandle handle = blob.ReadTypeHandle();
+            if (_records.TryGetValue(handle, out var record))
             {
                 return address ? record.Address : record;
+            }
+
+            if (!address && BoundType(handle) is { } bound)
+            {
+                return bound;
             }
 
             blob = start;

@@ -96,6 +96,12 @@ internal sealed partial class MethodVerifier
             return;
         }
 
+        if (image.ResolveArraySpan(index) is { } arraySpan)
+        {
+            ExecuteArraySpan(arraySpan, frame, pop, popValue);
+            return;
+        }
+
         if (image.ResolveCreateSpan(index) is { } dataType)
         {
             if (frame.PendingBlock == null ||

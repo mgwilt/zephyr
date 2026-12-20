@@ -13,7 +13,7 @@ internal sealed partial class MethodVerifier
     private readonly record struct CilSlot(BitVecExpr? Bits, CilType Type = default, BufferView? View = null,
         BitVecExpr? Index = null, int? LocalAddress = null, CilData? StaticData = null,
         BitVecExpr? Exact = null, bool ExactSigned = false, TupleValue? Tuple = null,
-        TupleAddress? TupleAddress = null)
+        TupleAddress? TupleAddress = null, SliceBounds? Bounds = null)
     {
         public static implicit operator CilSlot(BitVecExpr bits) => new(bits);
 
@@ -27,7 +27,7 @@ internal sealed partial class MethodVerifier
         TypedSlot(state.Bindings[parameter], CilImage.ParameterType(parameter.Type)!.Value)).ToArray();
 
     private CilSlot TypedSlot(Value value, CilType type) => type.IsScalar ? PushScalar(value) :
-        new CilSlot(null, type, value.Buffer, Tuple: value.Tuple);
+        new CilSlot(null, type, value.Buffer, Tuple: value.Tuple, Bounds: value.Bounds);
 
     private CilSlot RequireReference(CilSlot slot, CilType expected, State state)
     {

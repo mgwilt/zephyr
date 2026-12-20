@@ -29,7 +29,7 @@ Zephyr has two source forms. Both bind against the same typed [contract API](../
 | `ghost used = used + cost;` | `Ghost(Bind(out used, used + cost));` |
 | `old(data[0])` | `Old(data[0])` |
 
-Use `using Zephyr;` for attributes and `using static Zephyr.Contract;` for unqualified marker calls and buffer predicates. In dialect files, method clauses appear between the parameter list and either a block or an expression body. A header clause, `exclusive`, `model`, `lemma` or `verified` opts a method into verification. Semicolons on header clauses are recommended. Use semicolons for statements. Escape identifiers such as `@result` when they would be read as specification keywords.
+The examples assume `using System;` for spans, ranges and extension methods. Use `using Zephyr;` for attributes and `using static Zephyr.Contract;` for unqualified marker calls and buffer predicates. In dialect files, method clauses appear between the parameter list and either a block or an expression body. A header clause, `exclusive`, `model`, `lemma` or `verified` opts a method into verification. Semicolons on header clauses are recommended. Use semicolons for statements. Escape identifiers such as `@result` when they would be read as specification keywords.
 
 In C# files, place method clauses at the start of the body. The compiler binds and erases conditional specification calls. The reserved symbol `ZEPHYR_SPECIFICATIONS_ONLY` must remain undefined. Never invoke a logical function such as `Old` as executable code. The [lowering command](build.md) shows which C# declarations the dialect produces.
 
@@ -354,6 +354,31 @@ Use one-dimensional arrays or `Span<T>` and `ReadOnlySpan<T>` of integral elemen
 Use expression lambdas. These logical expressions appear only in erased specifications. A violated universal property can report `$index` and `$value` or `$left` and `$right` even when the failing element lies beyond the input preview. A failure of length equality alone has no violating element.
 
 See the [buffer examples](../examples/Buffers) for copy, redaction, search, ranges and ownership. [TranscriptFrame](../examples/Buffers/TranscriptFrame.zcs) lends a payload view, updates one byte through it and clears only the payload in a loop. The [verification model](verification.md) describes unsupported constructs and trust assumptions.
+
+### Array views
+
+Use [`MemoryExtensions.AsSpan`](https://learn.microsoft.com/en-us/dotnet/api/system.memoryextensions.asspan?view=net-10.0) to lend part of an array to a span operation. The managed verifier recognizes `data.AsSpan()`, `data.AsSpan(start)`, `data.AsSpan(start, count)`, an `Index` such as `^4` and a `Range` such as `1..^1`. Each form keeps the original storage and its write permissions. [AgentContext](../examples/AgentContext) uses these views to move overlapping messages in place.
+
+```csharp
+[Total, NoAlloc]
+static verified void ClearBody(byte[] data)
+    requires data != null && data.Length >= 2;
+    modifies data.AsSpan(1..^1);
+    ensures AllEqual(data.AsSpan(1..^1), (byte)0);
+{
+    Range body = 1..^1;
+    data.AsSpan(body).Clear();
+}
+```
+
+An `Index` distance must be nonnegative even when the index is never used. The checker resolves each endpoint against the view's own length. The two endpoints may coincide. It checks `start <= end` and `end <= Length` before granting access. Locals can use the framework constructors, `Index.Start`, `Index.End`, `Index.FromStart`, `Index.FromEnd`, `Range.All`, `Range.StartAt` and `Range.EndAt`. Read the components with `Value` and `IsFromEnd` or `Start` and `End`. `Index.GetOffset` computes an offset without proving it is in bounds. `Range.GetOffsetAndLength` checks the resolved range.
+
+A null array and an empty array differ. These calls on a null array produce an empty span.
+
+* `AsSpan()`, `AsSpan(0)` and `AsSpan(0, 0)`
+* `AsSpan(Index.Start)`, `AsSpan(0..0)` and `AsSpan(..0)`
+
+On a null array, `AsSpan(^0)` and `AsSpan(..)` can throw. The [runtime checks the original endpoints](https://github.com/dotnet/runtime/blob/v10.0.15/src/libraries/System.Private.CoreLib/src/System/MemoryExtensions.cs#L24-L80) before resolving their offsets. Use `requires data != null;` to rule this out. Native exports take spans instead of managed arrays.
 
 ### Moves and scoped borrows
 

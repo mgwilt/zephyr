@@ -58,7 +58,7 @@ internal sealed partial class MethodVerifier
         List<LoopLocal> declared = source.Head.Bindings.Keys.OfType<ILocalSymbol>()
             .Where(local => visible.Contains(local) && !_ghosts.Contains(local))
             .OrderBy(local => local.Locations[0].SourceSpan.Start)
-            .Select(local => new LoopLocal(CilImage.ParameterType(local.Type), local)).ToList();
+            .Select(local => new LoopLocal(BoundMember.LocalType(local.Type), local)).ToList();
         int depth = 0;
         for (Enumeration? current = source.Head.Enumeration; current != null; current = current.Enclosing)
         {

@@ -168,6 +168,54 @@ public sealed class LinearArithmeticTests : VerificationTest
     }
 
     [Fact]
+    public void PreservesCongruenceWithinOneSnapshotAndIndependenceAcrossStores()
+    {
+        using var z = new Context();
+        ArrayExpr before = z.MkArrayConst("before", z.MkBitVecSort(8), z.MkBitVecSort(8));
+        ArrayExpr after = z.MkArrayConst("after", z.MkBitVecSort(8), z.MkBitVecSort(8));
+        BitVecExpr x = z.MkBVConst("x", 8);
+        BitVecExpr y = z.MkBVConst("y", 8);
+        BitVecExpr next = z.MkBVAdd(x, z.MkBV(1, 8));
+        BoolExpr wrapped = z.MkAnd(z.MkEq(x, z.MkBV(255, 8)), z.MkEq(y, z.MkBV(0, 8)));
+        using Solver solver = z.MkSolver();
+        Check(before, next, Status.UNSATISFIABLE);
+        Check(after, next, Status.SATISFIABLE);
+        Check(before, z.MkBVSub(next, z.MkBV(1, 8)), Status.SATISFIABLE);
+
+        void Check(ArrayExpr storage, BitVecExpr index, Status expected)
+        {
+            BoolExpr query = z.MkAnd(wrapped, z.MkNot(z.MkEq(z.MkSelect(before, y), z.MkSelect(storage, index))));
+            solver.Reset();
+            solver.Assert(LinearArithmetic.Encode(query)!);
+            Assert.Equal(expected, solver.Check());
+            solver.Reset();
+            solver.Assert(query);
+            Assert.Equal(expected, solver.Check());
+        }
+    }
+
+    [Fact]
+    public void FlattenedSumsCanCrossTheWrappingBoundaryMoreThanOnce()
+    {
+        using var z = new Context();
+        BitVecExpr[] variables = [.. Enumerable.Range(0, 6).Select(i => z.MkBVConst($"v{i}", 8))];
+        BitVecExpr sum = (BitVecExpr)variables.Aggregate(z.MkBVAdd).Simplify();
+        Assert.Equal(variables.Length, sum.Args.Length);
+        using Solver solver = z.MkSolver();
+        foreach (int value in new[] { -128, -127, -1, 0, 1, 126, 127 })
+        {
+            BoolExpr inputs = z.MkAnd(variables.Select(x => z.MkEq(x, z.MkBV(value, 8))));
+            BoolExpr equal = z.MkEq(sum, z.MkBV(value * variables.Length, 8));
+            solver.Reset();
+            solver.Assert(LinearArithmetic.Encode(z.MkAnd(inputs, equal))!);
+            Assert.Equal(Status.SATISFIABLE, solver.Check());
+            solver.Reset();
+            solver.Assert(LinearArithmetic.Encode(z.MkAnd(inputs, z.MkNot(equal)))!);
+            Assert.Equal(Status.UNSATISFIABLE, solver.Check());
+        }
+    }
+
+    [Fact]
     public void EvidenceStillContainsTheOriginalBitVectorProblem()
     {
         var proof = Pass("""

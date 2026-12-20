@@ -37,7 +37,8 @@ internal sealed partial class MethodVerifier
     private FrameState InitialFrame(State state, CilBody body, bool guard = false) =>
         new(state.Fork(), CilArguments(state), body.Locals.Select(type =>
             type.IsScalar ? (CilSlot)Z.MkBV(0, StackWidth(type.Element)) :
-            type.IsTuple ? InitialTuple(type) : default).ToArray(), guard);
+            type.IsTuple ? InitialTuple(type) :
+            type.IsBound ? TypedSlot(DefaultBound(type), type) : default).ToArray(), guard);
 
     public string VerifyCil(CilImage image)
     {
@@ -155,6 +156,7 @@ internal sealed partial class MethodVerifier
 
         Value PopValue(CilType type) => type.IsScalar ? PopTyped(type.Element) :
             type.IsTuple ? new Value(Tuple: RequireTuple(PopSlot(), type)) :
+            type.IsBound ? new Value(Bounds: RequireBound(PopSlot(), type)) :
             Value.View(RequireReference(PopSlot(), type, state).View!);
 
         switch (op)
@@ -241,7 +243,7 @@ internal sealed partial class MethodVerifier
                         break;
                     }
 
-                    frame.Locals[index] = type.IsScalar || type.IsTuple
+                    frame.Locals[index] = type.IsScalar || type.IsTuple || type.IsBound
                         ? TypedSlot(PopValue(type), type) : RequireReference(PopSlot(), type, state);
                 }
                 else if (op is Ldloca or Ldloca_s)
@@ -260,7 +262,7 @@ internal sealed partial class MethodVerifier
                         break;
                     }
 
-                    if (!localTypes[index].IsSpan)
+                    if (!localTypes[index].IsSpan && !localTypes[index].IsBound)
                     {
                         throw Invalid("Unsupported local address");
                     }
@@ -270,7 +272,7 @@ internal sealed partial class MethodVerifier
                 else
                 {
                     CilSlot local = frame.Locals[index];
-                    stack.Add(localTypes[index].IsScalar || localTypes[index].IsTuple
+                    stack.Add(localTypes[index].IsScalar || localTypes[index].IsTuple || localTypes[index].IsBound
                         ? local : RequireReference(local, localTypes[index], state));
                 }
 
@@ -290,6 +292,12 @@ internal sealed partial class MethodVerifier
                 PopSlot();
                 break;
             case Initobj:
+                if (image.BoundType(index) is { } bound)
+                {
+                    BoundTarget(frame, PopSlot(), bound) = TypedSlot(DefaultBound(bound), bound);
+                    break;
+                }
+
                 if (image.TupleType(index) is { } tuple)
                 {
                     TupleTarget(frame, PopSlot(), tuple) = InitialTuple(tuple);
@@ -350,6 +358,9 @@ internal sealed partial class MethodVerifier
             case Ldfld or Ldflda or Stfld:
                 (CilType owner, int field) = image.ResolveTupleField(index, _method);
                 ExecuteTupleField(op, owner, field, frame, PopSlot, PopTyped);
+                break;
+            case Newobj or Call when image.ResolveBoundMember(index) is { } boundMember:
+                ExecuteBoundMember(boundMember, op, frame, PopSlot, PopValue);
                 break;
             case Newobj or Call when image.ResolveTupleConstructor(index) is { } tupleType:
                 CilSlot created = ConstructTuple(tupleType, PopTyped);

@@ -78,7 +78,7 @@ internal sealed partial class CilImage
 
                 return true;
             case Initobj:
-                if ((TupleType(token) ?? SpanType(token)) is not { } type)
+                if ((TupleType(token) ?? SpanType(token) ?? BoundType(token)) is not { } type)
                 {
                     return false;
                 }
@@ -128,6 +128,24 @@ internal sealed partial class CilImage
         {
             writer.Write("disjoint");
             WriteType(writer, disjoint);
+        }
+        else if (ResolveBoundMember(token) is { } member)
+        {
+            writer.Write("bound");
+            WriteType(writer, member.Owner);
+            writer.Write(member.Name);
+        }
+        else if (ResolveArraySpan(token) is { } arraySpan)
+        {
+            writer.Write("array-span");
+            WriteType(writer, arraySpan.Result);
+            writer.Write(arraySpan.Start != null);
+            if (arraySpan.Start is { } start)
+            {
+                WriteType(writer, start);
+            }
+
+            writer.Write(arraySpan.HasCount);
         }
         else if (ResolveCreateSpan(token) is { } initializer)
         {

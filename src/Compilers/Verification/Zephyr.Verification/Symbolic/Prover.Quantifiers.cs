@@ -115,6 +115,14 @@ internal sealed partial class Prover
         if (arbitraryIndex)
         {
             goal = new IndexedGoal(index, second, conclusion, goals.Where(IsIndex).ToArray());
+            // A bulk operation with no observed element has no distinguished
+            // first position. Keep a single arbitrary-index query instead
+            // of duplicating each memory update at position zero.
+            if (_loopIndices.Count == 0 && _positions.Count == 0)
+            {
+                return true;
+            }
+
             // Split out the most recently visited element, or the start of a view
             // in straight-line code. This avoids solving base + i == base + j
             // backwards in the common case of a singleton store.

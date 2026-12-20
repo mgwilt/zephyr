@@ -236,10 +236,11 @@ internal sealed partial class MethodVerifier
             return Eval(conversion.Operand, state, frame);
         }
 
-        return Eval(operation, state, frame);
+        Value value = Eval(operation, state, frame);
+        return value.Bounds is { End: null } index ? IndexOffset(index.Start, buffer.Length) : value;
     }
 
-    private Value Range(IOperation receiver, IRangeOperation range, IOperation operation, State state, Frame? frame)
+    private Value Range(IOperation receiver, IOperation range, IOperation operation, State state, Frame? frame)
     {
         if (!IsSpan(receiver.Type) && receiver.Type is not IArrayTypeSymbol)
         {
@@ -247,8 +248,23 @@ internal sealed partial class MethodVerifier
         }
 
         BufferView buffer = GetBuffer(Eval(receiver, state, frame), operation);
-        Value first = range.LeftOperand == null ? _numbers.Constant(0, Word.Int32) : Index(range.LeftOperand, buffer, state, frame);
-        Value end = range.RightOperand == null ? Value.Number(buffer.Length, Word.Int32) : Index(range.RightOperand, buffer, state, frame);
+        Value first;
+        Value end;
+        if (range is IRangeOperation literal)
+        {
+            first = literal.LeftOperand == null ? _numbers.Constant(0, Word.Int32) : Index(literal.LeftOperand, buffer, state, frame);
+            end = literal.RightOperand == null ? Value.Number(buffer.Length, Word.Int32) : Index(literal.RightOperand, buffer, state, frame);
+        }
+        else if (Eval(range, state, frame).Bounds is { End: not null } bounds)
+        {
+            first = IndexOffset(bounds.Start, buffer.Length);
+            end = IndexOffset(bounds.End, buffer.Length);
+        }
+        else
+        {
+            throw VerificationFailure.Unsupported(range);
+        }
+
         Value count = Value.Number(Z.MkBVSub(end.Bits, first.Bits), Word.Int32);
         RequirePresent(state, buffer, operation.Syntax.GetLocation());
         Value view = Slice(buffer, [first, count], state, operation);
@@ -397,14 +413,23 @@ internal sealed partial class MethodVerifier
         return buffer;
     }
 
-    private void ReplaceRegion(State state, BufferView view, ArrayExpr replacement)
+    private void ReplaceRegion(State state, BufferView view, ArrayExpr replacement, BoolExpr? enabled = null)
     {
         BitVecExpr i = Z.MkBVConst(FreshName("address"), 64);
-        // Every view lies within one non-wrapping allocation. Subtracting
-        // its start makes reads through the same base simplify to a relative
-        // bounds check, including for overlapping copies. Earlier addresses
-        // wrap to an unsigned distance outside the interval.
-        BoolExpr inside = Z.MkBVULT(Z.MkBVSub(i, view.Address), Z.MkZeroExt(32, view.Length));
+        // Every view lies within one non-wrapping allocation. Compare both
+        // endpoints relative to its base. Offsets and lengths compose in
+        // Int32, but keep all 64 bits of a possibly unrelated address.
+        BitVecExpr relative = Z.MkBVSub(i, view.Base);
+        BoolExpr inside = Z.MkBVULT(relative, Z.MkZeroExt(32, view.Relative(view.Length)));
+        if (view.Offset != null)
+        {
+            inside = Z.MkAnd(Z.MkBVUGE(relative, Z.MkZeroExt(32, view.Offset)), inside);
+        }
+        if (enabled != null)
+        {
+            inside = Z.MkAnd(enabled, inside);
+        }
+
         Expr value = Z.MkITE(inside, Z.MkSelect(replacement, i), Z.MkSelect(state.Memory[view.Element], i));
         state.Memory[view.Element] = Z.MkLambda([i], value);
     }

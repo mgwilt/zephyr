@@ -62,13 +62,18 @@ internal sealed record BufferView(
 // elements until a field write replaces the complete immutable value.
 internal sealed record TupleValue(ImmutableArray<Value> Items, INamedTypeSymbol? Type = null);
 
+// The distance and orientation keep ^0 distinct from 0, even when
+// both resolve to the same offset. A range has a second endpoint.
+internal sealed record SliceIndex(BitVecExpr Distance, BoolExpr FromEnd);
+internal sealed record SliceBounds(SliceIndex Start, SliceIndex? End = null);
+
 internal readonly record struct Value(Expr? Scalar = null, Word? Type = null, BufferView? Buffer = null,
-    BitVecExpr? Exact = null, TupleValue? Tuple = null)
+    BitVecExpr? Exact = null, TupleValue? Tuple = null, SliceBounds? Bounds = null)
 {
     public BitVecExpr Bits => (BitVecExpr)Scalar!;
     public BoolExpr Condition => (BoolExpr)Scalar!;
     public Word Word => Type!.Value;
-    public bool IsNull => Scalar is null && Buffer is null && Tuple is null;
+    public bool IsNull => Scalar is null && Buffer is null && Tuple is null && Bounds is null;
     public static Value Boolean(BoolExpr expression) => new(expression);
     public static Value Number(BitVecExpr expression, Word type) => new(expression, type);
     public static Value View(BufferView buffer) => new(Buffer: buffer);

@@ -1,0 +1,44 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentContext;
+
+public static partial class ContextWindow
+{
+    // Remove one complete message chosen by the host. The next message can
+    // be longer than the one removed, so the source and destination overlap.
+    [CheckedEntryPoint, Total, NoAlloc]
+    private static verified int Drop(byte[] storage, int used, int start, int count)
+        requires storage != null && used >= 0 && used <= storage.Length;
+        requires start >= 0 && start <= used && count >= 0 && count <= used - start;
+        modifies storage.AsSpan(start..used);
+        ensures result == used - count;
+        ensures PrefixEquals(storage, old(storage.AsSpan(..start)));
+        ensures PrefixEquals(storage.AsSpan(start..result), old(storage.AsSpan((start + count)..used)));
+        ensures AllEqual(storage.AsSpan(result..used), (byte)0);
+        ensures UnchangedFrom(storage, used);
+    {
+        int remaining = used - count;
+        Range suffix = (start + count)..used;
+        storage.AsSpan(suffix).CopyTo(storage.AsSpan(start..remaining));
+        storage.AsSpan(remaining..used).Clear();
+        return remaining;
+    }
+
+    // Return -1 without a partial append if the whole message cannot fit.
+    // The message may itself be a view into the same array.
+    [CheckedEntryPoint, Total, NoAlloc]
+    private static verified int TryAppend(byte[] storage, int used, ReadOnlySpan<byte> message)
+        requires storage != null && used >= 0 && used <= storage.Length;
+        modifies storage.AsSpan(used..);
+        ensures (result == -1) == (message.Length > storage!.Length - used);
+        ensures result == -1 || result == used + message.Length;
+        ensures PrefixEquals(storage, old(storage.AsSpan(..used)));
+        ensures result == -1 || PrefixEquals(storage.AsSpan(used..result), old(message));
+        ensures UnchangedFrom(storage, result == -1 ? used : result);
+    {
+        bool accepted = message.TryCopyTo(storage.AsSpan(used));
+        return accepted ? used + message.Length : -1;
+    }
+}

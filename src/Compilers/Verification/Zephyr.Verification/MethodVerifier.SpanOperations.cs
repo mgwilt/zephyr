@@ -64,7 +64,11 @@ internal sealed partial class MethodVerifier
 
     private Value Copy(State state, BufferView source, BufferView destination, bool allowFailure, Location location)
     {
-        BoolExpr fits = Z.MkBVULE(source.Length, destination.Length);
+        // Expose equal lengths separately. Modular addition can cancel
+        // matching offsets in an equality even when a strict comparison
+        // would also need to prove that no intermediate sum wrapped.
+        BoolExpr fits = Z.MkOr(Z.MkEq(source.Length, destination.Length),
+            Z.MkBVULT(source.Length, destination.Length));
         if (!allowFailure)
         {
             _prover.Prove(state, fits, "ZPH2005", "The copy may exceed the destination length.", location,
@@ -82,7 +86,8 @@ internal sealed partial class MethodVerifier
         BitVecExpr address = Z.MkBVConst(FreshName("copy"), 64);
         BitVecExpr offset = Z.MkBVSub(address, destination.Address);
         Expr value = Z.MkSelect(state.Memory[source.Element], Z.MkBVAdd(source.Address, offset));
-        ReplaceRegion(state, prefix, Z.MkLambda([address], value));
+        ReplaceRegion(state, destination with { Length = source.Length }, Z.MkLambda([address], value),
+            allowFailure ? fits : null);
         return allowFailure ? Value.Boolean(fits) : default;
     }
 }

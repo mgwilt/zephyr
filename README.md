@@ -35,6 +35,7 @@ Use the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) with fe
 dotnet run --project examples/AgentHost -c Release --no-build
 dotnet run --project examples/AgentAllowance -c Release --no-build
 dotnet run --project examples/AgentCertificates -c Release --no-build
+dotnet run --project examples/AgentContext -c Release --no-build
 dotnet run --project examples/AgentDecisions -c Release --no-build
 dotnet run --project examples/AgentDispatch -c Release --no-build
 dotnet run --project examples/AgentEnvelope -c Release --no-build

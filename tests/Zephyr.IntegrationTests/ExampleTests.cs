@@ -12,6 +12,7 @@ public sealed class ExampleTests : CliFixture
     [InlineData("AgentPolicies", 9, true)]
     [InlineData("AgentAccounting", 5, true)]
     [InlineData("AgentAllowance/Policy", 7, true)]
+    [InlineData("AgentContext/Policy", 2, true)]
     [InlineData("AgentDecisions/Policy", 4, true)]
     [InlineData("AgentDispatch/Policy", 5, true)]
     [InlineData("AgentEnvelope/Policy", 4, true)]
@@ -53,6 +54,22 @@ public sealed class ExampleTests : CliFixture
         Assert.Equal("2", witness.GetProperty("$rightIndex").GetString());
         Assert.Equal(witness.GetProperty("$left").GetString(), witness.GetProperty("$right").GetString());
         Assert.NotEqual(witness.GetProperty("ids[1]").GetString(), witness.GetProperty("$right").GetString());
+    }
+
+    [Fact]
+    public async Task DroppingAContextMessageMustClearTheVacatedBytes()
+    {
+        string original = File.ReadAllText(Example("AgentContext/Policy/ContextWindow.zcs"));
+        string patch = FilePath("ContextWindow.zcs");
+        File.WriteAllText(patch, original.Replace("storage.AsSpan(remaining..used).Clear();", "", StringComparison.Ordinal));
+        Execution broken = await Run(1, "verify", patch, "--all", "--il", "--checked",
+            "--lock", Example("AgentContext/contracts.lock.json"), "--format", "agent");
+        JsonElement issue = Assert.Single(broken.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2001", issue.GetProperty("code").GetString());
+        JsonElement witness = issue.GetProperty("counterexample");
+        Assert.NotEqual("0", witness.GetProperty("$value").GetString());
+        int removed = int.Parse(witness.GetProperty("count").GetString()!);
+        Assert.InRange(int.Parse(witness.GetProperty("$index").GetString()!), 0, removed - 1);
     }
 
     [Fact]

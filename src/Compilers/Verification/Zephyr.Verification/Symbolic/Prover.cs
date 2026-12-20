@@ -166,9 +166,15 @@ internal sealed partial class Prover : IDisposable
         // For an aggregate postcondition, the induction hypothesis and
         // prefix equation can be sufficient even when each observed Sum
         // or CountOf is treated as an otherwise unconstrained integer.
-        if (!speculative && Layer is not ("arm64" or "x64" or "linux-entry") &&
-            (kind == "ZPH2001" || kind is "ZPH2002" or "ZPH2003" && _aggregateFacts.Count == 0) &&
-            _quantifiedViews.Count == 0 && ProveLinear(assertion))
+        // At an arbitrary index, simplification expands the writes in a
+        // lambda store. Congruence of reads and linear arithmetic can then
+        // establish a shifted copy even when the two slices overlap.
+        bool indexed = goal != null && kind == "ZPH2001" && _loopIndices.Count == 0;
+        bool bounds = kind is "ZPH2005" or "ZPH2011" && _loopIndices.Count == 0 && _aggregateFacts.Count == 0;
+        if (Layer is not ("arm64" or "x64" or "linux-entry") &&
+            (indexed || bounds || !speculative && _quantifiedViews.Count == 0 &&
+                (kind == "ZPH2001" || kind is "ZPH2002" or "ZPH2003" && _aggregateFacts.Count == 0)) &&
+            ProveLinear(indexed || bounds ? simplified : assertion))
         {
             _discharged.Add(simplified);
             Obligations.Add(new ProofObligation(kind, message, Map(location), "unsat", query, Layer));

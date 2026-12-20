@@ -1,0 +1,42 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentContext.ContextWindow.Drop(byte[], int, int, int)",
+      "signature": "private static int AgentContext.ContextWindow.Drop(byte[] storage, int used, int start, int count)",
+      "contracts": [
+        "CheckedEntryPoint",
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(storage != null && used >= 0 && used <= storage.Length)",
+        "global::Zephyr.Contract.Requires(start >= 0 && start <= used && count >= 0 && count <= used - start)",
+        "global::Zephyr.Contract.Modifies(storage.AsSpan(start..used))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == used - count)",
+        "global::Zephyr.Contract.Ensures(PrefixEquals(storage, global::Zephyr.Contract.Old(storage.AsSpan(..start))))",
+        "global::Zephyr.Contract.Ensures(PrefixEquals(storage.AsSpan(start..global::Zephyr.Contract.Result<int>()), global::Zephyr.Contract.Old(storage.AsSpan((start + count)..used))))",
+        "global::Zephyr.Contract.Ensures(AllEqual(storage.AsSpan(global::Zephyr.Contract.Result<int>()..used), (byte)0))",
+        "global::Zephyr.Contract.Ensures(UnchangedFrom(storage, used))"
+      ],
+      "contractHash": "2e3a1f3e8ee900343f35bc9a0675b8b0d46323e41ecc353da7005ee88fe80671"
+    },
+    {
+      "method": "AgentContext.ContextWindow.TryAppend(byte[], int, System.ReadOnlySpan<byte>)",
+      "signature": "private static int AgentContext.ContextWindow.TryAppend(byte[] storage, int used, System.ReadOnlySpan<byte> message)",
+      "contracts": [
+        "CheckedEntryPoint",
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(storage != null && used >= 0 && used <= storage.Length)",
+        "global::Zephyr.Contract.Modifies(storage.AsSpan(used..))",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<int>() == -1) == (message.Length > storage!.Length - used))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == -1 || global::Zephyr.Contract.Result<int>() == used + message.Length)",
+        "global::Zephyr.Contract.Ensures(PrefixEquals(storage, global::Zephyr.Contract.Old(storage.AsSpan(..used))))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == -1 || PrefixEquals(storage.AsSpan(used..global::Zephyr.Contract.Result<int>()), global::Zephyr.Contract.Old(message)))",
+        "global::Zephyr.Contract.Ensures(UnchangedFrom(storage, global::Zephyr.Contract.Result<int>() == -1 ? used : global::Zephyr.Contract.Result<int>()))"
+      ],
+      "contractHash": "f2fd261c8490e216a0c4116a8e54fb70d11eefa783abae4d26e9f6e4153700cd"
+    }
+  ]
+}

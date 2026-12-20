@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
@@ -46,6 +47,14 @@ internal sealed partial class MethodVerifier
             return InvokeBinaryPrimitive(primitive, call, state, frame);
         }
 
+        if (BoundMember.Resolve(method) is { } bound)
+        {
+            SliceBounds? instance = call.Instance == null ? null : Eval(call.Instance, state, frame).Bounds;
+            Value[] values = Arguments(call, state, frame);
+            return ApplyBoundMember(bound, instance, values.Length == 0 ? default : values[0], default,
+                state, call.Syntax.GetLocation()).WithNames(method.ReturnType);
+        }
+
         bool framework = MethodContract.IsFrameworkType(method.ContainingType);
         if (frame == null && !_contracts.ContainsKey(method) && !IsSpan(method.ContainingType) &&
             !(framework && method.ContainingType.ToDisplayString() is "System.Math" or "System.MemoryExtensions"))
@@ -74,8 +83,10 @@ internal sealed partial class MethodVerifier
                 case "System.MemoryExtensions" when _prover.Layer == "binding" && method.Name == "Overlaps" &&
                     arguments is [{ Buffer: { } first }, { Buffer: { } second }] && first.Element == second.Element:
                     return Value.Boolean(Z.MkNot(Disjoint(first, second)));
-                case "System.MemoryExtensions" when method.Name == "AsSpan" && arguments[0].Buffer is { IsArray: true } array:
-                    return Slice(array, arguments.Length == 1 ? [_numbers.Constant(0, Word.Int32)] : arguments[1..], state, call);
+                case "System.MemoryExtensions" when ArraySpan.Resolve(method) is { } slice &&
+                    arguments[0].Buffer is { IsArray: true } array:
+                    return ArrayView(array, slice.Start == null ? _numbers.Constant(0, Word.Int32) : arguments[1],
+                        slice.HasCount ? arguments[2] : null, state, call.Syntax.GetLocation());
             }
         }
 
@@ -113,10 +124,13 @@ internal sealed partial class MethodVerifier
         new("ZPH1006", $"No verified contract for '{call.TargetMethod.ToDisplayString()}'.", call.Syntax.GetLocation(),
             "Verify the callee locally, import a verified library, or move this call outside the verified boundary.");
 
-    private Value[] Arguments(IInvocationOperation call, State state, Frame? frame)
+    private Value[] Arguments(IInvocationOperation call, State state, Frame? frame) =>
+        Arguments(call.Arguments, state, frame);
+
+    private Value[] Arguments(ImmutableArray<IArgumentOperation> operands, State state, Frame? frame)
     {
-        var arguments = new Value[call.Arguments.Length];
-        foreach (IArgumentOperation argument in call.Arguments)
+        var arguments = new Value[operands.Length];
+        foreach (IArgumentOperation argument in operands)
         {
             if (argument.Parameter == null || argument.Parameter.RefKind != RefKind.None ||
                 argument.Parameter.Ordinal >= arguments.Length)
@@ -322,9 +336,15 @@ internal sealed partial class MethodVerifier
                 BufferView prefix = GetBuffer(args[1], call);
                 RequireInitialized(state, first with { Length = prefix.Length }, call.Syntax.GetLocation());
                 RequireInitialized(state, prefix, call.Syntax.GetLocation());
-                BoolExpr equal = EveryIndex(zero, prefix.Length, i => Z.MkEq(Read(state, first, i), Read(state, prefix, i)));
+                // Both views have room for each relative index whenever
+                // the length test holds. Keeping the offset separate lets
+                // a matching CopyTo cancel its destination address.
+                Expr At(BufferView view, BitVecExpr i) => Z.MkSelect(view.Snapshot ?? state.Memory[view.Element],
+                    Z.MkBVAdd(view.Address, Z.MkZeroExt(32, i)));
+                BoolExpr equal = EveryIndex(zero, prefix.Length, i => Z.MkEq(At(first, i), At(prefix, i)));
                 _prover.TrackPredicate(equal, state, [first, prefix]);
-                return Value.Boolean(Z.MkAnd(Z.MkBVULE(prefix.Length, first.Length), equal));
+                BoolExpr fits = Z.MkOr(Z.MkEq(prefix.Length, first.Length), Z.MkBVULT(prefix.Length, first.Length));
+                return Value.Boolean(Z.MkAnd(fits, equal));
             case "AllEqual":
                 RequireInitialized(state, first, call.Syntax.GetLocation());
                 BoolExpr uniform = EveryIndex(zero, first.Length, i => Z.MkEq(Read(state, first, i), args[1].Bits));

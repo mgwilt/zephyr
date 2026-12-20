@@ -236,7 +236,11 @@ internal sealed partial class MethodVerifier
 
                 CilSlot actual = frame.Locals[i];
                 Value expected = symbol.Read(source);
-                if (expected.Tuple != null)
+                if (expected.Bounds is { } bounds)
+                {
+                    facts.Add(SameBounds(bounds, actual, symbol.Type!.Value));
+                }
+                else if (expected.Tuple != null)
                 {
                     facts.Add(EqualValues(expected, new Value(Tuple: actual.Tuple)));
                 }

@@ -120,9 +120,12 @@ internal sealed partial class CilImage
         signature.ReadCompressedInteger() == 1 && signature.ReadCompressedInteger() == parameters;
 
     private bool ReadOnlySpanOfMethodParameter(ref BlobReader signature) =>
+        SpanOfMethodParameter(ref signature, "ReadOnlySpan`1");
+
+    private bool SpanOfMethodParameter(ref BlobReader signature, string name) =>
         signature.ReadSignatureTypeCode() == SignatureTypeCode.GenericTypeInstance &&
         signature.ReadByte() == (byte)SignatureTypeKind.ValueType &&
-        FrameworkType(signature.ReadTypeHandle(), "System") == "ReadOnlySpan`1" &&
+        FrameworkType(signature.ReadTypeHandle(), "System") == name &&
         signature.ReadCompressedInteger() == 1 && signature.ReadSignatureTypeCode() == SignatureTypeCode.GenericMethodParameter &&
         signature.ReadCompressedInteger() == 0;
 }

@@ -59,6 +59,22 @@ internal sealed partial class MethodVerifier
                 return Eval(parentheses.Operand, state, frame);
             case ITupleOperation literal:
                 return TupleLiteral(literal, state, frame);
+            case IDefaultValueOperation or IObjectCreationOperation { Arguments.Length: 0, Initializer: null }
+                when BoundMember.Type(operation.Type) is { } type:
+                return DefaultBound(type);
+            case IObjectCreationOperation { Constructor: { } constructor, Initializer: null } creation
+                when BoundMember.Resolve(constructor) is { } member:
+                Value[] values = Arguments(creation.Arguments, state, frame);
+                return ApplyBoundMember(member, null, values[0], values[1], state, location);
+            case IPropertyReferenceOperation { Property.GetMethod: { } getter } property
+                when BoundMember.Resolve(getter) is { } member:
+                SliceBounds? instance = property.Instance == null ? null : Eval(property.Instance, state, frame).Bounds;
+                return ApplyBoundMember(member, instance, default, default, state, location);
+            case IRangeOperation range when BoundMember.Type(range.Type) == BoundMember.Range:
+                return RangeLiteral(range, state, frame);
+            case IUnaryOperation { OperatorKind: UnaryOperatorKind.Hat, IsLifted: false } fromEnd
+                when BoundMember.Type(fromEnd.Type) == BoundMember.Index:
+                return CreateIndex(Eval(fromEnd.Operand, state, frame), Z.MkTrue(), state, location);
             case IObjectCreationOperation { Type: INamedTypeSymbol type } creation when ProductShape.IsProduct(type):
                 Value created = ConstructTuple(creation, type, state, frame);
                 return creation.Initializer is { } initializer
@@ -108,9 +124,11 @@ internal sealed partial class MethodVerifier
                 return SelectValue(test, whenTrue, whenFalse, location);
             case IInvocationOperation invocation:
                 return Invoke(invocation, state, frame);
-            case IImplicitIndexerReferenceOperation { Argument: IRangeOperation range } indexer:
+            case IImplicitIndexerReferenceOperation { Argument: { } range } indexer
+                when BoundMember.Type(range.Type) == BoundMember.Range:
                 return Range(indexer.Instance, range, operation, state, frame);
-            case IArrayElementReferenceOperation { Indices: [IRangeOperation range] } array:
+            case IArrayElementReferenceOperation { Indices: [var range] } array
+                when BoundMember.Type(range.Type) == BoundMember.Range:
                 return Range(array.ArrayReference, range, operation, state, frame);
             case IImplicitIndexerReferenceOperation or IArrayElementReferenceOperation or IPropertyReferenceOperation { Property.IsIndexer: true }:
                 (BufferView view, BitVecExpr index) = Element(operation, state, frame);
@@ -165,10 +183,15 @@ internal sealed partial class MethodVerifier
         // Target-typed new and default can have a non-identity conversion
         // kind even when both bound types are the same value type.
         if (conversion.Conversion.IsIdentity ||
-            conversion.OperatorMethod == null && operand.Tuple != null &&
+            conversion.OperatorMethod == null && (operand.Tuple != null || operand.Bounds != null) &&
             SymbolEqualityComparer.Default.Equals(conversion.Operand.Type, conversion.Type))
         {
             return operand;
+        }
+
+        if (conversion.OperatorMethod is { } method && BoundMember.Resolve(method) is { Name: "op_Implicit" })
+        {
+            return CreateIndex(operand, Z.MkFalse(), state, conversion.Syntax.GetLocation());
         }
 
         if (conversion.OperatorMethod == null && operand.Tuple is { } tuple && conversion.Type is INamedTypeSymbol target &&

@@ -20,12 +20,13 @@ public sealed partial class DocumentationTests : CliFixture
             string content = snippet.Groups[1].Value;
             if (members)
             {
-                content = "using Zephyr; using static Zephyr.Contract; static class Sample {\n" + content + "\n}";
+                content = "using System; using Zephyr; using static Zephyr.Contract; static class Sample {\n" + content + "\n}";
             }
 
             string path = FilePath("Demo.zcs");
             File.WriteAllText(path, content);
             await Run(0, "verify", path, "--all");
+            await Run(0, "verify", path, "--all", "--il");
         }
     }
 

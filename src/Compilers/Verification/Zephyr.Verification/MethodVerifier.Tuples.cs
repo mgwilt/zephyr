@@ -188,6 +188,13 @@ internal sealed partial class MethodVerifier
 
     private Value SelectValue(BoolExpr test, Value whenTrue, Value whenFalse, Location location)
     {
+        if (whenTrue.Bounds is { } a && whenFalse.Bounds is { } b && (a.End == null) == (b.End == null))
+        {
+            SliceIndex Select(SliceIndex x, SliceIndex y) => new((BitVecExpr)Z.MkITE(test, x.Distance, y.Distance),
+                (BoolExpr)Z.MkITE(test, x.FromEnd, y.FromEnd));
+            return new Value(Bounds: new SliceBounds(Select(a.Start, b.Start), a.End == null ? null : Select(a.End, b.End!)));
+        }
+
         if (whenTrue.Tuple is { } first && whenFalse.Tuple is { } second && first.Items.Length == second.Items.Length)
         {
             return new Value(Tuple: first with

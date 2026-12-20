@@ -16,6 +16,7 @@ internal sealed class LinearArithmetic(Context context)
 {
     private const int MaxTerms = 192;
     private readonly Dictionary<Expr, Expr> _terms = [];
+    private readonly Dictionary<ArrayExpr, FuncDecl> _reads = [];
     private readonly List<BoolExpr> _bounds = [];
     private int _nextId;
     private int _operations;
@@ -126,6 +127,17 @@ internal sealed class LinearArithmetic(Context context)
         Expr[] args = value.Args;
         switch (kind)
         {
+            case Z3_OP_SELECT when args is [ArrayExpr array, BitVecExpr index]:
+                // A single function per array preserves equal reads at
+                // arithmetically equivalent offsets. Different stores remain
+                // independent even when the full theory could equate them.
+                if (!_reads.TryGetValue(array, out FuncDecl? read))
+                {
+                    read = context.MkFuncDecl(Name(), context.IntSort, context.IntSort);
+                    _reads.Add(array, read);
+                }
+
+                return Bounded((IntExpr)read.Apply(Signed(index)), value);
             case Z3_OP_ITE:
                 return (IntExpr)context.MkITE(Predicate((BoolExpr)args[0]),
                     Signed((BitVecExpr)args[1]), Signed((BitVecExpr)args[2]));
@@ -147,16 +159,31 @@ internal sealed class LinearArithmetic(Context context)
                 IntExpr shifted = FloorShift(Signed((BitVecExpr)args[0]), start);
                 return Residue(shifted, value);
             case Z3_OP_BMUL when args is [BitVecExpr a, BitVecExpr b] && (a is BitVecNum || b is BitVecNum):
+                // Simplification rewrites subtraction into addition and
+                // multiplication by the all-ones bit pattern.
+                if (a is BitVecNum factor && factor.BigInteger == Modulus(a) - 1)
+                {
+                    return WrapOnce(context.MkUnaryMinus(Signed(b)), value);
+                }
+
                 // The factor may itself stand for a negative signed value.
                 // Either representative gives the same modular product.
                 return Residue(context.MkMul(Signed(a), Signed(b)), value);
             case Z3_OP_BSHL or Z3_OP_BASHR or Z3_OP_BLSHR when
                 args is [BitVecExpr input, BitVecExpr amount] && ConstantShift(amount) is BitVecNum distance:
                 return Shift(kind, input, distance);
-            case Z3_OP_BADD or Z3_OP_BSUB when args is [BitVecExpr x, BitVecExpr y]:
-                IntExpr left = Signed(x);
-                IntExpr right = Signed(y);
-                return WrapOnce(kind == Z3_OP_BADD ? context.MkAdd(left, right) : context.MkSub(left, right), value);
+            case Z3_OP_BADD when args.Length is >= 2 and <= MaxTerms:
+                // Simplification can flatten a nested sum. Reduce modulo
+                // the original width after each pair, including each carry.
+                IntExpr sum = Signed((BitVecExpr)args[0]);
+                for (int i = 1; i < args.Length; i++)
+                {
+                    sum = WrapOnce(context.MkAdd(sum, Signed((BitVecExpr)args[i])), value);
+                }
+
+                return sum;
+            case Z3_OP_BSUB when args is [BitVecExpr x, BitVecExpr y]:
+                return WrapOnce(context.MkSub(Signed(x), Signed(y)), value);
             default:
                 return Opaque(value);
         }
@@ -209,9 +236,10 @@ internal sealed class LinearArithmetic(Context context)
         return representative;
     }
 
-    private IntExpr Opaque(BitVecExpr value)
+    private IntExpr Opaque(BitVecExpr value) => Bounded(context.MkIntConst(Name()), value);
+
+    private IntExpr Bounded(IntExpr variable, BitVecExpr value)
     {
-        IntExpr variable = context.MkIntConst(Name());
         BigInteger half = Modulus(value) / 2;
         _bounds.Add(context.MkLe(Number(-half), variable));
         _bounds.Add(context.MkLt(variable, Number(half)));

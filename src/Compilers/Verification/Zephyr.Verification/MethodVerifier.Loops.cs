@@ -360,7 +360,9 @@ internal sealed partial class MethodVerifier
             }
 
             ITypeSymbol type = symbol is ILocalSymbol local ? local.Type : ((IParameterSymbol)symbol).Type;
-            Value arbitrary = FreshValue(type, symbol.Name + ".head", symbol.Locations[0]);
+            Value arbitrary = BoundMember.Type(type) is { } bound
+                ? ArbitraryBound(bound, symbol.Name + ".head")
+                : FreshValue(type, symbol.Name + ".head", symbol.Locations[0]);
             head.Bindings[symbol] = arbitrary;
             _prover.Track($"{symbol.Name}@{loop.Syntax.GetLocation().GetLineSpan().StartLinePosition.Line + 1}", arbitrary);
         }
