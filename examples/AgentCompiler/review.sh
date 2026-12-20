@@ -48,3 +48,19 @@ fi
     --evidence "$work/reviewed.proof.json" --certificate "$work/reviewed.rup.json"
 dotnet artifacts/bin/Zephyr.ProofChecker/release/zephyr-check.dll \
     "$work/reviewed.proof.json" "$work/reviewed.rup.json" --binary "$work/reviewed.dll" --lock "$lock"
+
+# A malformed encoding can make a valid Boolean assignment disappear.
+# Check the actual code that constructs clauses for the proof checker.
+source_dir=src/Compilers/Proofs/Zephyr.ProofChecking/Verified
+lock="$source_dir/contracts.lock.json"
+mkdir "$work/checker"
+cp "$source_dir"/*.zcs "$work/checker/"
+original="$source_dir/GateEncoding.zcs"
+patch="$work/checker/GateEncoding.zcs"
+sed 's/literals\[14\] = wires.Output;/literals[14] = -wires.Output;/' "$original" > "$patch"
+expect_failure ZPH2001 consensus "$work/checker"
+
+# Even when an edit preserves every equation, it can change the meaning
+# of the model used on both sides. Keep the reviewed masks pinned.
+sed 's/0xAAAA/0x5555/' "$original" > "$patch"
+expect_failure ZPH3001 truth-table "$work/checker"

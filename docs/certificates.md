@@ -54,6 +54,8 @@ This is a restricted form of [reverse unit propagation](https://www.cs.utexas.ed
 
 ## Formula boundary
 
+The compiler build checks the [truth tables of the clause writers](self-verification.md#boolean-gates) against the actual checker DLL. Each new AND, XOR or selection gate must preserve exactly the satisfying assignments for that operator. This covers one part of the translation from a formula to clauses.
+
 The [reader](../src/Compilers/Proofs/Zephyr.ProofChecking/FormulaReader.cs) accepts a bounded fragment of the SMT-LIB printed by Zephyr. It expects declarations followed by one assertion. Unknown commands, names, sorts and operations are errors.
 
 * [Boolean logic](https://smt-lib.org/theories-Core.shtml), simultaneous lexical `let` bindings and [fixed-size bit vectors](https://smt-lib.org/theories-FixedSizeBitVectors.shtml) of width 1–128 reduce to an explicit Boolean circuit. The [operators](../src/Compilers/Proofs/Zephyr.ProofChecking/FormulaReader.Operations.cs) include signed and unsigned comparisons, modular arithmetic, multiplication, division, remainder, shifts, extension, extraction and concatenation. C# exception and overflow conditions are separate obligations. The reader respects SMT-LIB division by zero. It can cancel equal-width sums modulo their width. Moving a summand across a signed comparison requires interval bounds for both expressions.

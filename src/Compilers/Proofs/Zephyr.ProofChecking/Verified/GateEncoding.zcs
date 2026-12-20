@@ -1,0 +1,135 @@
+using System;
+using Zephyr;
+
+namespace Zephyr.ProofChecking;
+
+internal readonly record struct GateInputs(int A, int B, int C, int Output);
+
+internal static class GateEncoding
+{
+    internal const int AndSize = 7;
+    internal const int XorSize = 12;
+    internal const int SelectSize = 18;
+
+    // Bit i represents the valuation with row number i. A is bit 0 of
+    // the row, B is bit 1, C is bit 2 and the result is bit 3.
+    private const int ARows = 0xAAAA;
+    private const int BRows = 0xCCCC;
+    private const int CRows = 0xF0F0;
+    private const int OutputRows = 0xFF00;
+    private const int AllRows = 0xFFFF;
+
+    private static model bool IsInput(int literal, int gate)
+        requires gate > 1;
+        => -gate < literal && literal < gate && (literal < -1 || literal > 1);
+
+    // Each signed input names a different variable allocated before the
+    // output gate. Variable 1 is constant true. C is zero for binary gates.
+    private static model bool IsValid(GateInputs wires)
+        => wires.Output > 1 && IsInput(wires.A, wires.Output) && IsInput(wires.B, wires.Output) &&
+           wires.A != wires.B && wires.A != -wires.B &&
+           (wires.C == 0 || IsInput(wires.C, wires.Output) &&
+               wires.C != wires.A && wires.C != -wires.A && wires.C != wires.B && wires.C != -wires.B);
+
+    // Reject zero and foreign variables before interpreting the sign.
+    // Each clause is a union of rows. The intersection of the clauses
+    // must be exactly the rows where the output equals the Boolean function.
+    private static model int Rows(GateInputs wires, int literal)
+        requires IsValid(wires);
+        requires literal != 0 && (literal == wires.A || literal == -wires.A ||
+            literal == wires.B || literal == -wires.B || literal == wires.C || literal == -wires.C ||
+            literal == wires.Output || literal == -wires.Output);
+        => literal == wires.A ? ARows : literal == -wires.A ? AllRows ^ ARows :
+           literal == wires.B ? BRows : literal == -wires.B ? AllRows ^ BRows :
+           literal == wires.C ? CRows : literal == -wires.C ? AllRows ^ CRows :
+           literal == wires.Output ? OutputRows : AllRows ^ OutputRows;
+
+    [Total, NoAlloc]
+    internal static verified void And(GateInputs wires, Span<int> literals)
+        requires IsValid(wires) && wires.C == 0;
+        requires literals.Length == AndSize;
+        modifies literals;
+        ensures ((Rows(wires, literals[0]) | Rows(wires, literals[1])) &
+                 (Rows(wires, literals[2]) | Rows(wires, literals[3])) &
+                 (Rows(wires, literals[4]) | Rows(wires, literals[5]) | Rows(wires, literals[6]))) ==
+                 (AllRows ^ (OutputRows ^ (ARows & BRows)));
+    {
+        literals[0] = -wires.Output;
+        literals[1] = wires.A;
+
+        literals[2] = -wires.Output;
+        literals[3] = wires.B;
+
+        literals[4] = wires.Output;
+        literals[5] = -wires.A;
+        literals[6] = -wires.B;
+    }
+
+    [Total, NoAlloc]
+    internal static verified void Xor(GateInputs wires, Span<int> literals)
+        requires IsValid(wires) && wires.C == 0;
+        requires literals.Length == XorSize;
+        modifies literals;
+        ensures ((Rows(wires, literals[0]) | Rows(wires, literals[1]) | Rows(wires, literals[2])) &
+                 (Rows(wires, literals[3]) | Rows(wires, literals[4]) | Rows(wires, literals[5])) &
+                 (Rows(wires, literals[6]) | Rows(wires, literals[7]) | Rows(wires, literals[8])) &
+                 (Rows(wires, literals[9]) | Rows(wires, literals[10]) | Rows(wires, literals[11]))) ==
+                 (AllRows ^ (OutputRows ^ (ARows ^ BRows)));
+    {
+        literals[0] = -wires.A;
+        literals[1] = -wires.B;
+        literals[2] = -wires.Output;
+
+        literals[3] = wires.A;
+        literals[4] = wires.B;
+        literals[5] = -wires.Output;
+
+        literals[6] = wires.A;
+        literals[7] = -wires.B;
+        literals[8] = wires.Output;
+
+        literals[9] = -wires.A;
+        literals[10] = wires.B;
+        literals[11] = wires.Output;
+    }
+
+    [Total, NoAlloc]
+    internal static verified void Select(GateInputs wires, Span<int> literals)
+        requires IsValid(wires) && wires.C != 0;
+        requires literals.Length == SelectSize;
+        modifies literals;
+        ensures ((Rows(wires, literals[0]) | Rows(wires, literals[1]) | Rows(wires, literals[2])) &
+                 (Rows(wires, literals[3]) | Rows(wires, literals[4]) | Rows(wires, literals[5])) &
+                 (Rows(wires, literals[6]) | Rows(wires, literals[7]) | Rows(wires, literals[8])) &
+                 (Rows(wires, literals[9]) | Rows(wires, literals[10]) | Rows(wires, literals[11])) &
+                 (Rows(wires, literals[12]) | Rows(wires, literals[13]) | Rows(wires, literals[14])) &
+                 (Rows(wires, literals[15]) | Rows(wires, literals[16]) | Rows(wires, literals[17]))) ==
+                 (AllRows ^ (OutputRows ^ ((ARows & BRows) | (~ARows & CRows))));
+    {
+        literals[0] = -wires.A;
+        literals[1] = -wires.B;
+        literals[2] = wires.Output;
+
+        literals[3] = -wires.A;
+        literals[4] = wires.B;
+        literals[5] = -wires.Output;
+
+        literals[6] = wires.A;
+        literals[7] = -wires.C;
+        literals[8] = wires.Output;
+
+        literals[9] = wires.A;
+        literals[10] = wires.C;
+        literals[11] = -wires.Output;
+
+        // Consensus clauses make agreement between the alternatives
+        // visible before the selector is assigned.
+        literals[12] = -wires.B;
+        literals[13] = -wires.C;
+        literals[14] = wires.Output;
+
+        literals[15] = wires.B;
+        literals[16] = wires.C;
+        literals[17] = -wires.Output;
+    }
+}

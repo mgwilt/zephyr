@@ -65,9 +65,11 @@ internal sealed class BooleanCircuit(CancellationToken cancellation)
         if (!_gates.TryGetValue(key, out int gate))
         {
             _gates.Add(key, gate = Variable());
-            _clauses.Add([-gate, a]);
-            _clauses.Add([-gate, b]);
-            _clauses.Add([gate, -a, -b]);
+            Span<int> literals = stackalloc int[GateEncoding.AndSize];
+            GateEncoding.And(new GateInputs(a, b, 0, gate), literals);
+            _clauses.Add(literals[..2].ToArray());
+            _clauses.Add(literals[2..4].ToArray());
+            _clauses.Add(literals[4..].ToArray());
         }
 
         return gate;
@@ -95,10 +97,9 @@ internal sealed class BooleanCircuit(CancellationToken cancellation)
         if (!_gates.TryGetValue(key, out int gate))
         {
             _gates.Add(key, gate = Variable());
-            _clauses.Add([-a, -b, -gate]);
-            _clauses.Add([a, b, -gate]);
-            _clauses.Add([a, -b, gate]);
-            _clauses.Add([-a, b, gate]);
+            Span<int> literals = stackalloc int[GateEncoding.XorSize];
+            GateEncoding.Xor(new GateInputs(a, b, 0, gate), literals);
+            AddTriples(literals);
         }
 
         return invert ? -gate : gate;
@@ -146,16 +147,20 @@ internal sealed class BooleanCircuit(CancellationToken cancellation)
         if (!_gates.TryGetValue(key, out int gate))
         {
             _gates.Add(key, gate = Variable());
-            _clauses.Add([-condition, -yes, gate]);
-            _clauses.Add([-condition, yes, -gate]);
-            _clauses.Add([condition, -no, gate]);
-            _clauses.Add([condition, no, -gate]);
-            // The two consensus clauses expose agreement between the
-            // alternatives even when the selector has not been assigned.
-            _clauses.Add([-yes, -no, gate]);
-            _clauses.Add([yes, no, -gate]);
+            Span<int> literals = stackalloc int[GateEncoding.SelectSize];
+            GateEncoding.Select(new GateInputs(condition, yes, no, gate), literals);
+            AddTriples(literals);
         }
 
         return gate;
+    }
+
+    // Preserve the clause and literal order used by v1 certificates.
+    private void AddTriples(ReadOnlySpan<int> literals)
+    {
+        for (int start = 0; start < literals.Length; start += 3)
+        {
+            _clauses.Add(literals.Slice(start, 3).ToArray());
+        }
     }
 }

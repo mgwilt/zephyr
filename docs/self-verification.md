@@ -8,9 +8,25 @@ The compiler uses Zephyr for selected production methods. Every ordinary build o
 | [Native emitter](../src/Compilers/Native/Zephyr.Native/Verified) | An Arm64 branch preserves its exact displacement and condition. An x64 patch changes only four bytes and decodes to the intended target. The [instruction writer](../src/Compilers/Native/Zephyr.Native/Verified/InstructionWriter.zcs) emits every Arm64 word as four little-endian bytes with a loop proof. Register rewrites preserve unrelated bits. Stack slots round-trip, and live-register masks account for reads and kills. |
 | [Translation validator](../src/Compilers/Verification/Zephyr.Verification/Verified/DecoderRules.zcs) | The [operand readers](../src/Compilers/Verification/Zephyr.Verification/Verified/OperandReader.zcs) accept only complete 32- and 64-bit fields, return the exact bits and advance by the field width. CIL switch tables and relative branches stay inside the method or return a rejection sentinel. Arm64 displacements have the correct signed range and payload. An x64 store cannot target the return address or incoming arguments. The [register analysis](../src/Compilers/Verification/Zephyr.Verification/Verified/RegisterAnalysis.zcs) maps each decoded stack displacement to its exact slot and tracks which registers a copy loop reads before overwriting. Natural field alignment adds less than one unit of padding. |
 | [Proof search](../src/Compilers/CommandLine/Zephyr.CommandLine/Verified/WatchRules.zcs) | Watch lists separate polarities. A replacement watch skips only false literals and stops at the first candidate. Exhausting the tail proves that every candidate was false. |
-| [Certificate checker](../src/Compilers/Proofs/Zephyr.ProofChecking/Verified/ClauseRules.zcs) | A domain witness must be binary and satisfy each clause. A trail update preserves every other slot. An accepted conflict has no non-false literal. An accepted unit has exactly one unassigned position. Rejection identifies a satisfied or malformed literal or two unassigned positions. Only the final hint may supply the contradiction. |
+| [Certificate checker](../src/Compilers/Proofs/Zephyr.ProofChecking/Verified/ClauseRules.zcs) | [Gate writers](#boolean-gates) preserve the exact truth table of AND, XOR and conditional selection. A domain witness must be binary and satisfy each clause. A trail update preserves every other slot. An accepted conflict has no non-false literal. An accepted unit has exactly one unassigned position. Rejection identifies a satisfied or malformed literal or two unassigned positions. Only the final hint may supply the contradiction. |
 
 The emitter and decoder use different code. The contracts express the byte order using shifts and masks, so a matching mistake in the modeled read and write operations alone cannot satisfy them. The writer receives a freshly allocated array of the checked size. Both readers accept any signed position and return `(0, -1)` on a truncated field or invalid offset. Tests also check [round trips between them](../tests/Zephyr.Tests/CompilerKernelTests.cs) and [truth tables for small clauses](../tests/Zephyr.Tests/ClauseRulesTests.cs).
+
+## Boolean gates
+
+The checker translates each formula into a [Boolean circuit](../src/Compilers/Proofs/Zephyr.ProofChecking/BooleanCircuit.cs). A wrong translation could let the checker prove a claim about a different formula. The circuit calls [GateEncoding.zcs](../src/Compilers/Proofs/Zephyr.ProofChecking/Verified/GateEncoding.zcs) to write the signed variable numbers in each new gate's clauses.
+
+The contract evaluates **every assignment to the inputs and output** at once. Each bit of a 16-bit mask represents one row. Row `i` uses bits 0, 1, 2 and 3 of `i` as the values of A, B, C and the output. A is true on the odd rows, giving `0xAAAA`. Negating a literal complements its mask. A clause accepts the union of its literals' rows. The circuit fragment accepts the intersection of its clauses' rows.
+
+| Gate | Emitted clauses | Required set of rows |
+| --- | --- | --- |
+| AND | Two binary clauses and one ternary clause | `output == (A && B)` |
+| XOR | Four ternary clauses | `output == (A != B)` |
+| Selection | Six ternary clauses including two for agreement between B and C | `output == (A ? B : C)` |
+
+Equality in both directions matters. The clauses must accept every valid assignment and reject every invalid one. Each emitted literal must refer to a gate input or its output. The proof allows arbitrary distinct input variables with either sign, allocated before the output. Binary gates use zero to mark the unused C input. No clause may contain zero.
+
+The proof covers the flat literal buffers. Gate simplification, caching, allocation of variable numbers and splitting those buffers into clauses still belong to the calling code. [Circuit tests](../tests/Zephyr.Tests/CircuitTests.cs) enumerate constants, signed literals, repeated variables and complements through the full construction path. [Review two deliberate mistakes](../examples/AgentCompiler/README.md#change-the-code-that-checks-proofs) to see how a change to the clauses differs from a change to the model.
 
 ## Reproduce the checks
 

@@ -8,6 +8,53 @@ namespace Zephyr.Tests;
 
 public sealed class CircuitTests
 {
+    [Fact]
+    public void GateClausesAcceptExactlyTheIntendedTruthTables()
+    {
+        // Include constants, duplicate inputs, complemented pairs and
+        // negative selectors. Each construction introduces at most one
+        // variable after the three inputs.
+        int[] literals = [-4, -3, -2, -1, 1, 2, 3, 4];
+        foreach (int a in literals)
+        {
+            foreach (int b in literals)
+            {
+                Check(circuit => circuit.And(a, b), read => read(a) && read(b));
+                Check(circuit => circuit.Or(a, b), read => read(a) || read(b));
+                Check(circuit => circuit.Xor(a, b), read => read(a) != read(b));
+                foreach (int c in literals)
+                {
+                    Check(circuit => circuit.Select(a, b, c), read => read(a) ? read(b) : read(c));
+                }
+            }
+        }
+
+        static void Check(Func<BooleanCircuit, int> build, Func<Func<int, bool>, bool> expected)
+        {
+            var circuit = new BooleanCircuit(default);
+            for (int input = 2; input <= 4; input++)
+            {
+                Assert.Equal(input, circuit.Variable());
+            }
+
+            int result = build(circuit);
+            Assert.InRange(circuit.VariableCount, 4, 5);
+            for (int row = 0; row < 1 << (circuit.VariableCount - 1); row++)
+            {
+                bool Read(int literal)
+                {
+                    int variable = Math.Abs(literal);
+                    Assert.InRange(variable, 1, circuit.VariableCount);
+                    bool value = variable == 1 || (row & (1 << (variable - 2))) != 0;
+                    return literal > 0 ? value : !value;
+                }
+
+                bool accepted = circuit.Clauses.All(clause => clause.Any(Read));
+                Assert.Equal(Read(result) == expected(Read), accepted);
+            }
+        }
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(2)]

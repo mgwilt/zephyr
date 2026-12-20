@@ -109,6 +109,86 @@
         "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == 0 || global::Zephyr.Contract.Result<int>() == literal || -global::Zephyr.Contract.Result<int>() == literal)"
       ],
       "contractHash": "e3e2ad59dd1f0bb72b4fb3c89e4fde91bb352d5a49e9c3c7876fe2ebd97aa53f"
+    },
+    {
+      "method": "Zephyr.ProofChecking.GateEncoding.And(Zephyr.ProofChecking.GateInputs, System.Span<int>)",
+      "signature": "internal static void Zephyr.ProofChecking.GateEncoding.And(Zephyr.ProofChecking.GateInputs wires, System.Span<int> literals)",
+      "contracts": [
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "readonly record struct Zephyr.ProofChecking.GateInputs(int A, int B, int C, int Output)",
+        "global::Zephyr.Contract.Requires(IsValid(wires) && wires.C == 0)",
+        "global::Zephyr.Contract.Requires(literals.Length == AndSize)",
+        "global::Zephyr.Contract.Modifies(literals)",
+        "global::Zephyr.Contract.Ensures(((Rows(wires, literals[0]) | Rows(wires, literals[1])) & (Rows(wires, literals[2]) | Rows(wires, literals[3])) & (Rows(wires, literals[4]) | Rows(wires, literals[5]) | Rows(wires, literals[6]))) == (AllRows ^ (OutputRows ^ (ARows & BRows))))"
+      ],
+      "contractHash": "3bea80755586fe8fe14d333f5d43f97237aabed850009657c998ab26ac536d30"
+    },
+    {
+      "method": "Zephyr.ProofChecking.GateEncoding.IsInput(int, int)",
+      "signature": "private static bool Zephyr.ProofChecking.GateEncoding.IsInput(int literal, int gate)",
+      "contracts": [
+        "Model",
+        "Verified",
+        "global::Zephyr.Contract.Requires(gate > 1)",
+        "model => -gate < literal && literal < gate && (literal < -1 || literal > 1)"
+      ],
+      "contractHash": "7e620a761bc05c51232bb7519db0f1396ecd3e4d2054bf4cc0c037cd31edda2e"
+    },
+    {
+      "method": "Zephyr.ProofChecking.GateEncoding.IsValid(Zephyr.ProofChecking.GateInputs)",
+      "signature": "private static bool Zephyr.ProofChecking.GateEncoding.IsValid(Zephyr.ProofChecking.GateInputs wires)",
+      "contracts": [
+        "Model",
+        "Verified",
+        "readonly record struct Zephyr.ProofChecking.GateInputs(int A, int B, int C, int Output)",
+        "model => wires.Output > 1 && IsInput(wires.A, wires.Output) && IsInput(wires.B, wires.Output) && wires.A != wires.B && wires.A != -wires.B && (wires.C == 0 || IsInput(wires.C, wires.Output) && wires.C != wires.A && wires.C != -wires.A && wires.C != wires.B && wires.C != -wires.B)"
+      ],
+      "contractHash": "49a480e26435db1c2645347f7af8546d4132316ecaff1114521b66a6b8351e16"
+    },
+    {
+      "method": "Zephyr.ProofChecking.GateEncoding.Rows(Zephyr.ProofChecking.GateInputs, int)",
+      "signature": "private static int Zephyr.ProofChecking.GateEncoding.Rows(Zephyr.ProofChecking.GateInputs wires, int literal)",
+      "contracts": [
+        "Model",
+        "Verified",
+        "readonly record struct Zephyr.ProofChecking.GateInputs(int A, int B, int C, int Output)",
+        "global::Zephyr.Contract.Requires(IsValid(wires))",
+        "global::Zephyr.Contract.Requires(literal != 0 && (literal == wires.A || literal == -wires.A || literal == wires.B || literal == -wires.B || literal == wires.C || literal == -wires.C || literal == wires.Output || literal == -wires.Output))",
+        "model => literal == wires.A ? ARows : literal == -wires.A ? AllRows ^ ARows : literal == wires.B ? BRows : literal == -wires.B ? AllRows ^ BRows : literal == wires.C ? CRows : literal == -wires.C ? AllRows ^ CRows : literal == wires.Output ? OutputRows : AllRows ^ OutputRows"
+      ],
+      "contractHash": "bfe133fd12b42bb375da48ed03f2f09233b7bdcab9fb34dbf9275de935a3a11c"
+    },
+    {
+      "method": "Zephyr.ProofChecking.GateEncoding.Select(Zephyr.ProofChecking.GateInputs, System.Span<int>)",
+      "signature": "internal static void Zephyr.ProofChecking.GateEncoding.Select(Zephyr.ProofChecking.GateInputs wires, System.Span<int> literals)",
+      "contracts": [
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "readonly record struct Zephyr.ProofChecking.GateInputs(int A, int B, int C, int Output)",
+        "global::Zephyr.Contract.Requires(IsValid(wires) && wires.C != 0)",
+        "global::Zephyr.Contract.Requires(literals.Length == SelectSize)",
+        "global::Zephyr.Contract.Modifies(literals)",
+        "global::Zephyr.Contract.Ensures(((Rows(wires, literals[0]) | Rows(wires, literals[1]) | Rows(wires, literals[2])) & (Rows(wires, literals[3]) | Rows(wires, literals[4]) | Rows(wires, literals[5])) & (Rows(wires, literals[6]) | Rows(wires, literals[7]) | Rows(wires, literals[8])) & (Rows(wires, literals[9]) | Rows(wires, literals[10]) | Rows(wires, literals[11])) & (Rows(wires, literals[12]) | Rows(wires, literals[13]) | Rows(wires, literals[14])) & (Rows(wires, literals[15]) | Rows(wires, literals[16]) | Rows(wires, literals[17]))) == (AllRows ^ (OutputRows ^ ((ARows & BRows) | (~ARows & CRows)))))"
+      ],
+      "contractHash": "31d94eb7fa0cecced5001e1f1d8e696d9ede3d889427e907312edb483901f1b1"
+    },
+    {
+      "method": "Zephyr.ProofChecking.GateEncoding.Xor(Zephyr.ProofChecking.GateInputs, System.Span<int>)",
+      "signature": "internal static void Zephyr.ProofChecking.GateEncoding.Xor(Zephyr.ProofChecking.GateInputs wires, System.Span<int> literals)",
+      "contracts": [
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "readonly record struct Zephyr.ProofChecking.GateInputs(int A, int B, int C, int Output)",
+        "global::Zephyr.Contract.Requires(IsValid(wires) && wires.C == 0)",
+        "global::Zephyr.Contract.Requires(literals.Length == XorSize)",
+        "global::Zephyr.Contract.Modifies(literals)",
+        "global::Zephyr.Contract.Ensures(((Rows(wires, literals[0]) | Rows(wires, literals[1]) | Rows(wires, literals[2])) & (Rows(wires, literals[3]) | Rows(wires, literals[4]) | Rows(wires, literals[5])) & (Rows(wires, literals[6]) | Rows(wires, literals[7]) | Rows(wires, literals[8])) & (Rows(wires, literals[9]) | Rows(wires, literals[10]) | Rows(wires, literals[11]))) == (AllRows ^ (OutputRows ^ (ARows ^ BRows))))"
+      ],
+      "contractHash": "ed266d9517590a1fd215dee622b94e31220f37072c7b3ed0e2e2fdb423193615"
     }
   ]
 }

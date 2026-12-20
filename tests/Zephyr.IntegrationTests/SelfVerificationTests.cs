@@ -44,6 +44,30 @@ public sealed class SelfVerificationTests : CliFixture
     }
 
     [Fact]
+    public async Task RejectsGateEditsAndChangesToTheTruthTables()
+    {
+        string directory = Path.Combine(Root, "src", "Compilers", "Proofs", "Zephyr.ProofChecking", "Verified");
+        string gate = FilePath("GateEncoding.zcs");
+        string original = File.ReadAllText(Path.Combine(directory, "GateEncoding.zcs"));
+        string[] arguments = ["verify", gate, Path.Combine(directory, "ClauseRules.zcs"),
+            "--lock", Path.Combine(directory, "contracts.lock.json"), "--all", "--il", "--format", "agent"];
+
+        // A sign error in a consensus clause can rule out valid
+        // assignments without making a single clause malformed.
+        File.WriteAllText(gate, original.Replace("literals[14] = wires.Output;", "literals[14] = -wires.Output;", StringComparison.Ordinal));
+        Execution wrongSign = await Run(1, arguments);
+        JsonElement failure = Assert.Single(wrongSign.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2001", failure.GetProperty("code").GetString());
+        Assert.Contains("GateEncoding.Select", failure.GetProperty("method").GetString());
+        Assert.Equal("18", failure.GetProperty("counterexample").GetProperty("literals.Length").GetString());
+
+        File.WriteAllText(gate, original.Replace("0xAAAA", "0x5555", StringComparison.Ordinal));
+        Execution differentMeaning = await Run(1, arguments);
+        Assert.Contains(differentMeaning.Json.GetProperty("diagnostics").EnumerateArray(),
+            d => d.GetProperty("code").GetString() == "ZPH3001");
+    }
+
+    [Fact]
     public async Task RejectsWrongOpcodeChangedPromiseAndStaleAssembly()
     {
         string directory = Path.Combine(Root, "src", "Compilers", "Native", "Zephyr.Native", "Verified");

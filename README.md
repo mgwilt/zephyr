@@ -4,7 +4,7 @@ Zephyr extends C# with contracts for code a developer or coding agent can change
 
 This monorepo contains a Roslyn-based compiler, a verifier, a build integration, agent tools and Arm64 and x64 backends. **Experimental.** Verification applies to selected methods within the [supported language and execution model](docs/verification.md). The rest of an application remains ordinary .NET code.
 
-[Zephyr checks its own compiler](docs/self-verification.md). The build verifies production code in the front end, native emitter, decoder, proof search and certificate checker against reviewed contracts and the actual compiled assemblies. Try [reviewing an agent's patch to the Arm64 encoder](examples/AgentCompiler/README.md).
+[Zephyr checks its own compiler](docs/self-verification.md). The build verifies production code in the front end, native emitter, decoder, proof search and certificate checker against reviewed contracts and the actual compiled assemblies. Try [reviewing changes to the Arm64 encoder and the proof checker](examples/AgentCompiler/README.md).
 
 ```csharp
 using Zephyr;
