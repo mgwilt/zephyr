@@ -64,3 +64,16 @@ expect_failure ZPH2001 consensus "$work/checker"
 # of the model used on both sides. Keep the reviewed masks pinned.
 sed 's/0xAAAA/0x5555/' "$original" > "$patch"
 expect_failure ZPH3001 truth-table "$work/checker"
+
+# Relaxing the comparison permits a branch to its own instruction.
+source_dir=src/Compilers/Verification/Zephyr.Verification/Verified
+lock="$source_dir/contracts.lock.json"
+mkdir "$work/decoder"
+cp "$source_dir"/*.zcs "$work/decoder/"
+sed 's/rank\[target\] <= current/rank[target] < current/' "$source_dir/ControlFlow.zcs" > "$work/decoder/ControlFlow.zcs"
+expect_failure ZPH2009 branch-order "$work/decoder"
+
+# A matching change to the invariant must still fail the original promise.
+sed -e 's/rank\[target\] <= current/rank[target] < current/' \
+    -e 's/rank\[t\] > current/rank[t] >= current/' "$source_dir/ControlFlow.zcs" > "$work/decoder/ControlFlow.zcs"
+expect_failure ZPH2001 branch-invariant "$work/decoder"

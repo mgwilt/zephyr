@@ -1,0 +1,32 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentFrames;
+
+public static partial class Audit
+{
+    // A proposal's first byte is its public tool number. The remaining
+    // bytes are private. Mask a copy before writing to the audit sink.
+    [Total, CheckedEntryPoint]
+    private static verified int Preview(byte[]? request, exclusive Span<byte> output)
+        ensures (result > 0) == (request != null && request.Length >= 5 &&
+            old(request[0]) == 1 && old(request[1]) == 2 && old(request[^1]) == 10 &&
+            old(request[2]) == request.Length - 4 && output.Length >= old(request[2]));
+        ensures result == 0 || request != null && result == old(request[2]) && output[0] == old(request[3]);
+        ensures result == 0 || AllEqual(output[1..result], (byte)'*');
+        ensures UnchangedFrom(output, result);
+        ensures request == null || UnchangedFrom(request, 0);
+    {
+        if (request != null && request.Length <= 4 + byte.MaxValue &&
+            request is [1, 2, > 0 and var size, .. var body, 10] &&
+            body.Length == size && output.Length >= size)
+        {
+            body.AsSpan(1).Fill((byte)'*');
+            body.AsSpan().CopyTo(output);
+            return size;
+        }
+
+        return 0;
+    }
+}

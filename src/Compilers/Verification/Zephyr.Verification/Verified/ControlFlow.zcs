@@ -1,0 +1,42 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Zephyr.Verification;
+
+internal static class ControlFlow
+{
+    // A topological numbering starts at one. Every possible successor,
+    // including a switch default, has to advance strictly in that order.
+    [Total, Pure, NoAlloc]
+    internal static verified bool Advances(int[] rank, int source, int fallthrough, ReadOnlySpan<int> targets)
+        requires rank != null;
+        ensures result == (source >= 0 && source < rank.Length && rank[source] > 0 &&
+            (fallthrough == -1 || fallthrough >= 0 && fallthrough < rank.Length && rank[fallthrough] > rank[source]) &&
+            ForAll(targets, t => t >= 0 && t < rank.Length && rank[t] > rank[source]));
+    {
+        if (source < 0 || source >= rank.Length || rank[source] <= 0)
+        {
+            return false;
+        }
+
+        int current = rank[source];
+        if (fallthrough != -1 &&
+            (fallthrough < 0 || fallthrough >= rank.Length || rank[fallthrough] <= current))
+        {
+            return false;
+        }
+
+        for (int i = 0; i < targets.Length; i++)
+        {
+            invariant ForAll(targets[..i], t => t >= 0 && t < rank.Length && rank[t] > current);
+            int target = targets[i];
+            if (target < 0 || target >= rank.Length || rank[target] <= current)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}

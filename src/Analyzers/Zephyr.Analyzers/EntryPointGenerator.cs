@@ -16,6 +16,8 @@ public sealed class EntryPointGenerator : IIncrementalGenerator
 {
     private static readonly DiagnosticDescriptor s_invalid = new(
         "ZPH0005", "Invalid checked entry point", "{0}", "Zephyr", DiagnosticSeverity.Error, isEnabledByDefault: true);
+    private static readonly SymbolDisplayFormat s_typeFormat = SymbolDisplayFormat.FullyQualifiedFormat
+        .AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -155,7 +157,7 @@ public sealed class EntryPointGenerator : IIncrementalGenerator
         node.ReplaceTokens(node.DescendantTokens(), static (_, token) => token.WithoutTrivia())
             .NormalizeWhitespace(eol: "\n").ToString();
 
-    private static string Display(ITypeSymbol type) => type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+    private static string Display(ITypeSymbol type) => type.ToDisplayString(s_typeFormat);
 
     private static bool IsExclusive(IParameterSymbol parameter) => parameter.GetAttributes().Any(a =>
         a.AttributeClass?.ToDisplayString() == "Zephyr.ExclusiveAttribute");

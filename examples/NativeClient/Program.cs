@@ -4,6 +4,7 @@ using static Zephyr.Generated.NativeMethods;
 using Lease = Zephyr.Generated.NativeRecords.AgentLeases_Lease;
 using Permission = Zephyr.Generated.NativeEnums.AgentDispatch_Permission;
 using Phase = Zephyr.Generated.NativeEnums.AgentLeases_Phase;
+using Route = Zephyr.Generated.NativeEnums.AgentFrames_Route;
 using Tool = Zephyr.Generated.NativeEnums.AgentDispatch_Tool;
 using Verdict = Zephyr.Generated.NativeEnums.AgentDispatch_Verdict;
 
@@ -31,6 +32,11 @@ internal static class Program
         }
 
         CheckReconnectedStream();
+
+        Check(AgentFrames_Commands_Classify([1, 1, 7, 10]) == Route.Read);
+        Check(AgentFrames_Commands_Classify([1, 2, 3, 7, 10, 8, 10]) == Route.Review);
+        Check(AgentFrames_Commands_Classify([1, 2, 1, 7, 10, 8, 10]) == Route.Reject);
+        Check(AgentFrames_Commands_Classify([]) == Route.Reject);
 
         Span<byte> frame = stackalloc byte[18];
         frame[16] = 42;

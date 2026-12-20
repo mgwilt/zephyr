@@ -362,6 +362,33 @@ static void check_owner_moves(uint8_t *page, size_t size)
     }
 }
 
+static void check_commands(uint8_t *end)
+{
+    // The byte after the message is inaccessible. In particular, a match
+    // must not inspect a suffix before establishing the minimum length.
+    assert(zephyr_AgentFrames_Commands_Classify(NULL, 0) == 0);
+    for (int32_t n = 0; n <= 260; n++)
+    {
+        uint8_t *data = end - n;
+        if (n > 0) memset(data, 1, (size_t)n);
+        if (n < 4)
+        {
+            assert(zephyr_AgentFrames_Commands_Classify(data, n) == 0);
+            continue;
+        }
+
+        data[n - 1] = 10;
+        assert(zephyr_AgentFrames_Commands_Classify(data, n) == (n == 4));
+        data[1] = 2;
+        for (int count = 0; count <= UINT8_MAX; count++)
+        {
+            data[2] = (uint8_t)count;
+            int expected = count > 0 && n == count + 4 ? 2 : 0;
+            assert(zephyr_AgentFrames_Commands_Classify(data, n) == expected);
+        }
+    }
+}
+
 static void check_guard_pages(void)
 {
     // Give both buffers their own page, separated and surrounded by
@@ -374,6 +401,7 @@ static void check_guard_pages(void)
     assert(base != MAP_FAILED);
     assert(mprotect(base + page, page, PROT_READ | PROT_WRITE) == 0);
     assert(mprotect(base + 3 * page, page, PROT_READ | PROT_WRITE) == 0);
+    check_commands(base + 4 * page);
     memset(base + page, '\n', page);
     assert(mprotect(base + page, page, PROT_READ) == 0);
     for (int32_t length = 0; length <= 273; length++)

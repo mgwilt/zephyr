@@ -8,10 +8,12 @@ namespace Zephyr.Verification;
 
 internal readonly record struct CilInstruction(int Offset, ILOpCode Code, long Operand, int Next, int[]? Targets)
 {
+    private int Fallthrough => Code is Br or Ret or Throw ? -1 : Next;
+
     // Keep token decoding and incremental validation on the same list. Each
     // metadata operand must also have a resolved identity before proof reuse.
     public static bool HasToken(ILOpCode code) =>
-        code is Call or Newobj or Initobj or Ldstr or Ldsflda or Ldtoken or Ldfld or Ldflda or Stfld;
+        code is Call or Newobj or Newarr or Initobj or Ldstr or Ldsflda or Ldtoken or Ldfld or Ldflda or Stfld;
 
     // Optimized CIL can branch straight to a while condition past an early
     // return. In that form the instruction before the body is a ret. Find
@@ -122,6 +124,7 @@ internal readonly record struct CilInstruction(int Offset, ILOpCode Code, long O
             instructions.Add(start, new CilInstruction(start, code, operand, position, targets));
         }
 
+        bool backward = false;
         foreach (CilInstruction instruction in instructions.Values)
         {
             if (instruction.Code == Ldlen && !ConsumesLength(instruction.Next))
@@ -131,11 +134,18 @@ internal readonly record struct CilInstruction(int Offset, ILOpCode Code, long O
 
             foreach (int target in instruction.Targets ?? [])
             {
-                if ((!allowLoop && target < instruction.Next) || !instructions.ContainsKey(target))
+                if (!instructions.ContainsKey(target))
                 {
-                    throw CilImage.Unsupported(method, $"Expected a forward branch to an instruction at IL_{instruction.Offset:x4}.");
+                    throw CilImage.Unsupported(method, $"Invalid branch target at IL_{instruction.Offset:x4}.");
                 }
+
+                backward |= target < instruction.Next;
             }
+        }
+
+        if (!allowLoop && backward && GetAcyclicOrder(instructions) == null)
+        {
+            throw CilImage.Unsupported(method, "A control-flow cycle has no corresponding source loop.");
         }
 
         return instructions;
@@ -180,6 +190,96 @@ internal readonly record struct CilInstruction(int Offset, ILOpCode Code, long O
 
             position = next;
             return unchecked((long)value);
+        }
+    }
+
+    // Roslyn can place a shared switch body before one of its guards.
+    // A branch to a lower offset need not be a loop. Use Kahn's algorithm
+    // to propose an order. Validate every edge against it separately.
+    public static CilInstruction[]? GetAcyclicOrder(Dictionary<int, CilInstruction> instructions)
+    {
+        var counts = new Dictionary<int, int>(instructions.Count);
+        int length = 0;
+        foreach (CilInstruction instruction in instructions.Values)
+        {
+            counts.Add(instruction.Offset, 0);
+            length = Math.Max(length, instruction.Next);
+        }
+
+        foreach (CilInstruction instruction in instructions.Values)
+        {
+            foreach (int target in instruction.Targets ?? [])
+            {
+                counts[target]++;
+            }
+
+            if (instruction.Fallthrough >= 0)
+            {
+                if (!counts.ContainsKey(instruction.Next))
+                {
+                    return null;
+                }
+
+                counts[instruction.Next]++;
+            }
+        }
+
+        // Prefer the original order when several instructions are ready.
+        var ready = new PriorityQueue<int, int>();
+        foreach ((int offset, int count) in counts)
+        {
+            if (count == 0)
+            {
+                ready.Enqueue(offset, offset);
+            }
+        }
+
+        var ordered = new CilInstruction[instructions.Count];
+        int next = 0;
+        while (ready.TryDequeue(out int offset, out _))
+        {
+            CilInstruction instruction = instructions[offset];
+            ordered[next++] = instruction;
+            foreach (int target in instruction.Targets ?? [])
+            {
+                Release(target);
+            }
+
+            if (instruction.Fallthrough >= 0)
+            {
+                Release(instruction.Next);
+            }
+        }
+
+        if (next != ordered.Length)
+        {
+            return null;
+        }
+
+        // Index by the original byte offsets, with zero for any unranked
+        // instruction. A strict increase around a cycle is impossible.
+        var rank = new int[length];
+        for (int i = 0; i < ordered.Length; i++)
+        {
+            rank[ordered[i].Offset] = i + 1;
+        }
+
+        foreach (CilInstruction instruction in instructions.Values)
+        {
+            if (!ControlFlow.Advances(rank, instruction.Offset, instruction.Fallthrough, instruction.Targets))
+            {
+                return null;
+            }
+        }
+
+        return ordered;
+
+        void Release(int target)
+        {
+            if (--counts[target] == 0)
+            {
+                ready.Enqueue(target, target);
+            }
         }
     }
 }

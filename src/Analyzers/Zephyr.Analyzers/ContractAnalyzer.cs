@@ -25,7 +25,7 @@ public sealed class ContractAnalyzer : DiagnosticAnalyzer
         "Zephyr", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     private static readonly DiagnosticDescriptor s_unallocated = new(
-        "ZPH0004", "Allocation in a NoAlloc method", "Explicit allocation is forbidden by [NoAlloc]",
+        "ZPH0004", "Allocation in a NoAlloc method", "Allocation is forbidden by [NoAlloc]",
         "Zephyr", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     private static readonly DiagnosticDescriptor s_refinement = new(
@@ -49,7 +49,8 @@ public sealed class ContractAnalyzer : DiagnosticAnalyzer
 
             start.RegisterSyntaxNodeAction(c => AnalyzeMethod(c, verified), SyntaxKind.MethodDeclaration);
             start.RegisterOperationAction(c => AnalyzeInvocation(c, contract, verified), OperationKind.Invocation);
-            start.RegisterOperationAction(AnalyzeAllocation, OperationKind.ArrayCreation, OperationKind.ObjectCreation);
+            start.RegisterOperationAction(AnalyzeAllocation, OperationKind.ArrayCreation, OperationKind.ObjectCreation,
+                OperationKind.ArrayElementReference, OperationKind.SlicePattern);
         });
     }
 
@@ -142,7 +143,17 @@ public sealed class ContractAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeAllocation(OperationAnalysisContext context)
     {
-        if (context.Operation.Type?.IsReferenceType == true &&
+        bool allocates = context.Operation switch
+        {
+            ISlicePatternOperation slice => slice.InputType is IArrayTypeSymbol &&
+                slice.Pattern is not (null or IDiscardPatternOperation),
+            IArrayElementReferenceOperation element => element.Type is IArrayTypeSymbol &&
+                element.Indices.Length == 1 && element.Indices[0].Type?.ToDisplayString() == "System.Range",
+            _ => context.Operation.Type?.IsReferenceType == true
+        };
+        // Attribute constructors and their array arguments are metadata.
+        // Roslyn also exposes these operations on the annotated method.
+        if (allocates && !context.Operation.Syntax.AncestorsAndSelf().Any(node => node is AttributeSyntax) &&
             context.ContainingSymbol.GetAttributes().Any(a =>
                 a.AttributeClass?.ToDisplayString() is "Zephyr.NoAllocAttribute" or "Zephyr.LemmaAttribute"))
         {

@@ -28,4 +28,10 @@ The same script reviews two edits to [GateEncoding.zcs](../../src/Compilers/Proo
 
 To reproduce the source checks without the simulated edits, run `./zephyr verify src/Compilers/Proofs/Zephyr.ProofChecking/Verified --all --il --lock src/Compilers/Proofs/Zephyr.ProofChecking/Verified/contracts.lock.json`.
 
+## Review a change to control flow
+
+An agent wants to accept a jump to a lower byte offset in a switch. Roslyn can emit such a jump for a shared case body. The compiler proposes an order for the instructions and checks that each edge moves forward **in that order**. The [production rule](../../src/Compilers/Verification/Zephyr.Verification/Verified/ControlFlow.zcs) checks the ordinary successor, conditional branches and switch targets.
+
+The script replaces `rank[target] <= current` with `rank[target] < current` in the rejection test. Open `branch-order.json`. The first failure, `ZPH2009`, points to the loop invariant. The counterexample has a target with the same rank as its source. In particular, the changed code would be willing to accept a jump back to the very same instruction. An agent might relax the invariant as well. In `branch-invariant.json`, `ZPH2001` shows that this second edit fails the method's postcondition. Keep the strict increase requirement. A real loop needs a source invariant and a separate check of each iteration.
+
 See [self-verification](../../docs/self-verification.md) for the checks on the actual compiler assemblies.

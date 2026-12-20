@@ -112,28 +112,30 @@ internal sealed partial class MethodVerifier
         ISwitchCaseOperation? fallback = null;
         foreach (ISwitchCaseOperation section in selection.Cases)
         {
-            if (section.Clauses.Length == 1 && section.Clauses[0] is IDefaultCaseClauseOperation)
-            {
-                fallback = section;
-                continue;
-            }
-
-            BoolExpr matches = Z.MkFalse();
+            // Each label has its own pattern variables and when clause.
+            // Defer default until every other label has been tested, even
+            // when it shares a body with an earlier case.
             foreach (ICaseClauseOperation clause in section.Clauses)
             {
+                if (clause is IDefaultCaseClauseOperation)
+                {
+                    fallback = section;
+                    continue;
+                }
+
+                State candidate = state.Fork();
                 BoolExpr test = clause switch
                 {
-                    ISingleValueCaseClauseOperation single => _numbers.Binary(state, BinaryOperatorKind.Equals, value,
-                        Eval(single.Value, state), false, clause.Syntax.GetLocation()).Condition,
-                    IPatternCaseClauseOperation { Guard: null } pattern => EvalPattern(pattern.Pattern, value, state, null),
+                    ISingleValueCaseClauseOperation single => MatchConstant(single.Value, value, candidate, null),
+                    IPatternCaseClauseOperation pattern => EvalPattern(pattern.Pattern, value, candidate, null),
                     _ => throw VerificationFailure.Unsupported(clause)
                 };
-                matches = Z.MkOr(matches, test);
-            }
 
-            CountPath(section.Syntax.GetLocation());
-            exits.AddRange(ExecuteSequence(section.Body, [state.Fork(Z.MkAnd(remaining, matches))]));
-            remaining = Z.MkAnd(remaining, Z.MkNot(matches));
+                CountPath(clause.Syntax.GetLocation());
+                IOperation? guard = (clause as IPatternCaseClauseOperation)?.Guard;
+                State branch = SelectArm(candidate, test, guard, null, ref remaining, out _);
+                exits.AddRange(ExecuteSequence(section.Body, [branch]));
+            }
         }
 
         State last = state.Fork(remaining);

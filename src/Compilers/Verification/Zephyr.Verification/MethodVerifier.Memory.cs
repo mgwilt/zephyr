@@ -31,14 +31,30 @@ internal sealed partial class MethodVerifier
     // index before using the source loop head to start the next CIL iteration.
     private BoolExpr SameScratch(State actual, State expected)
     {
-        if (actual.StackInitialization.Count != expected.StackInitialization.Count)
+        if (actual.StackInitialization.Count != expected.StackInitialization.Count ||
+            actual.Allocations.Count != expected.Allocations.Count)
         {
             return Z.MkFalse();
         }
 
         var facts = new List<BoolExpr>();
-        foreach (BufferView view in expected.Allocations.Where(b => b.StackSlot != null))
+        foreach (BufferView view in expected.Allocations)
         {
+            if (view.IsArray)
+            {
+                BufferView? array = actual.Allocations.SingleOrDefault(b => b.IsArray && b.Base.Equals(view.Base));
+                if (array == null || array.Element != view.Element)
+                {
+                    return Z.MkFalse();
+                }
+
+                BitVecExpr cell = Z.MkBVConst(FreshName("array.index"), 32);
+                facts.Add(SameView(view, array));
+                facts.Add(Z.MkImplies(Z.MkBVULT(cell, view.Length),
+                    Z.MkEq(Read(expected, view, cell), Read(actual, array, cell))));
+                continue;
+            }
+
             int slot = view.StackSlot!.Value;
             BufferView other = actual.Allocations.Single(b => b.StackSlot == slot);
             if (other.Element != view.Element)

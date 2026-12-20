@@ -52,6 +52,17 @@ internal sealed partial class MethodVerifier
         frame.Stack.Add(TypedSlot(result, span.Result));
     }
 
+    private void ExecuteArrayRange(CilType type, FrameState frame, Func<CilSlot> pop)
+    {
+        SliceBounds bounds = RequireBound(pop(), BoundMember.Range);
+        BufferView array = RequireReference(pop(), type, frame.State).View!;
+        RequirePresent(frame.State, array, _method.Location);
+        (Value first, Value count) = ResolveRange(bounds, array.Length, frame.State, _method.Location);
+        BufferView source = array with { Offset = array.Relative(first.Bits), Length = count.Bits };
+        Value result = CopyArrayRange(frame.State, source, _method.Location);
+        frame.Stack.Add(TypedSlot(result, type));
+    }
+
     private BoolExpr SameBounds(SliceBounds expected, CilSlot slot, CilType type)
     {
         SliceBounds actual = RequireBound(slot, type);

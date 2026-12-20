@@ -74,11 +74,6 @@ internal sealed partial class Arm64Lowerer
         int continuation = _emission.NextLabel++;
         CilBody body = _image.Read(callee);
         Dictionary<int, CilInstruction> instructions = CilInstruction.Decode(body, callee, allowLoop: true);
-        if (instructions.Values.Any(i => i.Targets?.Any(target => target < i.Next) == true))
-        {
-            throw Unsupported("A nested native call must have a loop-free implementation.");
-        }
-
         var nested = new Arm64Lowerer(callee, _image, body, _emission, result, continuation, _depth + 1,
             _image.UsesSlices(instructions.Values), arguments, firstLocal);
         nested.EmitBody(instructions);

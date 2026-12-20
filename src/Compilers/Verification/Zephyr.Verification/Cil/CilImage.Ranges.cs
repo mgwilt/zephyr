@@ -136,8 +136,7 @@ internal sealed partial class CilImage
 
         int count = blob.ReadCompressedInteger();
         if (count is < 1 or > 3 ||
-            !SpanOfMethodParameter(ref blob, "Span`1") || blob.ReadSignatureTypeCode() != SignatureTypeCode.SZArray ||
-            blob.ReadSignatureTypeCode() != SignatureTypeCode.GenericMethodParameter || blob.ReadCompressedInteger() != 0)
+            !SpanOfMethodParameter(ref blob, "Span`1") || !ArrayOfMethodParameter(ref blob))
         {
             return null;
         }
@@ -159,6 +158,28 @@ internal sealed partial class CilImage
 
         return blob.RemainingBytes == 0 ? new ArraySpan(type with { Kind = CilKind.Span }, start, count == 3) : null;
     }
+
+    // Roslyn lowers an array range to RuntimeHelpers.GetSubArray<T>.
+    // Both the result and the first parameter must be exactly !!0[].
+    public CilType? ResolveArrayRange(int token)
+    {
+        if (ReadSpanMethod(token, out MemberReference member) is not { } element ||
+            FrameworkType(member.Parent, "System.Runtime.CompilerServices") != "RuntimeHelpers" ||
+            !_reader.StringComparer.Equals(member.Name, "GetSubArray"))
+        {
+            return null;
+        }
+
+        BlobReader signature = _reader.GetBlobReader(member.Signature);
+        return StaticGeneric(ref signature, 2) && ArrayOfMethodParameter(ref signature) &&
+            ArrayOfMethodParameter(ref signature) && signature.ReadByte() == (byte)SignatureTypeKind.ValueType &&
+            BoundType(signature.ReadTypeHandle()) == BoundMember.Range && signature.RemainingBytes == 0
+            ? element with { Kind = CilKind.Array } : null;
+    }
+
+    private static bool ArrayOfMethodParameter(ref BlobReader signature) =>
+        signature.ReadSignatureTypeCode() == SignatureTypeCode.SZArray &&
+        signature.ReadSignatureTypeCode() == SignatureTypeCode.GenericMethodParameter && signature.ReadCompressedInteger() == 0;
 
     public CilType? BoundType(int token) => BoundType(MetadataTokens.EntityHandle(token));
 

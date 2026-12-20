@@ -41,6 +41,9 @@ public sealed class IntegrationWithRoslynTests : VerificationTest
     [InlineData("[Verified] static void F(int n) { n++; RequiresRefinement(n, n > 0); }", "ZPH0003")]
     [InlineData("[Verified] static void F(int n) { n++; EnsuresOnThrow<ArgumentException>(n > 0); }", "ZPH0003")]
     [InlineData("[Verified, NoAlloc] static int F() { int[] xs = new int[3]; return xs[0]; }", "ZPH0004")]
+    [InlineData("[Verified, NoAlloc] static int F(int[] xs) => xs[1..].Length;", "ZPH0004")]
+    [InlineData("[Verified, NoAlloc] static bool F(int[] xs) => xs is [1, .. var rest];", "ZPH0004")]
+    [InlineData("[Verified, NoAlloc] static bool F(int[] xs) => xs is [1, .. [2]];", "ZPH0004")]
     [InlineData("[Verified] static void F() { int count = 0; count++; Refine(count, count >= 0); }", "ZPH0006")]
     public async Task ReportsEditorDiagnostic(string method, string code)
     {
@@ -49,8 +52,60 @@ public sealed class IntegrationWithRoslynTests : VerificationTest
         var input = ZephyrCompilation.Create([source]);
         ImmutableArray<Diagnostic> errors = await input.Compilation
             .WithAnalyzers([new ContractAnalyzer()]).GetAnalyzerDiagnosticsAsync();
-        Assert.Contains(errors, error => error.Id == code);
+        Diagnostic match = Assert.Single(errors, error => error.Id == code);
+        if (code == "ZPH0004")
+        {
+            string allocated = match.Location.SourceTree!.GetText().ToString(match.Location.SourceSpan);
+            Assert.Contains(allocated, new[] { "new int[3]", "xs[1..]", ".. var rest", ".. [2]" });
+        }
+
         Assert.DoesNotContain(errors, error => error.Id == "AD0001");
+    }
+
+    [Fact]
+    public async Task SpanCapturesAndArrayDiscardsDoNotTriggerAllocationDiagnostics()
+    {
+        var input = ZephyrCompilation.Create([SourceDocument.Parse("Patterns.cs", """
+            using System;
+            using Zephyr;
+            class Patterns
+            {
+                [Verified, NoAlloc]
+                static bool Inspect(Span<byte> data, byte[] input) =>
+                    input is [1, .. _] && input is [.., 2] && data is [.. var view] && view.Length == input[0];
+            }
+            """)]);
+        Assert.Empty(await input.Compilation.WithAnalyzers([new ContractAnalyzer()]).GetAnalyzerDiagnosticsAsync());
+    }
+
+    [Fact]
+    public void CheckedEntryPointPreservesArrayNullabilityForCallers()
+    {
+        const string Code = """
+            #nullable enable
+            using Zephyr;
+
+            public static partial class Frames
+            {
+                [CheckedEntryPoint]
+                private static verified int Size(byte[]? request, byte[] fallback)
+                    requires fallback != null;
+                    ensures result >= 0;
+                    => request == null ? fallback!.Length : request.Length;
+
+                public static int Probe() => SizeChecked(null, new byte[2]);
+            }
+            """;
+        var input = ZephyrCompilation.Create([SourceDocument.Parse("Frames.zcs", Code)]);
+        Assert.DoesNotContain(input.Compilation.GetDiagnostics(), d => d.Severity >= DiagnosticSeverity.Warning);
+        var method = Assert.IsAssignableFrom<IMethodSymbol>(Assert.Single(input.Compilation
+            .GetTypeByMetadataName("Frames")!.GetMembers("SizeChecked")));
+        Assert.Equal(NullableAnnotation.Annotated, method.Parameters[0].NullableAnnotation);
+        Assert.Equal(NullableAnnotation.NotAnnotated, method.Parameters[1].NullableAnnotation);
+        using var output = new MemoryStream();
+        Assert.True(input.Compilation.Emit(output).Success);
+        Type type = Assembly.Load(output.ToArray()).GetType("Frames", throwOnError: true)!;
+        Assert.Equal(2, type.GetMethod("Probe")!.CreateDelegate<Func<int>>()());
     }
 
     [Fact]

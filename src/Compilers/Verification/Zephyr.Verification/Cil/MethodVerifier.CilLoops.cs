@@ -20,6 +20,12 @@ internal sealed partial class MethodVerifier
     // backward branch each. Removing the guards must break every cycle.
     private Dictionary<int, LoopMapping[]> MatchCilLoops(CilBody body, Dictionary<int, CilInstruction> instructions, bool slices)
     {
+        if (_sourceLoops.Count == 0)
+        {
+            // Decode has already checked that this graph is acyclic.
+            return [];
+        }
+
         SourceLoop[][] groups = SourceGuards();
         CilInstruction[] backwards = instructions.Values.Where(i => i.Targets?.Any(t => t < i.Next) == true)
             .OrderBy(i => i.Offset).ToArray();

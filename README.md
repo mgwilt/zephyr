@@ -41,6 +41,7 @@ dotnet run --project examples/AgentContext -c Release --no-build
 dotnet run --project examples/AgentDecisions -c Release --no-build
 dotnet run --project examples/AgentDispatch -c Release --no-build
 dotnet run --project examples/AgentEnvelope -c Release --no-build
+dotnet run --project examples/AgentFrames -c Release --no-build
 dotnet run --project examples/AgentLeases -c Release --no-build
 dotnet run --project examples/AgentClient -c Release --no-build
 ```
@@ -73,6 +74,8 @@ The [ordered scheduling example](examples/AgentDecisions) proves relationships a
 [AgentDispatch](examples/AgentDispatch) checks every possible permission byte and tool number, including values missing from the enum declarations. It proves that a publish request always needs review and that an approval for an earlier revision cannot release the batch.
 
 [AgentEnvelope](examples/AgentEnvelope) verifies a binary protocol for applying an approved patch. A change in byte order, an extra trailing byte or a different payload can invalidate the approval. The same code runs in .NET and as a native library.
+
+[AgentFrames](examples/AgentFrames) routes a request using C# list patterns and creates a redacted log entry. Review a change that admits undeclared bytes. Check that masking an array copy leaves the original request intact and that the span parser allocates nothing.
 
 [AgentReplay](examples/AgentReplay) checks tool receipts after a reconnect. Use [`forall` and `exists`](docs/language.md#quantified-expressions) to prove strict ordering, identify the first disagreement and locate the earliest receipt for a request. A broken comparison produces a two-entry counterexample.
 

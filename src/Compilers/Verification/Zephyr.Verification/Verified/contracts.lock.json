@@ -2,6 +2,19 @@
   "schema": "zephyr.contracts/v1",
   "methods": [
     {
+      "method": "Zephyr.Verification.ControlFlow.Advances(int[], int, int, System.ReadOnlySpan<int>)",
+      "signature": "internal static bool Zephyr.Verification.ControlFlow.Advances(int[] rank, int source, int fallthrough, System.ReadOnlySpan<int> targets)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(rank != null)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == (source >= 0 && source < rank.Length && rank[source] > 0 && (fallthrough == -1 || fallthrough >= 0 && fallthrough < rank.Length && rank[fallthrough] > rank[source]) && ForAll(targets, t => t >= 0 && t < rank.Length && rank[t] > rank[source])))"
+      ],
+      "contractHash": "18032099aa24e9247332192378c11b069221d8c26e10396169aea5c8122bcebc"
+    },
+    {
       "method": "Zephyr.Verification.DecoderRules.AlignField(int, int)",
       "signature": "internal static int Zephyr.Verification.DecoderRules.AlignField(int offset, int alignment)",
       "contracts": [

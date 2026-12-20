@@ -42,6 +42,25 @@ cat > Consumer.csproj <<'EOF'
 EOF
 
 cp "$root/examples/CheckedBoundary/Reservations.zcs" "$root/examples/CheckedBoundary/Program.cs" .
+# Exercise the packaged analyzer on ordinary C# as well as generated .zcs
+# sources. A nullable caller must compile with warnings treated as errors.
+cat > Packet.cs <<'EOF'
+#nullable enable
+using Zephyr;
+using static Zephyr.Contract;
+
+internal static partial class Packet
+{
+    [Verified, CheckedEntryPoint, NoAlloc, Total, Pure]
+    private static int Read(byte[]? data)
+    {
+        Ensures(Result<int>() == (data != null && data.Length == 2 && data[0] == 1 ? data[1] : -1));
+        return data is [1, var id] ? id : -1;
+    }
+
+    public static int Missing() => ReadChecked(null);
+}
+EOF
 dotnet build -c Release -m:1 --nologo
 dotnet bin/Release/net10.0/Consumer.dll
 grep -Fq '"success": true' verification.json

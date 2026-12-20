@@ -141,6 +141,15 @@ internal sealed partial class MethodVerifier
 
                 RequireInitialized(state, view, location, index);
                 return Value.Number(Read(state, view, index), view.Element);
+            case IPropertyReferenceOperation
+            {
+                Property:
+                {
+                    IsStatic: true, Name: "MaxLength",
+                    ContainingType.SpecialType: SpecialType.System_Array
+                }
+            }:
+                return _numbers.Constant(System.Array.MaxLength, Word.Int32);
             case IPropertyReferenceOperation { Instance: { } receiver } property:
                 BufferView buffer = GetBuffer(Eval(receiver, state, frame), property);
                 RequirePresent(state, buffer, location);
@@ -258,6 +267,7 @@ internal sealed partial class MethodVerifier
             State branch = state.Fork(guard);
             BoolExpr input = branch.Path;
             Value condition = Eval(binary.RightOperand, branch, frame);
+            CapturePatternLocals(state, branch, guard);
             // A scalar condition often leaves the path unchanged. Repeating
             // the incoming path under an implication hides loop invariants
             // inside the consequent on every short-circuit expression.
@@ -294,22 +304,20 @@ internal sealed partial class MethodVerifier
             case IDiscardPatternOperation:
                 return Z.MkTrue();
             case IDeclarationPatternOperation { DeclaredSymbol: ILocalSymbol local } declaration
-                when (input.Scalar != null || input.Tuple != null) &&
+                when (input.Scalar != null || input.Tuple != null || input.Buffer != null) &&
                      SymbolEqualityComparer.Default.Equals(declaration.InputType, local.Type):
+                CheckLoanEscape(input, declaration.Syntax.GetLocation());
                 state.Bindings[local] = input;
-                return Z.MkTrue();
+                return input.Buffer is { IsArray: true } array && !declaration.MatchesNull
+                    ? array.Present : Z.MkTrue();
             case IRecursivePatternOperation recursive when input.Tuple != null:
                 return MatchTuple(recursive, input, state, frame);
+            case IListPatternOperation list when input.Buffer is { } buffer:
+                return MatchList(list, buffer, state, frame);
             case INegatedPatternOperation negated:
                 return Z.MkNot(EvalPattern(negated.Pattern, input, state, frame));
             case IConstantPatternOperation constant:
-                Value value = Eval(constant.Value, state, frame);
-                if ((value.IsNull || value.Buffer is { Present.IsFalse: true }) && input.Buffer is { IsArray: true } view)
-                {
-                    return Z.MkNot(view.Present);
-                }
-
-                return _numbers.Binary(state, BinaryOperatorKind.Equals, input, value, false, pattern.Syntax.GetLocation()).Condition;
+                return MatchConstant(constant.Value, input, state, frame);
             case IRelationalPatternOperation comparison:
                 return _numbers.Binary(state, comparison.OperatorKind, input, Eval(comparison.Value, state, frame),
                     false, pattern.Syntax.GetLocation()).Condition;
@@ -322,6 +330,36 @@ internal sealed partial class MethodVerifier
         }
     }
 
+    private BoolExpr MatchConstant(IOperation constant, Value input, State state, Frame? frame)
+    {
+        Value value = Eval(constant, state, frame);
+        if ((value.IsNull || value.Buffer is { Present.IsFalse: true }) && input.Buffer is { IsArray: true } view)
+        {
+            return Z.MkNot(view.Present);
+        }
+
+        return _numbers.Binary(state, BinaryOperatorKind.Equals, input, value, false, constant.Syntax.GetLocation()).Condition;
+    }
+
+    // Both switch forms test the guard only on a match. A false guard
+    // continues to the next label, while an exceptional exit never does.
+    private State SelectArm(State state, BoolExpr pattern, IOperation? guard, Frame? frame,
+        ref BoolExpr remaining, out BoolExpr selected)
+    {
+        selected = Z.MkAnd(remaining, pattern);
+        State branch = state.Fork(selected);
+        remaining = Z.MkAnd(remaining, Z.MkNot(pattern));
+        if (guard != null)
+        {
+            BoolExpr condition = Eval(guard, branch, frame).Condition;
+            remaining = Z.MkOr(remaining, Z.MkAnd(branch.Path, Z.MkNot(condition)));
+            selected = Z.MkAnd(selected, condition);
+            Assume(branch, condition);
+        }
+
+        return branch;
+    }
+
     private Value EvalSwitch(ISwitchExpressionOperation selection, State state, Frame? frame)
     {
         Value input = Eval(selection.Value, state, frame);
@@ -330,19 +368,9 @@ internal sealed partial class MethodVerifier
         Value result = default;
         foreach (ISwitchExpressionArmOperation arm in selection.Arms)
         {
-            BoolExpr pattern = EvalPattern(arm.Pattern, input, state, frame);
-            BoolExpr selected = Z.MkAnd(remaining, pattern);
-            State branch = state.Fork(selected);
-            remaining = Z.MkAnd(remaining, Z.MkNot(pattern));
-            if (arm.Guard != null)
-            {
-                BoolExpr guard = Eval(arm.Guard, branch, frame).Condition;
-                // When the guard throws, that path cannot reach a later arm.
-                remaining = Z.MkOr(remaining, Z.MkAnd(branch.Path, Z.MkNot(guard)));
-                selected = Z.MkAnd(selected, guard);
-                Assume(branch, guard);
-            }
-
+            State candidate = state.Fork();
+            BoolExpr pattern = EvalPattern(arm.Pattern, input, candidate, frame);
+            State branch = SelectArm(candidate, pattern, arm.Guard, frame, ref remaining, out BoolExpr selected);
             Value current = Eval(arm.Value, branch, frame);
             if (current.Scalar is null && current.Tuple is null)
             {

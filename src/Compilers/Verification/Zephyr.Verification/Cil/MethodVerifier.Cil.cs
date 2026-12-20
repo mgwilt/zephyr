@@ -34,11 +34,32 @@ internal sealed partial class MethodVerifier
         }
     }
 
-    private FrameState InitialFrame(State state, CilBody body, bool guard = false) =>
-        new(state.Fork(), CilArguments(state), body.Locals.Select(type =>
+    private FrameState InitialFrame(State state, CilBody body, bool guard = false)
+    {
+        // CilImage requires .locals init. A Debug build may materialize a
+        // short-circuit test in a Boolean temporary before branching to the
+        // use of a pattern variable. The assignment can be skipped on the
+        // other path, where the initial value is null or an empty span.
+        State entry = state.Fork();
+        CilSlot[] locals = body.Locals.Select(type =>
             type.IsScalar ? (CilSlot)Z.MkBV(0, StackWidth(type.Element)) :
             type.IsTuple ? InitialTuple(type) :
-            type.IsBound ? TypedSlot(DefaultBound(type), type) : default).ToArray(), guard);
+            type.IsBound ? TypedSlot(DefaultBound(type), type) :
+            type.IsSpan || type.Kind == CilKind.Array ? DefaultBuffer(entry, type) : default).ToArray();
+        return new FrameState(entry, CilArguments(state), locals, guard);
+    }
+
+    private CilSlot DefaultBuffer(State state, CilType type)
+    {
+        Word element = CilWord(type.Element);
+        if (type.Kind == CilKind.Array)
+        {
+            return TypedSlot(NullArray(element, state), type);
+        }
+
+        EnsureMemory(state, element);
+        return new CilSlot(null, type, new BufferView(element, Z.MkBV(0, 64), Z.MkBV(0, 32), Z.MkTrue(), false));
+    }
 
     public string VerifyCil(CilImage image)
     {
@@ -165,6 +186,16 @@ internal sealed partial class MethodVerifier
                 break;
             case Ldnull:
                 stack.Add(new CilSlot(null, new CilType(default, CilKind.Null)));
+                break;
+            case Newarr:
+                if (frame.Guard || image.ArrayType(index) is not { } arrayType ||
+                    Pop() is not { SortSize: 32 } elements)
+                {
+                    throw Invalid("Expected a one-dimensional integer array and a 32-bit element count");
+                }
+
+                CheckAllocation(location);
+                stack.Add(TypedSlot(ZeroArray(state, CilWord(arrayType.Element), elements, location), arrayType));
                 break;
             case Ldlen:
                 CilSlot array = PopSlot();
@@ -310,10 +341,7 @@ internal sealed partial class MethodVerifier
                     throw Invalid("Expected a local default span");
                 }
 
-                Word element = CilWord(empty.Element);
-                EnsureMemory(state, element);
-                frame.Locals[slot] = new CilSlot(null, empty,
-                    new BufferView(element, Z.MkBV(0, 64), Z.MkBV(0, 32), Z.MkTrue(), false));
+                frame.Locals[slot] = DefaultBuffer(state, empty);
                 break;
             case Ldsflda or Ldtoken:
                 if (frame.PendingBlock == null)

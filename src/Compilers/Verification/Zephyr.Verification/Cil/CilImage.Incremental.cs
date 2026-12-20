@@ -77,6 +77,14 @@ internal sealed partial class CilImage
                 }
 
                 return true;
+            case Newarr:
+                if (ArrayType(token) is not { } arrayType)
+                {
+                    return false;
+                }
+
+                WriteType(writer, arrayType);
+                return true;
             case Initobj:
                 if ((TupleType(token) ?? SpanType(token) ?? BoundType(token)) is not { } type)
                 {
@@ -146,6 +154,15 @@ internal sealed partial class CilImage
             }
 
             writer.Write(arraySpan.HasCount);
+        }
+        else if (IsArrayMaxLength(token))
+        {
+            writer.Write("array-max-length");
+        }
+        else if (ResolveArrayRange(token) is { } array)
+        {
+            writer.Write("array-range");
+            WriteType(writer, array);
         }
         else if (ResolveCreateSpan(token) is { } initializer)
         {

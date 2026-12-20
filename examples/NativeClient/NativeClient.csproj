@@ -16,6 +16,7 @@
     <ZephyrNativeCompile Include="../AgentDispatch/Policy/*.zcs" />
     <ZephyrNativeCompile Include="../AgentEnvelope/Policy/*.zcs" />
     <ZephyrNativeCompile Include="../AgentEvents/*.zcs" />
+    <ZephyrNativeCompile Include="../AgentFrames/Policy/*.zcs" />
     <ZephyrNativeCompile Include="../AgentHandoff/*.zcs" />
     <ZephyrNativeCompile Include="../AgentLeases/Policy/*.zcs" />
     <ZephyrNativeCompile Include="../AgentProofs/*.zcs" />

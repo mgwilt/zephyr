@@ -75,6 +75,14 @@ public sealed class CilGuardTests
     }
 
     [Fact]
+    public void GuardCannotCycleEvenForRejectedInputs()
+    {
+        var result = Check(Guard.Replace("throw new System.ArgumentException(\"Rejected\");", "while (true) { }"));
+        Assert.Equal("ZPH4001", Assert.Single(result.Diagnostics).Code);
+        Assert.Empty(result.VerifiedImage);
+    }
+
+    [Fact]
     public void AcceptsDifferentCodeWithTheSameDomain()
     {
         var result = Check(Guard.Replace("cost < 0 || left < cost", "!(left >= cost && cost >= 0)"));

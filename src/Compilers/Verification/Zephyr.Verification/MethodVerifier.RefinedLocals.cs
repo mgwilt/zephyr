@@ -50,7 +50,8 @@ internal sealed partial class MethodVerifier
         foreach (IOperation part in condition.DescendantsAndSelf())
         {
             if (part is IAnonymousFunctionOperation or IAssignmentOperation or IIncrementOrDecrementOperation ||
-                part is IDeclarationPatternOperation { DeclaredSymbol: not null } or IRecursivePatternOperation { DeclaredSymbol: not null })
+                part is IDeclarationPatternOperation { DeclaredSymbol: not null } or
+                    IRecursivePatternOperation { DeclaredSymbol: not null } or IListPatternOperation { DeclaredSymbol: not null })
             {
                 throw VerificationFailure.Unsupported(part, "A local refinement cannot introduce bindings or change state.");
             }

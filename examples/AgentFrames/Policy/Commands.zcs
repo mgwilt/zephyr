@@ -1,0 +1,30 @@
+using System;
+using Zephyr;
+
+namespace AgentFrames;
+
+public enum Route : byte
+{
+    Reject,
+    Read,
+    Review
+}
+
+public static class Commands
+{
+    // A read names one object. A proposal declares the exact byte count
+    // of its body. Only the final byte terminates a frame.
+    [Total, Pure, NoAlloc]
+    public static verified Route Classify(ReadOnlySpan<byte> request)
+        ensures (result == Route.Read) == (request.Length == 4 && request[0] == 1 &&
+            request[1] == 1 && request[2] != 0 && request[3] == 10);
+        ensures (result == Route.Review) == (request.Length >= 5 && request[0] == 1 &&
+            request[1] == 2 && request[2] == request.Length - 4 && request[^1] == 10);
+        ensures result is Route.Reject or Route.Read or Route.Review;
+        => request switch
+        {
+            [1, 1, > 0, 10] => Route.Read,
+            [1, 2, > 0 and var size, .. var body, 10] when body.Length == size => Route.Review,
+            _ => Route.Reject
+        };
+}

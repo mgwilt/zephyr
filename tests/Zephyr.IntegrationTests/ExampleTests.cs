@@ -17,6 +17,8 @@ public sealed class ExampleTests : CliFixture
     [InlineData("AgentDispatch/Policy", 5, true)]
     [InlineData("AgentEnvelope/Policy", 4, true)]
     [InlineData("AgentEvents", 3, true)]
+    [InlineData("AgentFrames/Policy", 1, true)]
+    [InlineData("AgentFrames/Managed", 1, true)]
     [InlineData("AgentHandoff", 3, true)]
     [InlineData("AgentProofs", 2, true)]
     [InlineData("AgentQuotas", 1, true)]
@@ -75,6 +77,29 @@ public sealed class ExampleTests : CliFixture
         File.WriteAllText(patch, original);
         await Run(0, ["verify", patch, .. options, "--evidence", FilePath("proof.json"),
             "--certificate", FilePath("certificate.json")]);
+    }
+
+    [Fact]
+    public async Task AProposalCannotCarryUncountedBytes()
+    {
+        string original = File.ReadAllText(Example("AgentFrames/Policy/Commands.zcs"));
+        string patch = FilePath("Commands.zcs");
+        File.WriteAllText(patch, original.Replace("body.Length == size", "body.Length >= size", StringComparison.Ordinal));
+        string[] options = [patch, Example("AgentFrames/Managed"), "--all", "--il", "--checked",
+            "--lock", Example("AgentFrames/contracts.lock.json")];
+        Execution broken = await Run(1, ["verify", .. options, "--format", "agent"]);
+        JsonElement issue = Assert.Single(broken.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2001", issue.GetProperty("code").GetString());
+        JsonElement witness = issue.GetProperty("counterexample");
+        Assert.Equal("1", witness.GetProperty("request[0]").GetString());
+        Assert.Equal("2", witness.GetProperty("request[1]").GetString());
+        Assert.Equal("2", witness.GetProperty("$result").GetString());
+        int declared = int.Parse(witness.GetProperty("request[2]").GetString()!);
+        int actual = int.Parse(witness.GetProperty("request.Length").GetString()!) - 4;
+        Assert.InRange(declared, 1, actual - 1);
+
+        File.WriteAllText(patch, original);
+        await Run(0, ["verify", .. options]);
     }
 
     [Fact]

@@ -60,6 +60,18 @@ public sealed class SequentialLoopTests() : NativeVerificationTest(NativeTarget.
     }
 
     [Fact]
+    public void RejectsAConditionalCycleWithoutAnInductiveSourceProof()
+    {
+        const string source = "static verified int Run(int n) => n;";
+        const string cycle = "static int Run(int n) { if (n == 42) { while (true) { } } return n; }";
+        VerificationResult error = new ZephyrVerifier().VerifyImage(Compile(source), Emit(cycle));
+        VerificationDiagnostic diagnostic = Assert.Single(error.Diagnostics);
+        Assert.Equal("ZPH4001", diagnostic.Code);
+        Assert.Contains("cycle", diagnostic.Message);
+        Assert.Empty(error.VerifiedImage);
+    }
+
+    [Fact]
     public void RejectsOmittingALoopEvenWithTheSameObservedReturnValue()
     {
         const string original = "static verified int Run(int n) { while (n > 2) n--; while (n > 0) n--; return n; }";

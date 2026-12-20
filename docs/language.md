@@ -408,6 +408,44 @@ A null array and an empty array differ. These calls on a null array produce an e
 
 On a null array, `AsSpan(^0)` and `AsSpan(..)` can throw. The [runtime checks the original endpoints](https://github.com/dotnet/runtime/blob/v10.0.15/src/libraries/System.Private.CoreLib/src/System/MemoryExtensions.cs#L24-L80) before resolving their offsets. Use `requires data != null;` to rule this out. Native exports take spans instead of managed arrays.
 
+### List and slice patterns
+
+Use [C# list patterns](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/patterns/list-patterns) in `is` expressions, `switch` statements, switch expressions and contracts over supported arrays and spans. Constants, relational and logical patterns, discards, variable captures, a single slice and nested list patterns can be combined. A `when` guard runs only on a match. A false guard lets a later case handle the same input.
+
+```csharp
+[Total, Pure, NoAlloc]
+static verified bool IsProposal(ReadOnlySpan<byte> request)
+    ensures result == (request.Length >= 5 && request[0] == 1 &&
+        request[1] == 2 && request[2] == request.Length - 4 && request[^1] == 10);
+    => request is [1, 2, > 0 and var size, .. var body, 10] && body.Length == size;
+```
+
+* `[]` matches an empty input. `[..]` matches any length. Neither matches a null array.
+* Without `..` the length must be exact. With `..` it must cover the prefix and suffix. For example, `[1, .. var body, 10]` matches `[1, 10]`, so check `body.Length` before reading `body[0]`.
+* `..` and `.. _` can skip any number of elements without copying. A discarded element (`_`) still counts toward the required length.
+* On a span, `.. var body` is a slice with the same storage and permissions. On an array, the same syntax copies elements. The array capture is rejected under `[NoAlloc]` and in specifications. Use `data.AsSpan()` for a view.
+* A stack buffer needs initialized data at every position the compiler may inspect after the shape check. The [pattern rules](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/patterns) allow reordering. A mismatching prefix alone cannot protect a later read.
+
+[AgentFrames](../examples/AgentFrames) uses both kinds of capture. Its span parser can run as a native export. Its managed preview masks a private copy.
+
+### Fresh arrays
+
+For a local `new int[count]`, Zephyr proves `0 <= count && count <= Array.MaxLength`, models the initial zeros and gives the method permission to write the new elements. The same rule works for the other supported integral element types. [Array.MaxLength](https://learn.microsoft.com/en-us/dotnet/api/system.array.maxlength?view=net-10.0) is an upper bound on element count. Sufficient storage and the runtime's ability to allocate the requested array remain assumptions.
+
+```csharp
+[Total, Pure]
+static verified int LastAfterFirstWrite(int count, int first)
+    requires count > 0 && count <= Array.MaxLength;
+    ensures result == (count == 1 ? first : 0);
+{
+    int[] work = new int[count];
+    work[0] = first;
+    return work[^1];
+}
+```
+
+An array range such as `items[1..^1]` starts with the selected values. It can be modified independently of `items`. Use `items.AsSpan(1..^1)` for a writable alias. The runtime may share a zero-length range with another empty array, so avoid relying on the reference identity of an empty slice. Local arrays and array copies are managed operations. Use spans for native code.
+
 ### Moves and scoped borrows
 
 The [envelope example](../examples/AgentHandoff/Envelope.zcs) transfers a work buffer, lends the header to a writer and shares the payload with a reader. At the end of the block, the owner can read the header again.

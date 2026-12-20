@@ -44,6 +44,35 @@ public sealed class SelfVerificationTests : CliFixture
     }
 
     [Fact]
+    public async Task ATargetWithEqualRankCannotBeAcceptedAsAForwardEdge()
+    {
+        string directory = Path.Combine(Root, "src", "Compilers", "Verification", "Zephyr.Verification", "Verified");
+        foreach (string source in Directory.GetFiles(directory, "*.zcs"))
+        {
+            File.Copy(source, FilePath(Path.GetFileName(source)));
+        }
+
+        string candidate = FilePath("ControlFlow.zcs");
+        File.WriteAllText(candidate, File.ReadAllText(candidate).Replace("rank[target] <= current",
+            "rank[target] < current", StringComparison.Ordinal));
+        Execution broken = await Run(1, "verify", FilePath("."), "--all", "--lock",
+            Path.Combine(directory, "contracts.lock.json"), "--format", "agent");
+        JsonElement failure = Assert.Single(broken.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2009", failure.GetProperty("code").GetString());
+        Assert.Contains("ControlFlow.Advances", failure.GetProperty("method").GetString());
+        Assert.True(failure.GetProperty("counterexample").TryGetProperty("$index", out _));
+
+        // Weakening the invariant as well just moves the failure to the
+        // postcondition. Neither edit can justify a non-increasing edge.
+        File.WriteAllText(candidate, File.ReadAllText(candidate).Replace("rank[t] > current",
+            "rank[t] >= current", StringComparison.Ordinal));
+        Execution weakened = await Run(1, "verify", FilePath("."), "--all", "--lock",
+            Path.Combine(directory, "contracts.lock.json"), "--format", "agent");
+        Assert.Contains(weakened.Json.GetProperty("diagnostics").EnumerateArray(),
+            d => d.GetProperty("code").GetString() == "ZPH2001");
+    }
+
+    [Fact]
     public async Task RejectsGateEditsAndChangesToTheTruthTables()
     {
         string directory = Path.Combine(Root, "src", "Compilers", "Proofs", "Zephyr.ProofChecking", "Verified");

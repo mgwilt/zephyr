@@ -39,6 +39,7 @@ internal sealed partial class MethodVerifier
         Assume(_entry, Z.MkBVULT(address, Z.MkBV(1UL << 63, 64)));
         if (array)
         {
+            Assume(_entry, Z.MkBVULE(length, Z.MkBV(Array.MaxLength, 32)));
             Assume(_entry, Z.MkImplies(Z.MkNot(present), Z.MkEq(length, Z.MkBV(0, 32))));
             foreach (BufferView other in _arrays.Where(a => a.Element == element))
             {
@@ -278,13 +279,19 @@ internal sealed partial class MethodVerifier
             throw VerificationFailure.Unsupported(operation, "Array ranges allocate. Use AsSpan before slicing in a specification.");
         }
 
-        // Unlike a span range, an array range returns a distinct copy.
         CheckLoanAccess(state, view.Buffer!, operation.Syntax.GetLocation(), write: false);
-        CheckAllocation(operation);
-        BufferView copy = NewArray(state, buffer.Element, count.Bits);
+        return CopyArrayRange(state, view.Buffer!, operation.Syntax.GetLocation());
+    }
+
+    // Array ranges and captured array slices copy the source. A span
+    // range, even one taken over the same array, shares its storage.
+    private Value CopyArrayRange(State state, BufferView source, Location location)
+    {
+        CheckAllocation(location);
+        BufferView copy = NewArray(state, source.Element, source.Length);
         BitVecExpr address = Z.MkBVConst(FreshName("copy"), 64);
-        BitVecExpr from = Z.MkBVAdd(view.Buffer!.Address, Z.MkBVSub(address, copy.Address));
-        ArrayExpr memory = state.Memory[buffer.Element];
+        BitVecExpr from = Z.MkBVAdd(source.Address, Z.MkBVSub(address, copy.Address));
+        ArrayExpr memory = state.Memory[source.Element];
         ReplaceRegion(state, copy, Z.MkLambda([address], Z.MkSelect(memory, from)));
         // A runtime may reuse an empty array for a zero-length range.
         return Value.View(copy with { EmptyIdentity = Z.MkBVConst(FreshName("empty"), 64) });
@@ -378,18 +385,18 @@ internal sealed partial class MethodVerifier
             enabled == null ? value : Z.MkITE(enabled, value, previous));
     }
 
-    private void CheckAllocation(IOperation operation)
+    private void CheckAllocation(Location location)
     {
         if (_method.NoAlloc)
         {
-            throw new VerificationFailure("ZPH2007", "Array allocation violates NoAlloc.", operation.Syntax.GetLocation(),
+            throw new VerificationFailure("ZPH2007", "Array allocation violates NoAlloc.", location,
                 "Take a caller-owned span or return a scalar.");
         }
     }
 
     private Value Allocate(IArrayCreationOperation operation, State state)
     {
-        CheckAllocation(operation);
+        CheckAllocation(operation.Syntax.GetLocation());
         if (operation.DimensionSizes.Length != 1 || ElementType(operation.Type) is not { } element ||
             operation.Initializer != null || Word.From(operation.DimensionSizes[0].Type) is not { Width: 32 })
         {
@@ -397,8 +404,14 @@ internal sealed partial class MethodVerifier
         }
 
         Value dimension = Eval(operation.DimensionSizes[0], state);
-        BitVecExpr length = dimension.Bits;
-        _prover.Prove(state, Z.MkBVSGE(length, Z.MkBV(0, 32)), "ZPH2005", "Array length may be invalid.", operation.Syntax.GetLocation());
+        return ZeroArray(state, element, dimension.Bits, operation.Syntax.GetLocation());
+    }
+
+    private Value ZeroArray(State state, Word element, BitVecExpr length, Location location)
+    {
+        _prover.Prove(state, Z.MkBVULE(length, Z.MkBV(Array.MaxLength, 32)), "ZPH2005",
+            "Array length may be negative or exceed Array.MaxLength.", location,
+            "Prove that the element count is between zero and Array.MaxLength.");
         BufferView buffer = NewArray(state, element, length);
         ReplaceRegion(state, buffer, Z.MkConstArray(Z.MkBitVecSort(64), Z.MkBV(0, element.Width)));
         return Value.View(buffer);
@@ -407,7 +420,11 @@ internal sealed partial class MethodVerifier
     private BufferView NewArray(State state, Word element, BitVecExpr length)
     {
         EnsureMemory(state, element);
-        BitVecExpr address = Z.MkBV((1UL << 63) + ((ulong)_nextId++ << 32), 64);
+        // Give corresponding source and CIL allocations the same abstract
+        // slot. Caller storage is below 2^63 and stack slots start at 3*2^62.
+        // The contents and lengths must also agree at every loop boundary.
+        int slot = state.Allocations.Count - state.StackInitialization.Count;
+        BitVecExpr address = Z.MkBV((1UL << 63) + ((ulong)slot << 32), 64);
         var buffer = new BufferView(element, address, length, Z.MkTrue(), true);
         state.Allocations.Add(buffer);
         return buffer;

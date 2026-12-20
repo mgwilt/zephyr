@@ -102,6 +102,18 @@ internal sealed partial class MethodVerifier
             return;
         }
 
+        if (image.IsArrayMaxLength(index))
+        {
+            stack.Add(Z.MkBV(Array.MaxLength, 32));
+            return;
+        }
+
+        if (!frame.Guard && image.ResolveArrayRange(index) is { } arrayType)
+        {
+            ExecuteArrayRange(arrayType, frame, pop);
+            return;
+        }
+
         if (image.ResolveCreateSpan(index) is { } dataType)
         {
             if (frame.PendingBlock == null ||

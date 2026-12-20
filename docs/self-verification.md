@@ -12,6 +12,12 @@ The compiler uses Zephyr for selected production methods. Every ordinary build o
 
 The emitter and decoder use different code. The contracts express the byte order using shifts and masks, so a matching mistake in the modeled read and write operations alone cannot satisfy them. The writer receives a freshly allocated array of the checked size. Both readers accept any signed position and return `(0, -1)` on a truncated field or invalid offset. Tests also check [round trips between them](../tests/Zephyr.Tests/CompilerKernelTests.cs) and [truth tables for small clauses](../tests/Zephyr.Tests/ClauseRulesTests.cs).
 
+## Control flow
+
+A switch can share a case body placed earlier in the method. For a loop-free method with such a backward jump, the [CIL decoder](../src/Compilers/Verification/Zephyr.Verification/Cil/CilInstruction.cs) proposes a topological order. Each instruction receives a positive rank. The decoder calls [ControlFlow.Advances](../src/Compilers/Verification/Zephyr.Verification/Verified/ControlFlow.zcs) with the original offset, the fallthrough offset or `-1` for no fallthrough, and every explicit destination. The contract accepts exactly the valid sources for which **every** successor has a higher rank. Following a directed cycle would have to increase the rank and return to the original rank.
+
+The proof covers the edge check, including the loop over switch targets. Decoding the instruction boundaries, identifying fallthrough and supplying every edge remain responsibilities of the caller. The [ordering tests](../tests/Zephyr.Tests/CilOrderingTests.cs) compare the implementation with transitive closure on all 65,536 four-vertex directed graphs. [AgentCompiler](../examples/AgentCompiler/README.md#review-a-change-to-control-flow) demonstrates an invalid change to the ordering rule.
+
 ## Boolean gates
 
 The checker translates each formula into a [Boolean circuit](../src/Compilers/Proofs/Zephyr.ProofChecking/BooleanCircuit.cs). A wrong translation could let the checker prove a claim about a different formula. The circuit calls [GateEncoding.zcs](../src/Compilers/Proofs/Zephyr.ProofChecking/Verified/GateEncoding.zcs) to write the signed variable numbers in each new gate's clauses.

@@ -1,0 +1,36 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentFrames.Audit.Preview(byte[]?, System.Span<byte>)",
+      "signature": "private static int AgentFrames.Audit.Preview(byte[]? request, System.Span<byte> output)",
+      "contracts": [
+        "CheckedEntryPoint",
+        "Total",
+        "Verified",
+        "Exclusive(output)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<int>() > 0) == (request != null && request.Length >= 5 && global::Zephyr.Contract.Old(request[0]) == 1 && global::Zephyr.Contract.Old(request[1]) == 2 && global::Zephyr.Contract.Old(request[^1]) == 10 && global::Zephyr.Contract.Old(request[2]) == request.Length - 4 && output.Length >= global::Zephyr.Contract.Old(request[2])))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == 0 || request != null && global::Zephyr.Contract.Result<int>() == global::Zephyr.Contract.Old(request[2]) && output[0] == global::Zephyr.Contract.Old(request[3]))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == 0 || AllEqual(output[1..global::Zephyr.Contract.Result<int>()], (byte)'*'))",
+        "global::Zephyr.Contract.Ensures(UnchangedFrom(output, global::Zephyr.Contract.Result<int>()))",
+        "global::Zephyr.Contract.Ensures(request == null || UnchangedFrom(request, 0))"
+      ],
+      "contractHash": "6d1b9131bf8f42399a0aa3caae19ca97ddc439bf9a01d83eaa4af7df52f752e1"
+    },
+    {
+      "method": "AgentFrames.Commands.Classify(System.ReadOnlySpan<byte>)",
+      "signature": "public static AgentFrames.Route AgentFrames.Commands.Classify(System.ReadOnlySpan<byte> request)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "enum AgentFrames.Route : byte { Read = 1, Reject = 0, Review = 2 }",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<Route>() == Route.Read) == (request.Length == 4 && request[0] == 1 && request[1] == 1 && request[2] != 0 && request[3] == 10))",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<Route>() == Route.Review) == (request.Length >= 5 && request[0] == 1 && request[1] == 2 && request[2] == request.Length - 4 && request[^1] == 10))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<Route>()is Route.Reject or Route.Read or Route.Review)"
+      ],
+      "contractHash": "2acd06ffa9fd333fe47654fc9a028e97910f7498d40acedcc40c670ece208795"
+    }
+  ]
+}

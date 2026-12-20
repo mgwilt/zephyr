@@ -186,10 +186,23 @@ internal sealed partial class Arm64Lowerer
 
         _incoming[0] = [];
         var guards = new Dictionary<int, int>();
+        CilInstruction[]? layout = null;
         foreach (CilInstruction branch in instructions.Values)
         {
-            if (branch.Targets is [int body] && body < branch.Next)
+            if (branch.Targets?.Any(target => target < branch.Next) == true)
             {
+                if (observedLocals is null or { Count: 0 })
+                {
+                    layout = CilInstruction.GetAcyclicOrder(instructions) ??
+                        throw Unsupported("A nested native call must have a loop-free implementation.");
+                    break;
+                }
+
+                if (branch.Targets is not [int body])
+                {
+                    throw Unsupported("A loop must have a single backward target.");
+                }
+
                 if (FirstSlot > Assembler.FixedRegisters)
                 {
                     throw Unsupported("A loop can carry at most 17 argument and local slots.");
@@ -200,7 +213,7 @@ internal sealed partial class Arm64Lowerer
                 _incoming[body] = [];
                 int guard = CilInstruction.FindGuard(instructions.Values, body, branch.Offset, _method);
                 int mask = (1 << FirstSlot) - 1;
-                if (observedLocals != null && observedLocals.TryGetValue(guard, out var locals))
+                if (observedLocals.TryGetValue(guard, out var locals))
                 {
                     mask = (1 << _parameterSlots) - 1;
                     foreach (int slot in locals)
@@ -214,9 +227,10 @@ internal sealed partial class Arm64Lowerer
             }
         }
 
-        int lastOffset = instructions.Keys.Max();
-        foreach (CilInstruction instruction in instructions.Values.OrderBy(i => i.Offset))
+        layout ??= [.. instructions.Values.OrderBy(i => i.Offset)];
+        for (int i = 0; i < layout.Length; i++)
         {
+            CilInstruction instruction = layout[i];
             if (!_incoming.TryGetValue(instruction.Offset, out StackSlot[]? entry))
             {
                 continue;
@@ -225,9 +239,17 @@ internal sealed partial class Arm64Lowerer
             _code.Label(Label(instruction.Offset), guards.GetValueOrDefault(instruction.Offset));
             _stack.Clear();
             _stack.AddRange(entry);
-            if (EmitInstruction(instruction, instruction.Offset == lastOffset))
+            if (EmitInstruction(instruction, i == layout.Length - 1))
             {
-                Flow(instruction.Next);
+                // A new layout must preserve the original fallthrough edge.
+                if (i + 1 < layout.Length && layout[i + 1].Offset == instruction.Next)
+                {
+                    Flow(instruction.Next);
+                }
+                else
+                {
+                    Jump(instruction.Next, null);
+                }
             }
         }
     }
