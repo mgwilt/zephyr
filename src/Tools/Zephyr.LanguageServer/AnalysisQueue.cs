@@ -11,10 +11,7 @@ using Zephyr.Verification;
 namespace Zephyr.LanguageServer;
 
 internal sealed record DocumentGroup(string Scope, ImmutableArray<OpenDocument> Documents, bool CheckIl, Review? Review);
-internal sealed record Analysis(DocumentGroup Group, ZephyrCompilation Compilation, VerificationResult Result)
-{
-    public bool Published { get; set; }
-}
+internal sealed record Analysis(DocumentGroup Group, ZephyrCompilation Compilation, VerificationResult Result);
 
 /// <summary>One active verifier and at most one replacement snapshot. Stale results are discarded.</summary>
 internal sealed class AnalysisQueue(Protocol protocol)
@@ -96,7 +93,7 @@ internal sealed class AnalysisQueue(Protocol protocol)
             var keep = new HashSet<string>(StringComparer.Ordinal);
             foreach (DocumentGroup group in groups)
             {
-                if (_current.TryGetValue(group.Documents[0].Uri, out Analysis? cached) && cached.Published &&
+                if (_current.TryGetValue(group.Documents[0].Uri, out Analysis? cached) &&
                     cached.Group.CheckIl == group.CheckIl && cached.Group.Review == group.Review &&
                     cached.Group.Documents.SequenceEqual(group.Documents) &&
                     group.Documents.All(d => ReferenceEquals(_current.GetValueOrDefault(d.Uri), cached)))
@@ -189,18 +186,17 @@ internal sealed class AnalysisQueue(Protocol protocol)
             var analysis = new Analysis(group, input, result);
             foreach (OpenDocument document in group.Documents)
             {
-                lock (_gate)
+                // Commit under the writer lock. The client may send its next
+                // edit before FlushAsync returns. Groups become reusable only
+                // when every document has started its non-cancellable frame.
+                await EditorFeatures.PublishAsync(protocol, document, result.Diagnostics, token, () =>
                 {
-                    token.ThrowIfCancellationRequested();
-                    _current[document.Uri] = analysis;
-                }
-
-                await EditorFeatures.PublishAsync(protocol, document, result.Diagnostics, token);
-            }
-
-            lock (_gate)
-            {
-                analysis.Published = true;
+                    lock (_gate)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        _current[document.Uri] = analysis;
+                    }
+                });
             }
         }
     }

@@ -44,7 +44,7 @@ internal static class EditorFeatures
     };
 
     public static Task PublishAsync(Protocol protocol, OpenDocument document,
-        ImmutableArray<VerificationDiagnostic> errors, CancellationToken token)
+        ImmutableArray<VerificationDiagnostic> errors, CancellationToken token, Action? onFrameStarted = null)
     {
         object Diagnostic(VerificationDiagnostic error)
         {
@@ -108,7 +108,7 @@ internal static class EditorFeatures
                 version = document.Version,
                 diagnostics = errors.Where(e => e.Location.Line == 0 || e.Location.Path == document.Uri).Select(Diagnostic)
             }
-        }, token);
+        }, token, onFrameStarted);
     }
 
     public static object Symbols(OpenDocument document)

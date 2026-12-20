@@ -63,7 +63,7 @@ internal sealed class Protocol(Stream input, Stream output) : IDisposable
         throw new InvalidDataException("LSP header exceeds 8 KiB.");
     }
 
-    public async Task WriteAsync(object message, CancellationToken cancellation)
+    public async Task WriteAsync(object message, CancellationToken cancellation, Action? onFrameStarted = null)
     {
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(message);
         byte[] header = Encoding.ASCII.GetBytes(FormattableString.Invariant($"Content-Length: {bytes.Length}\r\n\r\n"));
@@ -72,6 +72,7 @@ internal sealed class Protocol(Stream input, Stream output) : IDisposable
         {
             // Once a frame starts, finish writing it even if this version is superseded.
             cancellation.ThrowIfCancellationRequested();
+            onFrameStarted?.Invoke();
             await output.WriteAsync(header);
             await output.WriteAsync(bytes);
             await output.FlushAsync();
