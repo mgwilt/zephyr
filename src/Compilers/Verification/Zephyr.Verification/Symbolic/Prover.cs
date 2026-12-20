@@ -186,7 +186,7 @@ internal sealed partial class Prover : IDisposable
         // has the same address arithmetic after predicate expansion.
         bool indexed = goal != null && kind == "ZPH2009" ||
             speculative && kind == "ZPH2001" && _loopIndices.Count == 0;
-        bool bounds = kind is "ZPH2005" or "ZPH2011" && _loopIndices.Count == 0 && _aggregateFacts.Count == 0;
+        bool bounds = kind is "ZPH2005" or "ZPH2011" && _aggregateFacts.Count == 0;
         bool scalar = !speculative && _quantifiedViews.Count == 0 &&
             (kind == "ZPH2001" || kind is "ZPH2002" or "ZPH2003" && _aggregateFacts.Count == 0);
         bool managed = Layer is not ("arm64" or "x64" or "linux-entry");

@@ -36,7 +36,7 @@ internal sealed partial class MethodVerifier
             _prover.Prove(state.Fork(source.Path), same, "ZPH4002",
                 $"CIL at IL_{offset:x4} can differ from an exit of the source loop.", _method.Location,
                 "Preserve the result and writes on every return. Strengthen the loop invariants if needed.",
-                preferLinear: _hasBulkWrite, compareExits: true);
+                preferLinear: _writes.Count != 0, compareExits: true);
             _prover.Untrack("$source");
             _prover.Untrack("$cil");
             _prover.ClearMemoryComparisons();

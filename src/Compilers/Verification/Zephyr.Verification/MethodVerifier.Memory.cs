@@ -15,6 +15,15 @@ internal sealed partial class MethodVerifier
         foreach (Word element in _entry.Memory.Keys)
         {
             BitVecExpr address = Z.MkBVConst(FreshName("memory.address"), 64);
+            if (assumePath && _writes.FirstOrDefault(view => view.Element == element) is { } region)
+            {
+                // Translation by any fixed base is a bijection on 64-bit
+                // addresses. This still includes every cell outside the
+                // write set, while exposing the relative index directly
+                // to a loop invariant and its replacement bulk operation.
+                address = Z.MkBVAdd(region.Base, address);
+            }
+
             Expr before = Z.MkSelect(expected.Memory[element], address);
             Expr after = Z.MkSelect(actual.Memory[element], address);
             BoolExpr observable = actual.Allocations.Count == 0 && expected.Allocations.Count == 0

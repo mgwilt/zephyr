@@ -154,6 +154,54 @@ public sealed class LoopEliminationTests
     }
 
     [Fact]
+    public void ComparesACopyWithAnInferredPrefixAndUnequalLengths()
+    {
+        const string Signature = """
+            [Total] static verified void Copy(ReadOnlySpan<byte> input, Span<byte> output)
+                requires input.Length <= output.Length && Disjoint(input, output);
+                modifies output;
+                ensures PrefixEquals(output, old(input));
+                ensures UnchangedFrom(output, input.Length);
+            """;
+        const string Loop = Signature + """
+            {
+                for (int i = 0; i < input.Length; i++)
+                {
+                    output[i] = input[i];
+                }
+            }
+            """;
+        Equivalent(Loop, Signature + "=> input.CopyTo(output);");
+    }
+
+    [Fact]
+    public void UsesTheActualSliceOffsetForBothTheProofAndWitness()
+    {
+        const string Signature = """
+            [Total] static verified void Write(Span<byte> data, int start, int end)
+                requires start > 0 && start <= end && end <= data.Length;
+                modifies data[start..end];
+            """;
+        const string Loop = Signature + """
+            {
+                for (int i = start; i < end; i++)
+                {
+                    invariant start <= i && i <= end;
+                    invariant AllEqual(data[start..i], (byte)42);
+                    decreases end - i;
+                    data[i] = 42;
+                }
+            }
+            """;
+        Equivalent(Loop, Signature + "=> data[start..end].Fill((byte)42);");
+        var witness = Rejected(Loop, Signature + "=> data[start..end].Clear();").Counterexample!;
+        Assert.Equal("data", witness["$buffer"]);
+        Assert.NotEqual("0", witness["$index"]);
+        Assert.Equal("42", witness["$sourceElement"]);
+        Assert.Equal("0", witness["$cilElement"]);
+    }
+
+    [Fact]
     public void MatchesTheOriginAndLengthOfABorrowedResult()
     {
         const string Signature = """

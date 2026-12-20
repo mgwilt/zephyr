@@ -74,8 +74,11 @@ internal sealed partial class MethodVerifier
                 StableOperand(store.Value, destination.Element) is { } fill)
             {
                 result.Add(new("inferred uniform prefix", (at, i) =>
-                    Z.MkAnd(Z.MkBVULE(i, destination.Length),
-                        EveryIndex(zero, i, j => Z.MkEq(Read(at, destination, j), fill)))));
+                {
+                    BoolExpr uniform = EveryIndex(zero, i, j => Z.MkEq(Read(at, destination, j), fill));
+                    _prover.TrackPredicate(uniform, at, [destination]);
+                    return Z.MkAnd(Z.MkBVULE(i, destination.Length), uniform);
+                }));
             }
 
             else if (requested.Contains("ForAll"))
@@ -97,8 +100,13 @@ internal sealed partial class MethodVerifier
             if (preserveSuffix)
             {
                 result.Add(new("inferred unchanged suffix", (at, i) =>
-                    Z.MkAnd(Z.MkBVULE(i, destination.Length),
-                        EveryIndex(i, destination.Length, j => Z.MkEq(Read(at, destination, j), Read(entry, destination, j))))));
+                {
+                    BoolExpr unchanged = EveryIndex(i, destination.Length,
+                        j => Z.MkEq(Read(at, destination, j), Read(entry, destination, j)));
+                    _prover.TrackPredicate(unchanged, at, [destination,
+                        destination with { Snapshot = destination.Snapshot ?? entry.Memory[destination.Element] }]);
+                    return Z.MkAnd(Z.MkBVULE(i, destination.Length), unchanged);
+                }));
             }
         }
         else if ((requested.Contains("ForAll") || requested.Contains("Exists")) && statement is IConditionalOperation
