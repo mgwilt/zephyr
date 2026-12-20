@@ -93,7 +93,11 @@ internal sealed partial class Prover : IDisposable
         if (goal == null && (expandTranslation || code is "ZPH2009" or "ZPH2001" or "ZPH2008" or "ZPH3004") &&
             TryExpandPredicates(path, property, out BoolExpr expanded))
         {
-            if (Check(expanded, code, message, location, out _, speculative: true) == Status.UNSATISFIABLE)
+            // A guarded prefix invariant has several witnesses and no
+            // single indexed goal. Its step still benefits from proving
+            // equality of the current and observed offsets as integers.
+            if (Check(expanded, code, message, location, out _, speculative: true,
+                preferLinear: code == "ZPH2009" && _loopIndices.Count != 0) == Status.UNSATISFIABLE)
             {
                 return;
             }

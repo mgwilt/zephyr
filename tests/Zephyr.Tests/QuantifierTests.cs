@@ -32,7 +32,14 @@ public sealed class QuantifierTests : VerificationTest
             }
             """;
         VerificationResult verified = Pass(Search, true, new() { IncludeQueries = true, CheckIntermediateLanguage = true });
-        var returns = verified.Methods.Single().Obligations.Where(o => o.Kind == "ZPH2001").ToArray();
+        var obligations = verified.Methods.Single().Obligations;
+        // The final invariant is guarded by saved >= 0. Instantiate it
+        // both at entry and on each branch through the loop body.
+        var invariants = obligations.Where(o => o.Kind == "ZPH2009").GroupBy(o => o.Location.Line);
+        var guarded = invariants.MaxBy(group => group.Key)!;
+        Assert.Equal(3, guarded.Count());
+        Assert.All(guarded, o => Assert.DoesNotContain("(forall", o.Query));
+        var returns = obligations.Where(o => o.Kind == "ZPH2001").ToArray();
         Assert.NotEmpty(returns);
         Assert.All(returns, o => Assert.DoesNotContain("(forall", o.Query));
         Fail("ZPH2001", Search.Replace("return saved;", "return -1;"), true);
