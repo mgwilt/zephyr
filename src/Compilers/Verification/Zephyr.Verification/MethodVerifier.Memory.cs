@@ -9,7 +9,7 @@ internal sealed partial class MethodVerifier
     // Compare all caller-observable cells, including those outside the declared
     // write set. Fresh local allocations occupy a disjoint half of the address
     // space and cannot escape. Their contents may differ between implementations.
-    private BoolExpr SameMemory(State actual, State expected)
+    private BoolExpr SameMemory(State actual, State expected, bool assumePath = false)
     {
         var facts = new List<BoolExpr>();
         foreach (Word element in _entry.Memory.Keys)
@@ -19,7 +19,9 @@ internal sealed partial class MethodVerifier
             Expr after = Z.MkSelect(actual.Memory[element], address);
             BoolExpr observable = actual.Allocations.Count == 0 && expected.Allocations.Count == 0
                 ? Z.MkTrue() : Z.MkBVULT(address, Z.MkBV(1UL << 63, 64));
-            _prover.TrackMemory(Z.MkAnd(expected.Path, observable), element, address, before, after);
+            // When checking a single source exit its path is already
+            // asserted. A model may leave universal premises unevaluated.
+            _prover.TrackMemory(assumePath ? observable : Z.MkAnd(expected.Path, observable), element, address, before, after);
             facts.Add(Z.MkImplies(observable, Z.MkEq(after, before)));
         }
 

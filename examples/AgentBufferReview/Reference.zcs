@@ -1,5 +1,6 @@
 using System;
 using Zephyr;
+using static Zephyr.Contract;
 
 namespace AgentBufferReview;
 
@@ -14,6 +15,7 @@ public static class Transcript
     {
         for (int i = 0; i < count; i++)
         {
+            invariant AllEqual(message[..i], (byte)'*');
             message[i] = (byte)'*';
         }
 

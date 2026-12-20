@@ -13,6 +13,36 @@ internal sealed partial class MethodVerifier
 
     private readonly List<SourceReturn> _sourceReturns = [];
 
+    private BoolExpr SameResult(Value? result, SourceReturn source) =>
+        result == null ? Z.MkTrue() :
+            result.Value.Buffer is { } span ? SameView(source.Result!.Value.Buffer!, span) :
+            EqualValues(result.Value, source.Result!.Value);
+
+    // The source termination proof guarantees a return for each valid
+    // input. Loop invariants overapproximate the reachable exit states.
+    // Agreement with one such state would be unsound. Require agreement
+    // for every possible source exit on this candidate path.
+    private void CompareLoopExits(State state, Value? result, int offset)
+    {
+        foreach (SourceReturn source in _sourceReturns)
+        {
+            if (result is { Buffer: null } actual)
+            {
+                _prover.Track("$source", source.Result!.Value);
+                _prover.Track("$cil", actual.WithNames(_method.Symbol.ReturnType));
+            }
+
+            BoolExpr same = Z.MkAnd(SameMemory(state, source.State, assumePath: true), SameResult(result, source));
+            _prover.Prove(state.Fork(source.Path), same, "ZPH4002",
+                $"CIL at IL_{offset:x4} can differ from an exit of the source loop.", _method.Location,
+                "Preserve the result and writes on every return. Strengthen the loop invariants if needed.",
+                preferLinear: _hasBulkWrite, compareExits: true);
+            _prover.Untrack("$source");
+            _prover.Untrack("$cil");
+            _prover.ClearMemoryComparisons();
+        }
+    }
+
     private Value? CompareReturn(State state, Value? result, string code, string message, string hint)
     {
         // A compiled return can use only source exits derived from the
@@ -31,10 +61,7 @@ internal sealed partial class MethodVerifier
         }
 
         BoolExpr matches = returns.Length == 0 ? Z.MkFalse() : Z.MkOr(returns.Select(source =>
-            Z.MkAnd(source.Path, SameMemory(state, source.State),
-                result == null ? Z.MkTrue() :
-                result.Value.Buffer is { } spanResult ? SameView(source.Result!.Value.Buffer!, spanResult) :
-                EqualValues(result.Value, source.Result!.Value))).ToArray());
+            Z.MkAnd(source.Path, SameMemory(state, source.State), SameResult(result, source))).ToArray());
         // Bulk writes compare two whole-memory updates at an arbitrary
         // element. Congruence of reads at equal offsets often suffices.
         _prover.Prove(state, matches, code, message, _method.Location, hint, preferLinear: _hasBulkWrite);

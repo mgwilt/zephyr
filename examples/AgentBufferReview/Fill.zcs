@@ -1,0 +1,17 @@
+using System;
+using Zephyr;
+
+namespace AgentBufferReview;
+
+public static class Transcript
+{
+    [Total, NoAlloc]
+    public static verified int Mask(Span<byte> message, int count)
+        requires count >= 0 && count <= message.Length;
+        modifies message[..count];
+        ensures result == count;
+    {
+        message[..count].Fill((byte)'*');
+        return count;
+    }
+}

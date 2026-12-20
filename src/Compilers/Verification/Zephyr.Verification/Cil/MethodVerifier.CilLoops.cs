@@ -15,6 +15,7 @@ internal sealed partial class MethodVerifier
     // read of an unmapped temporary. Its initial value remains arbitrary.
     private readonly Dictionary<int, ImmutableArray<int>> _observedLocals = [];
     internal IReadOnlyDictionary<int, ImmutableArray<int>> ObservedLocals => _observedLocals;
+    private bool _eliminatedLoops;
 
     // Recognize structured compiler loops with a unique entry and one
     // backward branch each. Removing the guards must break every cycle.
@@ -23,6 +24,15 @@ internal sealed partial class MethodVerifier
         if (_sourceLoops.Count == 0)
         {
             // Decode has already checked that this graph is acyclic.
+            return [];
+        }
+
+        // A total source routine may be replaced by straight-line code
+        // or a framework intrinsic. There is no candidate loop head to
+        // relate to the source. Check all possible exits instead.
+        _eliminatedLoops = _method.Total && _sourceReturns.Count != 0 && CilInstruction.GetAcyclicOrder(instructions) != null;
+        if (_eliminatedLoops)
+        {
             return [];
         }
 

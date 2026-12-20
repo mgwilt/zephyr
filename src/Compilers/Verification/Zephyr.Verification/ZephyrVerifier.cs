@@ -64,7 +64,7 @@ public sealed partial class ZephyrVerifier
                         Message = error.Counterexample?.TryGetValue("$buffer", out string? buffer) == true
                             ? $"The candidate can leave a different value in '{buffer}' at index {error.Counterexample["$index"]}."
                             : "The candidate can differ from the reference implementation. " + error.Message,
-                        Hint = "Restore the original behavior for all inputs satisfying the reviewed preconditions.",
+                        Hint = "Preserve results and writes for all reviewed inputs. For loop changes, check the reference invariants.",
                         Location = target.Location,
                         Related = error.Location
                     }

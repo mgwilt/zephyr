@@ -170,11 +170,11 @@ internal sealed partial class Prover
             }
         }
 
-        if (searches.Length != 0)
+        if (searches.Length != 0 || _memoryComparisons.Count != 0)
         {
             foreach (Quantifier predicate in premises.Where(p => IsIndex(p) && !IsPair(p)).Cast<Quantifier>())
             {
-                foreach (BitVecExpr position in searches.Concat(_positions).Distinct())
+                foreach (BitVecExpr position in searches.Concat(_positions).Concat(ComparedPositions(predicate)).Distinct())
                 {
                     facts = Context.MkAnd(facts, (BoolExpr)predicate.Body.SubstituteVars([position]));
                 }
@@ -204,6 +204,27 @@ internal sealed partial class Prover
         }
 
         return true;
+    }
+
+    // A memory comparison chooses an arbitrary address in the caller's
+    // store. Specialize each universal premise at the corresponding index
+    // relative to its own view. The predicate retains its original bounds,
+    // so this instance is valid even outside the view or after truncation.
+    private IEnumerable<BitVecExpr> ComparedPositions(Quantifier predicate)
+    {
+        if (_memoryComparisons.Count != 0 && _quantifiedViews.TryGetValue(predicate, out BufferView[]? views))
+        {
+            foreach (BufferView view in views)
+            {
+                foreach (MemoryComparison comparison in _memoryComparisons)
+                {
+                    if (comparison.Word == view.Element)
+                    {
+                        yield return Context.MkExtract(31, 0, Context.MkBVSub(comparison.Address, view.Address));
+                    }
+                }
+            }
+        }
     }
 
     // A universal under equality, negation or disjunction can occur in

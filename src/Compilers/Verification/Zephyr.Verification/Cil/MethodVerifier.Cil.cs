@@ -522,6 +522,12 @@ internal sealed partial class MethodVerifier
                 }
 
                 CheckExit(state, result, location, fromCil: true);
+                if (_eliminatedLoops)
+                {
+                    CompareLoopExits(state, result, instruction.Offset);
+                    return true;
+                }
+
                 CompareReturn(state, result, "ZPH4002",
                     $"CIL at IL_{instruction.Offset:x4} can differ from the source result or memory.",
                     "Ensure the assembly and source are from the same compilation.");

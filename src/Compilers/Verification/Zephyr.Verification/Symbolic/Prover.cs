@@ -66,7 +66,7 @@ internal sealed partial class Prover : IDisposable
     public void ClearMemoryComparisons() => _memoryComparisons.Clear();
 
     public void Prove(State state, BoolExpr property, string code, string message, Location location,
-        string? hint = null, Location? related = null, bool preferLinear = false)
+        string? hint = null, Location? related = null, bool preferLinear = false, bool compareExits = false)
     {
         // A universally quantified goal can be checked at an arbitrary fresh index.
         // Instantiating the hypotheses at just that index weakens the premises. This
@@ -79,19 +79,20 @@ internal sealed partial class Prover : IDisposable
 
         path = WithSearchFacts(path, property, out BitVecExpr[] searches);
 
-        // Translation goals compare a path with its source counterpart.
-        // They need the very same quantified premises the weaker search
-        // would remove. Check the shared path directly instead.
+        // In lockstep translation the source path occurs in the goal.
+        // When a loop disappears, its exit path is a hypothesis instead
+        // and we can specialize its invariants at observed positions.
         IndexedGoal? goal = null;
         BoolExpr reduced = property;
-        bool instantiated = code is not ("ZPH4002" or "ZPH4003" or "ZPH5002") &&
+        bool instantiated = (compareExits || code is not ("ZPH4002" or "ZPH4003" or "ZPH5002")) &&
             TryInstantiate(path, property, searches, out reduced, out goal);
         bool composed = false;
         // Joint expansion keeps a distinct failure witness on each side
         // of a comparison. At source loop cuts translation needs the shared
         // induction hypothesis intact. Weakening it can exhaust the solver
         // budget and make the choice of archived formula timing-dependent.
-        bool expandTranslation = _loopIndices.Count == 0 && code is "ZPH4002" or "ZPH4003" or "ZPH5002" or "ZPH5008";
+        bool expandTranslation = compareExits ||
+            _loopIndices.Count == 0 && code is "ZPH4002" or "ZPH4003" or "ZPH5002" or "ZPH5008";
         if (goal == null && (expandTranslation || code is "ZPH2009" or "ZPH2001" or "ZPH2008" or "ZPH3004") &&
             TryExpandPredicates(path, property, searches, out BoolExpr expanded))
         {
@@ -108,7 +109,8 @@ internal sealed partial class Prover : IDisposable
         }
 
         if (instantiated &&
-            Check(reduced, code, message, location, out _, speculative: true, goal) == Status.UNSATISFIABLE)
+            Check(reduced, code, message, location, out _, speculative: true, goal,
+                preferLinear: preferLinear) == Status.UNSATISFIABLE)
         {
             return;
         }
@@ -116,7 +118,7 @@ internal sealed partial class Prover : IDisposable
         // Restore every premise for a real counterexample. Negating the universal
         // conclusion leaves an existential index that can be read from the model.
         BoolExpr query = Context.MkAnd(path, Context.MkNot(goal?.Conclusion ?? property));
-        if ((goal != null || composed) && TryShortBuffer(query, goal, out var example))
+        if ((goal != null || composed || compareExits && instantiated) && TryShortBuffer(query, goal, out var example))
         {
             Obligations.Add(new ProofObligation(code, message, Map(location), "sat", Print(query), Layer));
             throw new VerificationFailure(code, message, location, hint, example, related);
@@ -201,7 +203,10 @@ internal sealed partial class Prover : IDisposable
         // solver. Both paths require the identical unsatisfiability result.
         // A fresh solver can substitute accumulator equalities and simplify
         // offsets in straight-line slice proofs before bit-vector lowering.
-        bool preprocess = _aggregateFacts.Count != 0 || speculative && _loopIndices.Count == 0 &&
+        // A search can replace an entire source loop. Its quantified
+        // absence condition benefits from fresh preprocessing even when
+        // the source proof still has an arbitrary loop index.
+        bool preprocess = _aggregateFacts.Count != 0 || speculative && (_loopIndices.Count == 0 || _searches.Count != 0) &&
             (goal != null || kind is "ZPH2001" or "ZPH5002");
         using Solver? standalone = preprocess ? Context.MkSolver() : null;
         Solver solver = standalone ?? (kind == "ZPH2003" && IsBitVectorFormula(simplified) ? _bitVectors : _solver);

@@ -124,7 +124,7 @@ foreach (string candidate in new[] { "Restricted", "Weakened", "Expanded" })
 // leaves the marker unspecified. Compare with the reviewed implementation
 // before advancing any patch to a native build.
 object[] Transcript(string name) => [new { path = "Transcript.zcs", text = Read($"transcript/{name}.zcs") }];
-foreach (string candidate in new[] { "ChangedMarker", "SkipUnchanged" })
+foreach (string candidate in new[] { "ChangedMarker", "SkipUnchanged", "Fill" })
 {
     object[] proposal = Transcript(candidate);
     JsonElement comparison = await Call("zephyr_compare", new()
@@ -135,7 +135,7 @@ foreach (string candidate in new[] { "ChangedMarker", "SkipUnchanged" })
     if (!comparison.GetProperty("success").GetBoolean())
     {
         JsonElement failure = comparison.GetProperty("diagnostics")[0];
-        if (failure.GetProperty("code").GetString() != "ZPH4002" ||
+        if (candidate != "ChangedMarker" || failure.GetProperty("code").GetString() != "ZPH4002" ||
             !failure.TryGetProperty("counterexample", out JsonElement witness))
         {
             Console.Error.WriteLine(failure);
@@ -145,6 +145,12 @@ foreach (string candidate in new[] { "ChangedMarker", "SkipUnchanged" })
         Console.WriteLine($"{candidate} rejected at {witness.GetProperty("$buffer")}[{witness.GetProperty("$index")}]");
         Console.WriteLine($"  Expected {witness.GetProperty("$sourceElement")}, got {witness.GetProperty("$cilElement")}.");
         continue;
+    }
+
+    if (candidate == "ChangedMarker")
+    {
+        Console.Error.WriteLine("A changed marker passed comparison.");
+        return 1;
     }
 
     foreach (string target in new[] { "linux-arm64", "linux-x64" })
@@ -162,8 +168,6 @@ foreach (string candidate in new[] { "ChangedMarker", "SkipUnchanged" })
 
         Console.WriteLine($"{candidate} preserves the output. {target} object SHA-256 = {build.GetProperty("nativeObjectSha256")}");
     }
-
-    return candidate == "SkipUnchanged" ? 0 : 1;
 }
 
-return 1;
+return 0;

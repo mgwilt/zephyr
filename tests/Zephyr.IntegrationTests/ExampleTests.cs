@@ -501,6 +501,7 @@ public sealed class ExampleTests : CliFixture
         int count = int.Parse(witness.GetProperty("count").GetString()!);
         Assert.InRange(int.Parse(witness.GetProperty("$index").GetString()!), 0, count - 1);
         await Run(0, "compare", reference, equivalent, "--all");
+        await Run(0, "compare", reference, Example("AgentBufferReview/Fill.zcs"), "--all", "--checked");
     }
 
     [Fact]
