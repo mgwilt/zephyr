@@ -112,7 +112,9 @@ internal sealed partial class FormulaReader
         if (op == "concat")
         {
             Require(x.Length + y.Length <= BitVectors.MaxWidth, "Concatenation exceeds the supported width.");
-            return new Term([.. y, .. x]);
+            var joined = new int[x.Length + y.Length];
+            WordBits.Concat(x, y, joined);
+            return new Term(joined, Low: y);
         }
 
         Require(x.Length == y.Length, "Bit-vector widths differ.");

@@ -57,6 +57,20 @@ public sealed class SelfVerificationTests : CliFixture
     }
 
     [Fact]
+    public async Task RejectsExtensionFromTheLeastSignificantLiteral()
+    {
+        string reviewed = CopyCompilerSources("Proofs", "Zephyr.ProofChecking");
+        string candidate = FilePath("WordBits.zcs");
+        File.WriteAllText(candidate, File.ReadAllText(candidate).Replace(
+            "Fill(signed ? input[^1]", "Fill(signed ? input[0]", StringComparison.Ordinal));
+        Execution broken = await Run(1, "verify", FilePath("."), "--all", "--il", "--lock", reviewed, "--format", "agent");
+        JsonElement failure = Assert.Single(broken.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2001", failure.GetProperty("code").GetString());
+        Assert.Contains("WordBits.Extend", failure.GetProperty("method").GetString());
+        Assert.Equal("true", failure.GetProperty("counterexample").GetProperty("signed").GetString());
+    }
+
+    [Fact]
     public async Task RejectsAnInvertedBitInTheDomainModelDecoder()
     {
         string reviewed = CopyCompilerSources("Proofs", "Zephyr.ProofChecking");

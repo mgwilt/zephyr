@@ -200,6 +200,24 @@ public sealed class CircuitTests
     }
 
     [Theory]
+    [InlineData("((_ zero_extend 8) difference)")]
+    [InlineData("((_ sign_extend 8) difference)")]
+    [InlineData("(concat #x7f difference)")]
+    public void ExactLowWordKeepsModularCancellation(string widened)
+    {
+        BooleanCircuit circuit = FormulaReader.Parse($"""
+            (declare-fun x () (_ BitVec 8))
+            (declare-fun y () (_ BitVec 8))
+            (assert (let ((difference (bvsub x y))) (= (bvadd ((_ extract 7 0) {widened}) y) x)))
+            """);
+        Assert.Equal(BooleanCircuit.True, Assert.Single(circuit.Clauses[^1]));
+    }
+
+    [Theory]
+    [InlineData("(= ((_ extract 8 1) (concat #x01 #x02)) #x81)")]
+    [InlineData("(= ((_ extract 6 0) ((_ zero_extend 1) #xff)) #b1111111)")]
+    [InlineData("(= ((_ extract 7 0) ((_ sign_extend 1) #b1000000)) #xc0)")]
+    [InlineData("(= ((_ extract 9 2) ((_ sign_extend 2) #x80)) #xe0)")]
     [InlineData("(= ((_ extract 3 1) (concat #b10 #b01)) #b100)")]
     [InlineData("(= ((_ sign_extend 4) #xe) (_ bv254 8))")]
     [InlineData("(= ((_ zero_extend 4) #xe) (_ bv14 8))")]

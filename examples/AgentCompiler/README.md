@@ -30,6 +30,8 @@ The `packed-overflow.json` review changes the largest allowed fifth byte in [Pro
 
 The `model-bit.json` review reverses the two Boolean values in [ModelRules.Decode](../../src/Compilers/Proofs/Zephyr.ProofChecking/Verified/ModelRules.zcs). The checker pins literal 1 to true. Reading the character `0` must therefore yield literal `-1`. `ZPH2009` reports the first disagreement between a character and the decoded prefix. [AgentPlan](../AgentPlan) uses this decoder when checking an approval over the whole batch.
 
+The `sign-bit.json` review changes [WordBits.Extend](../../src/Compilers/Proofs/Zephyr.ProofChecking/Verified/WordBits.zcs) to repeat the first literal. Look at `signed` and the two ends of `input`. For the two-bit number `10` the reader stores the low bit first. Sign extension to three bits must produce `110`. Repeating the first bit would give `010` and change a negative operand into a positive one. `ZPH2001` rejects that edit.
+
 To reproduce the source checks without the simulated edits, run `./zephyr verify src/Compilers/Proofs/Zephyr.ProofChecking/Verified --all --il --lock src/Compilers/Proofs/Zephyr.ProofChecking/Verified/contracts.lock.json`.
 
 ## Check the compiler's interpretation of a lookup table

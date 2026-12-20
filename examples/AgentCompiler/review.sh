@@ -74,6 +74,11 @@ cp "$source_dir/ProofEncoding.zcs" "$work/checker/"
 # A model bit must become the correct polarity of the pinned true literal.
 sed 's/? 1 : -1;/? -1 : 1;/' "$source_dir/ModelRules.zcs" > "$work/checker/ModelRules.zcs"
 expect_failure ZPH2009 model-bit "$work/checker"
+cp "$source_dir/ModelRules.zcs" "$work/checker/"
+
+# Copying the first bit loses the sign whenever the low and high bits differ.
+sed 's/Fill(signed ? input\[\^1\]/Fill(signed ? input[0]/' "$source_dir/WordBits.zcs" > "$work/checker/WordBits.zcs"
+expect_failure ZPH2001 sign-bit "$work/checker"
 
 # A two-byte field must use the byte order specified by the file format.
 source_dir=src/Compilers/Verification/Zephyr.Verification/Verified

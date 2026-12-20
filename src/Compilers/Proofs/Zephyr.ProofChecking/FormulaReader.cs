@@ -22,7 +22,7 @@ internal sealed partial class FormulaReader
     private int _frames;
     private string? _next;
 
-    private readonly record struct Term(int[]? Data, bool IsBoolean = false, ArrayValue? Array = null)
+    private readonly record struct Term(int[]? Data, bool IsBoolean = false, ArrayValue? Array = null, int[]? Low = null)
     {
         public static Term Boolean(int literal) => new([literal], true);
         public int[] Bits => Data ?? throw new CertificateException("Expected a scalar, found an array.");
@@ -196,16 +196,26 @@ internal sealed partial class FormulaReader
         int first = Index();
         int last = op == "extract" ? Index() : 0;
         Expect(")");
-        int[] term = Expression().Vector;
+        Term operand = Expression();
+        int[] term = operand.Vector;
         if (op == "extract")
         {
             Require(last <= first && first < term.Length, "Invalid bit-vector extraction.");
+            // Restore arithmetic information only for the exact original
+            // word. No carries are moved through a width change.
+            if (last == 0 && first + 1 == operand.Low?.Length)
+            {
+                return new Term(operand.Low);
+            }
+
             return new Term(term[last..(first + 1)]);
         }
 
         Require(op is "sign_extend" or "zero_extend" && term.Length + first <= BitVectors.MaxWidth,
             "Unsupported indexed bit-vector operation or width.");
-        return new Term([.. term, .. BitVectors.Repeat(op == "sign_extend" ? term[^1] : False, first)]);
+        var extended = new int[term.Length + first];
+        WordBits.Extend(term, extended, signed: op == "sign_extend");
+        return new Term(extended, Low: term);
     }
 
     private Term Atom(string token)

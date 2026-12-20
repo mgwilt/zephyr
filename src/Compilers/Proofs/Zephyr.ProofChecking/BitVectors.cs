@@ -6,7 +6,7 @@ namespace Zephyr.ProofChecking;
 /// <summary>SMT-LIB fixed-size bit vectors represented least-significant bit first.</summary>
 internal sealed class BitVectors(BooleanCircuit circuit)
 {
-    internal const int MaxWidth = 128;
+    internal const int MaxWidth = WordBits.MaxWidth;
 
     internal static int[] Repeat(int literal, int width)
     {
