@@ -94,6 +94,16 @@ internal sealed partial class MethodVerifier
         return [state];
     }
 
+    // Source, CIL, the public guard and each native decoder have
+    // independent path budgets. Rechecking the same model in a new
+    // layer must not consume the previous layer's expansion allowance.
+    private void StartLayer(string layer)
+    {
+        _paths = 0;
+        _expansions = 0;
+        _prover.Layer = layer;
+    }
+
     private void CountPath(Location location)
     {
         if (++_paths > _options.MaxPaths)

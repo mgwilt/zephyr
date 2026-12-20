@@ -69,7 +69,14 @@ internal sealed partial class MethodVerifier
         }
 
         Value fresh = FreshValue(method.Symbol.ReturnType, method.Symbol.Name, location);
-        if (!_options.CheckIntermediateLanguage)
+        // A proved result dependency lets callers use a function of the
+        // observation alone. Never assume the property being proved on a
+        // recursive edge. A recursive call still has its unary contract.
+        if (method.DependsOn is { } dependency && !ReferenceEquals(method, _method))
+        {
+            arguments = [Observe(method, dependency, initial)];
+        }
+        else if (!_options.CheckIntermediateLanguage)
         {
             return fresh;
         }

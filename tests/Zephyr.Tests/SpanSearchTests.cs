@@ -81,16 +81,21 @@ public sealed class SpanSearchTests : VerificationTest
                 => data.ContainsAny(key, key);
             """, true, new() { CheckIntermediateLanguage = true });
 
-    [Fact]
-    public void DistinguishesFirstFromLastWithTwoEqualElements()
+    [Theory]
+    [InlineData(false, "0", "1")]
+    [InlineData(true, "1", "0")]
+    public void DistinguishesFirstFromLastWithTwoEqualElements(bool expectLast, string failedIndex, string returned)
     {
-        var error = Fail("ZPH2001", First.Replace("data.IndexOf", "data.LastIndexOf"), true);
+        string method = expectLast
+            ? First.Replace("i >= result", "i <= result")
+            : First.Replace("data.IndexOf", "data.LastIndexOf");
+        var error = Fail("ZPH2001", method, true);
         var witness = error.Counterexample!;
         Assert.Equal("2", witness["data.Length"]);
         Assert.Equal(witness["key"], witness["data[0]"]);
         Assert.Equal(witness["key"], witness["data[1]"]);
-        Assert.Equal("0", witness["$index"]);
-        Assert.Equal("1", witness["$result"]);
+        Assert.Equal(failedIndex, witness["$index"]);
+        Assert.Equal(returned, witness["$result"]);
     }
 
     [Theory]

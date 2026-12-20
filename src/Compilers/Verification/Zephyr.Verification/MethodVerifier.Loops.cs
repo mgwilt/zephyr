@@ -199,7 +199,7 @@ internal sealed partial class MethodVerifier
             BitVecExpr index = Z.MkBVConst(FreshName("foreach.index"), 32);
             head.Enumeration = head.Enumeration! with { Index = index };
             _prover.TrackLoopIndex(index);
-            _prover.Track($"$iteration@{_compilation.Map(location).Line}", Value.Number(index, Word.Int32));
+            _prover.Track($"{_witnessPrefix}$iteration@{_compilation.Map(location).Line}", Value.Number(index, Word.Int32));
         }
         else if (guard is IBinaryOperation
         {
@@ -369,7 +369,7 @@ internal sealed partial class MethodVerifier
                 ? ArbitraryBound(bound, symbol.Name + ".head")
                 : FreshValue(type, symbol.Name + ".head", symbol.Locations[0]);
             head.Bindings[symbol] = arbitrary;
-            _prover.Track($"{symbol.Name}@{loop.Syntax.GetLocation().GetLineSpan().StartLinePosition.Line + 1}", arbitrary);
+            _prover.Track($"{_witnessPrefix}{symbol.Name}@{loop.Syntax.GetLocation().GetLineSpan().StartLinePosition.Line + 1}", arbitrary);
         }
 
         if (writesMemory)

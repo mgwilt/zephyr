@@ -10,6 +10,35 @@ namespace Zephyr.Tests;
 
 public sealed class LibraryTests
 {
+    [Fact]
+    public void TheVerifiedLibrarySuppliesAResultDependency()
+    {
+        const string policy = """
+            public static class Policy
+            {
+                [Total, Pure]
+                public static verified byte Code(int kind, int id)
+                    depends on kind;
+                    => kind == 7 ? (byte)1 : (byte)0;
+            }
+            """;
+        const string caller = """
+            public static class Log
+            {
+                [Total, Pure]
+                public static verified byte Event(int kind, int id)
+                    depends on kind;
+                    => Policy.Code(kind, id);
+            }
+            """;
+        Check(Compile("Log", caller, Library("Policy", policy)));
+        var widened = Library("Policy", policy.Replace("on kind;", "on (kind, id);"));
+        var failure = new ZephyrVerifier().Verify(Compile("Log", caller, widened));
+        Assert.Contains(failure.Diagnostics, issue => issue.Code == "ZPH2021");
+        var broken = Library("Policy", policy.Replace("kind == 7", "id == 7"));
+        Assert.False(new ZephyrVerifier().Verify(Compile("Log", caller, broken)).Success);
+    }
+
     private const string Policies = """
         namespace Dispatch;
         public static class Policy

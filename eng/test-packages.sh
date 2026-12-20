@@ -138,6 +138,25 @@ build_policy_consumer AgentInbox inbox
     --binary inbox/bin/Release/net10.0/AgentInbox.dll --lock inbox/contracts.lock.json
 dotnet inbox/bin/Release/net10.0/AgentInbox.dll
 
+# Feed a real record through the published SDK consumer. Only public fields
+# may reach stdout. Reject malformed inputs without printing their contents.
+build_policy_consumer AgentTelemetry telemetry
+dashboard=telemetry/bin/Release/net10.0/AgentTelemetry.dll
+"$work/tool/zephyr-check" telemetry/reports/telemetry-Release.proof.json telemetry/reports/telemetry-Release.rup.json \
+    --binary "$dashboard" --lock telemetry/contracts.lock.json
+dotnet "$dashboard"
+event='{"requestId":42,"bytes":1024,"tool":1,"allowed":true,"succeeded":false}'
+sample="$(printf '%s' "$event" | dotnet "$dashboard" --stdin)"
+printf '%s\n' "$sample" | grep -Eq '^\{"category":1,"sizeBand":2,"succeeded":false,"color":[1-7]\}$'
+other='{"requestId":0,"bytes":8191,"tool":1,"allowed":true,"succeeded":false}'
+test "$sample" = "$(printf '%s' "$other" | dotnet "$dashboard" --stdin)"
+if printf '%s' '{"requestId":42,"private":"extra"}' | dotnet "$dashboard" --stdin >out.txt 2>error.txt; then
+    echo "The dashboard accepted a malformed completion." >&2
+    exit 1
+fi
+test ! -s out.txt
+test "$(cat error.txt)" = 'Invalid completion.'
+
 # Verify a second assembly using the actual ProjectReference implementation.
 # A successful publication must not ship the companion's source text.
 mkdir -p libraries/{Policy,Runner}

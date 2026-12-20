@@ -23,6 +23,10 @@ public static class Contract
     [Conditional(Marker)]
     public static void Ensures(bool condition) => throw SpecificationOnly();
 
+    /// <summary>Requires equal results for all valid inputs with the same entry observation.</summary>
+    [Conditional(Marker)]
+    public static void DependsOn<T>(T observation) => throw SpecificationOnly();
+
     /// <summary>Allows exactly the specified exception when the entry condition holds.</summary>
     [Conditional(Marker)]
     public static void ThrowsWhen<TException>(bool condition) where TException : Exception => throw SpecificationOnly();

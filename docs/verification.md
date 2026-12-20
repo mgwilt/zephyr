@@ -78,6 +78,20 @@ For [model functions](language.md#reusable-models), the verifier binds arguments
 
 The checker validates the exact framework `Conditional` attribute and reserved symbol, and rejects extra conditions. Every lemma is checked at the `lemma` layer, including in a build with CIL or machine-code verification. The CIL reader will not resolve a call to a proof procedure as an executable dependency. [Tests](../tests/Zephyr.Tests/LemmaTests.cs) compare instruction hashes, complete object files and bindings with and without proof calls. Proof bodies and their dependencies remain in reports and replay archives.
 
+## Result dependencies
+
+The [result dependency check](../src/Compilers/Verification/Zephyr.Verification/MethodVerifier.ResultDependencies.cs) proves a relation between two executions by self-composition. Write `O(x)` for the declared entry observation and `R(x, a)` for a path that can return `a` from input state `x`. Zephyr checks that the following conjunction has no model.
+
+```text
+R(x, a) and R(y, b) and O(x) = O(y) and a != b
+```
+
+Both executions start with the declared requirements. Each has its own arguments, initial memory, locals, branch choices and arbitrary loop heads. The tuples of return fields are compared component by component. The [source exits](../src/Compilers/Verification/Zephyr.Verification/MethodVerifier.Returns.cs) for each run form a disjunction of path conditions paired with result equalities. One conjunction of the two disjunctions checks even pairs that follow different control flow. It avoids enumerating pairs on the host.
+
+The semantics of `depends on` permit a [caller](../src/Compilers/Verification/Zephyr.Verification/Cil/MethodVerifier.CilCalls.cs) to use one unknown function per result field, applied to the declared observation. Equal observations force equal results. Unequal arguments impose no such condition. The callee's preconditions must hold, and its ordinary guarantees still apply. Calls in both runs use the same functions. A direct recursive call cannot use the dependency currently being proved. Mutual recursion and failed callees invalidate callers. A missing helper guarantee or weak loop invariant can yield a pair of abstract executions that the implementation never takes.
+
+`ZPH2021` reports both arguments and results. Each heap has its own coordinate system for buffer starts. The verifier checks the relation at source. The CIL and native validators check the compiled results against the corresponding source executions. The [certificate checker](certificates.md) can independently check the resulting formulas in its supported fragment. It still trusts the translation from the two executions to those formulas.
+
 ## Contract refinement
 
 [Refinement](../src/Compilers/Verification/Zephyr.Verification/ZephyrVerifier.Refinement.cs) first verifies the two implementations separately. It requires the same set of verified methods and signatures. The optional lock is checked against the original. The [relational check](../src/Compilers/Verification/Zephyr.Verification/MethodVerifier.Refinement.cs) uses the two specifications with shared symbolic inputs and a common entry store.
@@ -86,6 +100,7 @@ The checker validates the exact framework `Conditional` attribute and reserved s
 2. For each exception type prove that the disjunction of its throw conditions has the same truth value in both versions. Check each exceptional guarantee in a separate arbitrary store constrained only by the write set and the candidate's promises for that exact type. Continue on the normal-return domain.
 3. For an arbitrary address in each candidate write region, prove membership in the union of the reviewed regions for that element kind. A borrowed result must have the same start and length.
 4. Assign arbitrary values within the candidate write regions and fresh scalar, tuple or record return values when applicable. Assume only the candidate postconditions. Prove every original postcondition over that state and the original entry snapshot.
+5. Preserve any reviewed result dependency. For two inputs satisfying the original requirements, equality of the original observations must imply equality of the candidate observations. Dropping the clause or introducing a new distinction fails with `ZPH3009`. Adding a dependency or merging existing classes is allowed. This rule is conservative even when other guarantees could determine a single result.
 
 The implementation cannot supply a fact missing from its contract. This lets a client keep using the reviewed guarantees even after a later implementation change. As with a modular call, a clause must be safe to evaluate given the earlier clauses. The proof covers the modeled method boundary. Unverified members, public type layout, assembly identity and general .NET binary compatibility lie outside it.
 

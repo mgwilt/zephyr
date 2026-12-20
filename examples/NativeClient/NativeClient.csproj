@@ -27,6 +27,7 @@
     <ZephyrNativeCompile Include="../AgentReplay/*.zcs" />
     <ZephyrNativeCompile Include="../AgentRules/Review.zcs" />
     <ZephyrNativeCompile Include="../AgentStream/*.zcs" />
+    <ZephyrNativeCompile Include="../AgentTelemetry/Policy/*.zcs" />
     <ZephyrNativeCompile Include="../Buffers/Copy.zcs" />
     <ZephyrNativeCompile Include="../NativeBuffers/*.zcs" />
     <ZephyrNativeCompile Include="../NativeTuples/*.zcs" />

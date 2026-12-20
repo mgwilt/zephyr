@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using static Zephyr.Generated.NativeMethods;
 using AuditEvent = Zephyr.Generated.NativeEnums.AgentInbox_AuditEvent;
 using CommandRoute = Zephyr.Generated.NativeEnums.AgentCommands_Route;
+using Completion = Zephyr.Generated.NativeRecords.AgentTelemetry_Completion;
 using Lease = Zephyr.Generated.NativeRecords.AgentLeases_Lease;
 using Permission = Zephyr.Generated.NativeEnums.AgentDispatch_Permission;
 using Phase = Zephyr.Generated.NativeEnums.AgentLeases_Phase;
@@ -35,6 +36,7 @@ internal static class Program
 
         CheckReconnectedStream();
         CheckInbox();
+        CheckTelemetry();
 
         Check(AgentCommands_Protocol_Classify("read"u8) == CommandRoute.Read);
         Check(AgentCommands_Protocol_Classify("read.more"u8) == CommandRoute.Reject);
@@ -253,6 +255,20 @@ internal static class Program
         {
             throw new InvalidOperationException("The native kernel returned an unexpected result.");
         }
+    }
+
+    private static void CheckTelemetry()
+    {
+        var read = new Completion(long.MinValue, 1024, 1, true, true);
+        var sample = AgentTelemetry_Dashboard_Project(read);
+        Check(sample is { Category: 1, SizeBand: 2, Succeeded: true, Color: > 0 and <= 7 });
+        Check(sample.Category == AgentTelemetry_Dashboard_Category(read));
+        Check(sample.SizeBand == AgentTelemetry_Dashboard_Band(read));
+        Check(sample == AgentTelemetry_Dashboard_Project(read with { RequestId = 42, Bytes = 8191 }));
+        Check(sample.Color == AgentTelemetry_Dashboard_Accent(read with { Bytes = uint.MaxValue, Succeeded = false }));
+        Check(AgentTelemetry_Dashboard_Project(read with { Allowed = false }) == default);
+        Check(AgentTelemetry_Dashboard_Project(read with { Tool = 99 }) ==
+            AgentTelemetry_Dashboard_Project(read with { Tool = 255 }));
     }
 
     private static void CheckInbox()

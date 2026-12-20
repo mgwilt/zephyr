@@ -15,8 +15,7 @@ internal sealed partial class MethodVerifier
 
     internal void VerifyX64(ImmutableArray<byte> bytes)
     {
-        _paths = 0;
-        _prover.Layer = "x64";
+        StartLayer("x64");
         X64Instruction[] code;
         try
         {

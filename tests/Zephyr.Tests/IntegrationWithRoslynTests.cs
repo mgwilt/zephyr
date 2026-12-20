@@ -36,6 +36,8 @@ public sealed class IntegrationWithRoslynTests : VerificationTest
 
     [Theory]
     [InlineData("static void F() { Requires(false); }", "ZPH0001")]
+    [InlineData("static void F() { DependsOn(true); }", "ZPH0001")]
+    [InlineData("[Verified, Total, Pure] static int F(int n) { n++; DependsOn(n); return n; }", "ZPH0003")]
     [InlineData("[Verified] int F() => 0;", "ZPH0002")]
     [InlineData("[Verified] static void F() { int n = 0; Requires(n > 0); }", "ZPH0003")]
     [InlineData("[Verified] static void F(int n) { n++; RequiresRefinement(n, n > 0); }", "ZPH0003")]

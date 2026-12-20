@@ -15,8 +15,7 @@ internal sealed partial class MethodVerifier
     // exact RET X30 encoding can terminate a path.
     internal void VerifyArm64(ImmutableArray<uint> words)
     {
-        _paths = 0;
-        _prover.Layer = "arm64";
+        StartLayer("arm64");
         Arm64Instruction[] instructions;
         try
         {

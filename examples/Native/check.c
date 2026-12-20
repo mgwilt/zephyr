@@ -142,6 +142,38 @@ static void check_allowance(void)
     }
 }
 
+static void check_telemetry(void)
+{
+    const int64_t ids[] = { INT64_MIN, -1, 0, 1, 42, INT64_MAX };
+    const uint32_t sizes[] = { 0, 1, 1023, 1024, 1025, 8191, 8192, 8193, UINT32_MAX };
+    uint8_t colors[4] = { 0 };
+    for (int tool = 0; tool <= UINT8_MAX; tool++)
+    {
+        for (unsigned flags = 0; flags < 4; flags++)
+        {
+            bool allowed = (flags & 1) != 0, succeeded = (flags & 2) != 0;
+            uint8_t category = !allowed ? 0 : tool == 1 || tool == 2 ? (uint8_t)tool : 3;
+            for (size_t i = 0; i < sizeof ids / sizeof ids[0]; i++)
+            {
+                for (size_t j = 0; j < sizeof sizes / sizeof sizes[0]; j++)
+                {
+                    uint32_t bytes = sizes[j];
+                    uint8_t band = !allowed ? 0 : bytes < 1024 ? 1 : bytes < 8192 ? 2 : 3;
+                    struct zephyr_AgentTelemetry_Dashboard_Project_result sample =
+                        zephyr_AgentTelemetry_Dashboard_Project(ids[i], bytes, (uint8_t)tool, allowed, succeeded);
+                    assert(zephyr_AgentTelemetry_Dashboard_Category(ids[i], bytes, (uint8_t)tool, allowed, succeeded) == category);
+                    assert(zephyr_AgentTelemetry_Dashboard_Band(ids[i], bytes, (uint8_t)tool, allowed, succeeded) == band);
+                    assert(zephyr_AgentTelemetry_Dashboard_Accent(ids[i], bytes, (uint8_t)tool, allowed, succeeded) == sample.item4);
+                    assert(sample.item1 == category && sample.item2 == band && sample.item3 == (allowed && succeeded));
+                    assert(sample.item4 <= 7 && (sample.item4 == 0) == !allowed);
+                    assert(colors[category] == 0 || colors[category] == sample.item4);
+                    colors[category] = sample.item4;
+                }
+            }
+        }
+    }
+}
+
 static void check_leases(void)
 {
     // Validate the field order at the C boundary independently of the
@@ -895,6 +927,7 @@ int main(void)
     check_search();
     check_allowance();
     check_dispatch();
+    check_telemetry();
     check_leases();
     check_replay();
     check_stream();

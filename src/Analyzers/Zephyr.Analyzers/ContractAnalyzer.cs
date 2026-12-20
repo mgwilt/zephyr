@@ -117,7 +117,7 @@ public sealed class ContractAnalyzer : DiagnosticAnalyzer
         }
 
         if (!marker || name is not ("Requires" or "RequiresRefinement" or "Ensures" or "ThrowsWhen" or "EnsuresOnThrow" or
-            "Modifies" or "Borrows" or "Invariant" or "Decreases"))
+            "Modifies" or "Borrows" or "DependsOn" or "Invariant" or "Decreases"))
         {
             return;
         }

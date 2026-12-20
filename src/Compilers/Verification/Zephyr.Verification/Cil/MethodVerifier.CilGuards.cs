@@ -19,8 +19,7 @@ internal sealed partial class MethodVerifier
             return null;
         }
 
-        _paths = 0;
-        _prover.Layer = "guard";
+        StartLayer("guard");
         CilBody body = image.ReadGuard(_method);
         var instructions = CilInstruction.Decode(body, _method);
         ExploreCil(InitialFrame(_guardInput!, body, guard: true), body, instructions, image, []);

@@ -95,6 +95,16 @@ internal sealed partial class MethodVerifier
             return;
         }
 
+        VerifyBody(block, state);
+        if (_method.DependsOn is { } dependency && _expansion == null)
+        {
+            VerifyDependency(block, dependency);
+        }
+    }
+
+    private void VerifyBody(IBlockOperation block, State state)
+    {
+        IMethodSymbol symbol = _method.Symbol;
         List<State> exits = ExecuteSequence(block.Operations.Skip(_method.Clauses.Length), [state]);
         foreach (State exit in exits)
         {
@@ -141,7 +151,7 @@ internal sealed partial class MethodVerifier
         {
             Value value = CreateInput(parameter);
             _entry.Bindings.Add(parameter, value);
-            _prover.Track(parameter.Name, value.Buffer is { } view
+            _prover.Track(_witnessPrefix + parameter.Name, value.Buffer is { } view
                 ? Value.View(view with { Snapshot = _entry.Memory[view.Element] }) : value);
         }
     }
@@ -310,7 +320,7 @@ internal sealed partial class MethodVerifier
     {
         _hasReturn = true;
         result = result?.WithNames(_method.Symbol.ReturnType);
-        if (!fromCil && _options.CheckIntermediateLanguage)
+        if (!fromCil && (_options.CheckIntermediateLanguage || _method.DependsOn != null))
         {
             _sourceReturns.Add(new SourceReturn(state.Fork(), result));
         }

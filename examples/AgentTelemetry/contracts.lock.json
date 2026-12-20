@@ -1,0 +1,60 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentTelemetry.Dashboard.Accent(AgentTelemetry.Completion)",
+      "signature": "private static byte AgentTelemetry.Dashboard.Accent(AgentTelemetry.Completion item)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "readonly record struct AgentTelemetry.Completion(long RequestId, uint Bytes, byte Tool, bool Allowed, bool Succeeded)",
+        "global::Zephyr.Contract.DependsOn(Category(item))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<byte>() <= 7)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<byte>() == 0) == !item.Allowed)"
+      ],
+      "contractHash": "d88f43e566878a5f1ab32b79c62fa4e5baa95c2b05e762027aca9f4fb6128404"
+    },
+    {
+      "method": "AgentTelemetry.Dashboard.Band(AgentTelemetry.Completion)",
+      "signature": "public static byte AgentTelemetry.Dashboard.Band(AgentTelemetry.Completion item)",
+      "contracts": [
+        "Model",
+        "Verified",
+        "readonly record struct AgentTelemetry.Completion(long RequestId, uint Bytes, byte Tool, bool Allowed, bool Succeeded)",
+        "model => !item.Allowed ? (byte)0 : item.Bytes < 1024 ? (byte)1 : item.Bytes < 8192 ? (byte)2 : (byte)3"
+      ],
+      "contractHash": "c8d5ae6997e9b8cbc68a909482618b0ad941afc9548b71c6bfb45a059353e01f"
+    },
+    {
+      "method": "AgentTelemetry.Dashboard.Category(AgentTelemetry.Completion)",
+      "signature": "public static byte AgentTelemetry.Dashboard.Category(AgentTelemetry.Completion item)",
+      "contracts": [
+        "Model",
+        "Verified",
+        "readonly record struct AgentTelemetry.Completion(long RequestId, uint Bytes, byte Tool, bool Allowed, bool Succeeded)",
+        "model => !item.Allowed ? (byte)0 : item.Tool == 1 ? (byte)1 : item.Tool == 2 ? (byte)2 : (byte)3"
+      ],
+      "contractHash": "58fe9ddb3f60b4f218133796dd94bdedbb26a9057ef9adc200e1ef3cbb356972"
+    },
+    {
+      "method": "AgentTelemetry.Dashboard.Project(AgentTelemetry.Completion)",
+      "signature": "public static AgentTelemetry.Sample AgentTelemetry.Dashboard.Project(AgentTelemetry.Completion item)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "readonly record struct AgentTelemetry.Completion(long RequestId, uint Bytes, byte Tool, bool Allowed, bool Succeeded)",
+        "readonly record struct AgentTelemetry.Sample(byte Category, byte SizeBand, bool Succeeded, byte Color)",
+        "global::Zephyr.Contract.DependsOn((Tool: Category(item), Size: Band(item), Ok: item.Allowed && item.Succeeded))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<Sample>().Category == Category(item))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<Sample>().SizeBand == Band(item))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<Sample>().Succeeded == (item.Allowed && item.Succeeded))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<Sample>().Color <= 7 && (global::Zephyr.Contract.Result<Sample>().Color == 0) == !item.Allowed)"
+      ],
+      "contractHash": "1838ddcc7f56d52de4f1a9118066864f46943a58960d6ac3a985c25a45bfab19"
+    }
+  ]
+}

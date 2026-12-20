@@ -30,6 +30,8 @@ Require process exit 0 and `success: true`. Exit 1 means verification failed. Ex
 * For `ZPH3001`, inspect `contractChange`. A binding change can come from a constant, enum, arithmetic setting or model with identical clause text. For `ZPH3003`, look for an old input the candidate rejects. For `ZPH3004`, `$allowedResult` is a hypothetical outcome permitted by the new specification.
 * For a translation mismatch, compare `$source` with `$cil`, `$arm64` or `$x64` and look for the first differing element. Check the actual binary, target and generated boundary before editing the policy. A stale public wrapper can fail `ZPH4003` even when the private implementation matches.
 
+For `ZPH2021`, compare the two inputs (`name` and `$other.name`), their equal observations and the differing `$result` and `$otherResult`. Reproduce the pair when possible. Keep `depends on` and its models fixed. Adding a private field can silence this diagnostic by changing the promise. `ZPH3009` reports a lost or widened dependency during refinement.
+
 ## Make the smallest justified repair
 
 Preserve the authorized surface, effects, exceptional behavior and input domain. Prove a loop invariant on entry and each back edge. Add a decreasing nonnegative measure for totality, a ghost snapshot for a prior value or a private `lemma` and `prove` call for a reusable fact. Keep the proof separate from runtime side effects. An unsupported operation needs a supported implementation or an explicit statement of the remaining gap.

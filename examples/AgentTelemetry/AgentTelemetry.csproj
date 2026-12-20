@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
+    <ZephyrLockFile>$(MSBuildThisFileDirectory)contracts.lock.json</ZephyrLockFile>
+    <ZephyrEvidenceFile>$(ArtifactsPath)/reports/telemetry-$(Configuration).proof.json</ZephyrEvidenceFile>
+    <ZephyrCertificateFile>$(ArtifactsPath)/reports/telemetry-$(Configuration).rup.json</ZephyrCertificateFile>
+  </PropertyGroup>
+  <Import Project="../../eng/Zephyr.Local.targets" />
+</Project>

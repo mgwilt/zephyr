@@ -285,6 +285,55 @@ public sealed class ContractRefinementTests
     }
 
     [Fact]
+    public void DependencyRefinementCanMergeButCannotSplitInputClasses()
+    {
+        const string policy = """
+            [Total, Pure]
+            static verified int Code(int kind, int id)
+                depends on kind;
+                => 0;
+            """;
+        string narrow = policy.Replace("on kind;", "on (kind & 3);");
+        string wide = policy.Replace("on kind;", "on (kind, id);");
+        string none = policy.Replace("depends on kind;", "");
+        Assert.True(Check(none, policy).Success);
+        Accept(policy, narrow);
+        Accept(wide, policy);
+        Accept(policy, policy.Replace("on kind;", "on ~kind;"));
+        var error = Reject(policy, wide, "ZPH3009");
+        Assert.Equal("patch.zcs", error.Location.Path);
+        Assert.Equal("reviewed.zcs", error.Related!.Path);
+        var inputs = error.Counterexample!;
+        Assert.Equal(inputs["kind"], inputs["$other.kind"]);
+        Assert.NotEqual(inputs["id"], inputs["$other.id"]);
+        Reject(narrow, policy, "ZPH3009");
+        Reject(policy, none, "ZPH3009");
+    }
+
+    [Fact]
+    public void CompareObservationsOnTheOriginalInputDomain()
+    {
+        const string before = """
+            [Total, Pure]
+            static verified byte Code(ReadOnlySpan<byte> frame)
+                requires frame.Length == 2;
+                requires frame[0] == frame[1];
+                depends on frame[0];
+                => 0;
+            """;
+        const string after = """
+            [Total, Pure]
+            static verified byte Code(ReadOnlySpan<byte> frame)
+                requires frame.Length >= 2;
+                depends on frame[1];
+                => 0;
+            """;
+        Accept(before, after);
+        Reject(before.Replace("requires frame[0] == frame[1];", ""), after, "ZPH3009");
+        Reject(after, before, "ZPH3003");
+    }
+
+    [Fact]
     public void HonorsCancellation()
     {
         ZephyrCompilation input = Compile("same.zcs", Identity);

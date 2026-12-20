@@ -2,6 +2,8 @@
 
 ## Repository commands
 
+The [CI workflow](../.github/workflows/ci.yml) runs the managed suite on Linux x64, Linux Arm64, macOS Arm64 and Windows x64. A separate native job on each Unix host verifies all three object formats and runs the matching C client. The Linux jobs also run their own architecture's standalone executable. These jobs can run concurrently because the native tests build the compiler directly from the same checkout.
+
 The root [SDK selection](../global.json), [build defaults](../Directory.Build.props) and [central package versions](../Directory.Packages.props) apply to all projects. Each project has a NuGet lock file. A normal build uses locked restore, treats warnings as errors and places outputs under `artifacts`. No global tools or Git submodules are required.
 
 ```sh
@@ -136,7 +138,7 @@ Directory inputs recurse over `.cs` and `.zcs`. Hidden, build, dependency and li
 | `lower INPUT.zcs [-o FILE.cs]` | Inspect C# lowering without verification |
 | `explain CODE` | Print advice for a Zephyr diagnostic |
 
-Use `--json`, `--format sarif`, `--report FILE` or `-v` for detailed results. The default path budget is 256 branch splits per method. Change it with `--max-paths N`. `--timeout N` limits each solver check in milliseconds. `--jobs N` controls how many methods can run concurrently in one verification. The default is the smaller of four and the available processor count. With multiple MSBuild projects already running in parallel, a smaller value can reduce peak memory. Exit codes are 0 for success, 1 for rejected verification, 2 for invalid input or tool failures, and 130 for cancellation.
+Use `--json`, `--format sarif`, `--report FILE` or `-v` for detailed results. The default path budget is 256 branch splits per method per verification layer. The same limit applies separately to model expansions. Checking the same model in CIL starts with a fresh allowance. Change the limit with `--max-paths N`. `--timeout N` limits each solver check in milliseconds. `--jobs N` controls how many methods can run concurrently in one verification. The default is the smaller of four and the available processor count. With multiple MSBuild projects already running in parallel, a smaller value can reduce peak memory. Exit codes are 0 for success, 1 for rejected verification, 2 for invalid input or tool failures, and 130 for cancellation.
 
 ## Watch a working copy
 

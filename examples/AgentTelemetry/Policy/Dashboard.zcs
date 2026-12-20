@@ -1,0 +1,39 @@
+using Zephyr;
+
+namespace AgentTelemetry;
+
+public readonly record struct Completion(long RequestId, uint Bytes, byte Tool, bool Allowed, bool Succeeded);
+public readonly record struct Sample(byte Category, byte SizeBand, bool Succeeded, byte Color);
+
+public static class Dashboard
+{
+    // Denials share one public event. Unrecognized tool IDs share one category.
+    public static model byte Category(Completion item) =>
+        !item.Allowed ? (byte)0 : item.Tool == 1 ? (byte)1 : item.Tool == 2 ? (byte)2 : (byte)3;
+
+    public static model byte Band(Completion item) =>
+        !item.Allowed ? (byte)0 : item.Bytes < 1024 ? (byte)1 : item.Bytes < 8192 ? (byte)2 : (byte)3;
+
+    // The designer can choose any palette in range. The color cannot
+    // encode an ID, a payload length, or even the success of the call.
+    [Total, Pure, NoAlloc]
+    private static verified byte Accent(Completion item)
+        depends on Category(item);
+        ensures result <= 7;
+        ensures (result == 0) == !item.Allowed;
+    {
+        if (!item.Allowed) return 0;
+        if (item.Tool == 1) return 2;
+        if (item.Tool == 2) return 4;
+        return 6;
+    }
+
+    [Total, Pure, NoAlloc]
+    public static verified Sample Project(Completion item)
+        depends on (Tool: Category(item), Size: Band(item), Ok: item.Allowed && item.Succeeded);
+        ensures result.Category == Category(item);
+        ensures result.SizeBand == Band(item);
+        ensures result.Succeeded == (item.Allowed && item.Succeeded);
+        ensures result.Color <= 7 && (result.Color == 0) == !item.Allowed;
+        => new Sample(Category(item), Band(item), item.Allowed & item.Succeeded, Accent(item));
+}

@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Reflection;
 using Zephyr.CSharp;
+using Zephyr.Native;
 using Zephyr.Verification;
 
 namespace Zephyr.Tests;
@@ -136,6 +137,23 @@ public sealed class ModelTests : VerificationTest
             """, dialect: true);
         Assert.Contains(result.Diagnostics, d => d.Code == "ZPH2004");
         Assert.Contains(result.Diagnostics, d => d.Code == "ZPH1008");
+    }
+
+    [Fact]
+    public void RecheckingAModelGivesEachLayerItsOwnExpansionBudget()
+    {
+        const string methods = """
+            static model int Identity(int x) => x;
+            [Total, NoAlloc, Pure]
+            static verified int Project(int kind, int id)
+                depends on Identity(kind);
+                ensures result == Identity(Identity(Identity(kind)));
+                => kind;
+            """;
+        var options = new VerificationOptions { NativeTarget = NativeTarget.LinuxX64, MaxPaths = 4 };
+        Pass(methods, true, options);
+        var over = Check(methods, true, options with { MaxPaths = 3 });
+        Assert.Contains(over.Diagnostics, issue => issue.Code == "ZPH1007");
     }
 
     [Fact]

@@ -7,6 +7,36 @@ namespace Zephyr.IntegrationTests;
 
 public sealed class AgentReportTests : CliFixture
 {
+    [Fact]
+    public async Task CliAndMcpExposeBothSidesOfAnUndeclaredInfluence()
+    {
+        string source = File.ReadAllText(Example("AgentTelemetry/Policy/Dashboard.zcs"))
+            .Replace("return 2;", "return item.RequestId == 42 ? (byte)7 : (byte)2;");
+        string path = FilePath("Dashboard.zcs");
+        File.WriteAllText(path, source);
+        string review = Example("AgentTelemetry/contracts.lock.json");
+        using var tools = new VerificationTools();
+        var service = await tools.VerifyAsync([new VirtualSource("Dashboard.zcs", source)], default,
+            JsonSerializer.Deserialize<JsonElement>(File.ReadAllBytes(review)), checkIl: true, checkedArithmetic: true);
+        var cli = await Run(1, "verify", path, "--all", "--checked", "--il", "--lock", review, "--format", "agent");
+        foreach (JsonElement report in new[] { cli.Json, service.StructuredContent!.Value })
+        {
+            Assert.False(report.GetProperty("success").GetBoolean());
+            JsonElement diagnostics = report.GetProperty("diagnostics");
+            Assert.Contains(diagnostics.EnumerateArray(), d => d.GetProperty("code").GetString() == "ZPH1008");
+            JsonElement error = Assert.Single(diagnostics.EnumerateArray(), d => d.GetProperty("code").GetString() == "ZPH2021");
+            JsonElement pair = error.GetProperty("counterexample");
+            string? Field(string name) => pair.GetProperty(name).GetString();
+            Assert.Equal("1", Field("$observation"));
+            Assert.Equal(Field("$observation"), Field("$otherObservation"));
+            Assert.Equal("true", Field("item.Allowed"));
+            Assert.Equal("true", Field("$other.item.Allowed"));
+            Assert.NotEqual(Field("$result"), Field("$otherResult"));
+            Assert.Equal(Field("item.RequestId") == "42" ? "7" : "2", Field("$result"));
+            Assert.Equal(Field("$other.item.RequestId") == "42" ? "7" : "2", Field("$otherResult"));
+        }
+    }
+
     [Theory]
     [InlineData("Repair", 0)]
     [InlineData("Weakened", 1)]

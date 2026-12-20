@@ -15,6 +15,7 @@ Zephyr has two source forms. Both bind against the same typed [contract API](../
 | `borrow Span<byte> header = data[..2];` | `Span<byte> header = data[..2]; Borrow(header);` |
 | `requires x >= 0;` | `Requires(x >= 0);` |
 | `ensures result == x;` | `Ensures(Result<int>() == x);` |
+| `depends on (kind, allowed);` | `DependsOn((kind, allowed));` |
 | `throws ArgumentOutOfRangeException when x < 0;` | `ThrowsWhen<ArgumentOutOfRangeException>(x < 0);` |
 | `ensures on throw (ArgumentException) a[0] == old(a[0]);` | `EnsuresOnThrow<ArgumentException>(a[0] == Old(a[0]));` |
 | `modifies data[..count];` | `Modifies(data[..count]);` |
@@ -57,6 +58,27 @@ Default checks include integer division, checked overflow, managed array nullabi
 | `[CheckedEntryPoint]` | Generate a public `NameChecked` forwarding method that checks executable preconditions and exclusive permissions |
 
 Put a checked entry point on a private static verified method with required value parameters inside a top-level partial static class. The wrapper rejects invalid inputs with `ArgumentException`. With `--il`, Zephyr [verifies the public wrapper](verification.md#checked-managed-entry-points) in the compiled DLL. Its checks can allocate and throw outside the kernel's domain. Among Zephyr's logical buffer predicates, only `Disjoint` is executable in a wrapper requirement. Regular callers of an exposed kernel must establish the preconditions themselves.
+
+## Result dependencies
+
+Use `depends on` to name the information that can affect a result. For any two calls satisfying the preconditions, equal values of this expression on entry must imply equal return values. Each execution can use different arguments, read different memory and take a different branch.
+
+```csharp
+[Total, Pure, NoAlloc]
+static verified byte Color(byte tool, long requestId, bool allowed)
+    depends on (allowed, allowed && tool == 1);
+    ensures result <= 7;
+    ensures (result == 0) == !allowed;
+    => !allowed ? (byte)0 : tool == 1 ? (byte)2 : (byte)4;
+```
+
+The range permits seven colors for an allowed request. Returning a different color for request 42 can satisfy both `ensures` clauses but violates `depends on`. Denied requests all have the same observation, regardless of tool. The clause does not promise that different observations will produce different colors.
+
+* Use one clause on a `[Total, Pure]` verified method. The observation and the complete result can each be a scalar, flat tuple or supported record. Use a tuple for multiple values. A constant observation requires a constant result throughout the valid domain.
+* The observation is a specification expression. It can call models, read a valid element or compute a predicate over a buffer. It cannot depend on `result`, an exit state or an ordinary helper. Zephyr checks its safety after establishing the preconditions. All observation code is erased.
+* Callers can use the guarantee without knowing the color mapping. A call with the same observation has the same result, including across the [two executions](verification.md#result-dependencies) used to check a caller.
+
+The guarantee covers the returned value on valid calls. The preconditions themselves can reveal information by restricting the domain. Review them together with any models used in the observation. The proof does not cover timing, memory access patterns, resource exhaustion, rejection by an external guard or what the host chooses to log. Try [AgentTelemetry](../examples/AgentTelemetry) to review a palette change.
 
 ## Reusable models
 

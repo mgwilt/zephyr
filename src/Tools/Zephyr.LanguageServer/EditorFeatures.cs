@@ -23,6 +23,7 @@ internal static class EditorFeatures
         ["prove"] = "Require this call to resolve to a verified lemma. Check its preconditions and use its guarantees on this path.",
         ["requires"] = "A condition the caller must prove before entering the method.",
         ["ensures"] = "A guarantee on normal return. Use ensures on throw (Type) for a declared exceptional exit.",
+        ["depends"] = "Use depends on expression to require equal results for any two valid inputs with the same observation. Requires Total and Pure.",
         ["throws"] = "Declare a framework exception and its exact condition with throws Type when condition.",
         ["exclusive"] = "Permit writes to this buffer and require separation from every other buffer argument.",
         ["move"] = "Transfer a buffer into a new local. The old binding cannot be used until reassigned.",

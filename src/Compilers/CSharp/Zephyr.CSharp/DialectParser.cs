@@ -44,8 +44,9 @@ internal sealed partial class DialectParser
         return parser.Finish(path, options);
     }
 
-    private static bool IsClause(string word) =>
-        word is "requires" or "ensures" or "modifies" or "borrows" or "decreases" or "throws";
+    private bool IsClause(int index) =>
+        _tokens[index].Text is "requires" or "ensures" or "modifies" or "borrows" or "decreases" or "throws" ||
+        _tokens[index].Text == "depends" && _tokens[index + 1].Text == "on";
 
     private bool IsMethodModifier(int i, string previous)
     {
@@ -106,10 +107,10 @@ internal sealed partial class DialectParser
                 _ownership.Add(current.SpanStart, current.Text);
                 Mask(current.Span);
             }
-            else if (previous == ")" && IsClause(current.Text))
+            else if (previous == ")" && IsClause(i))
             {
                 int anchor = _tokens[i - 1].SpanStart;
-                while (i < _tokens.Length - 1 && IsClause(_tokens[i].Text))
+                while (i < _tokens.Length - 1 && IsClause(i))
                 {
                     int end = FindEnd(i, header: true);
                     if (end == i + 1)
@@ -250,6 +251,7 @@ internal sealed partial class DialectParser
     private int FindEnd(int start, bool header)
     {
         int depth = 0;
+        int expression = _tokens[start].Text == "depends" ? start + 2 : start + 1;
         for (int i = start + 1; i < _tokens.Length - 1; i++)
         {
             string token = _tokens[i].Text;
@@ -263,7 +265,7 @@ internal sealed partial class DialectParser
                 // A top-level switch expression belongs to the clause. Its braces,
                 // arm arrows and any nested switches cannot delimit the method.
                 if (token is "}" or "=>" || token == "{" && _tokens[i - 1].Text != "switch" ||
-                    header && i > start + 1 && IsClause(token) && _tokens[i - 1].Text != ".")
+                    header && i > expression && IsClause(i) && _tokens[i - 1].Text != ".")
                 {
                     return i;
                 }
@@ -426,6 +428,12 @@ internal sealed partial class DialectParser
 
             _changes.Add(new Change(_tokens[close].SpanStart, _tokens[close].Span.Length, ">("));
             expressionStart = close + 1;
+        }
+        else if (keyword.Text == "depends")
+        {
+            prefix = (first ? "{ " : "") + "global::Zephyr.Contract.DependsOn(";
+            SyntaxToken on = _tokens[expressionStart++];
+            _changes.Add(new Change(on.SpanStart, on.Span.Length, ""));
         }
         else if (keyword.Text == "throws")
         {

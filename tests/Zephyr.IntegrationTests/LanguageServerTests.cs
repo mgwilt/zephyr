@@ -10,6 +10,26 @@ namespace Zephyr.IntegrationTests;
 public sealed class LanguageServerTests
 {
     [Fact]
+    public async Task RepairsAResultDependencyWithoutChangingTheObservation()
+    {
+        const string Uri = "file:///unsaved/Telemetry.zcs";
+        const string Source = "using Zephyr; static class T { [Total, Pure] static verified int Project(int kind, int id) " +
+            "depends on kind; => id; }";
+        using var client = new EditorConnection();
+        await client.Initialize(new { checkIl = true });
+        await client.Open(Uri, Source);
+        JsonElement issue = Assert.Single((await client.Diagnostics(Uri, 1)).EnumerateArray());
+        Assert.Equal("ZPH2021", issue.GetProperty("code").GetString());
+        JsonElement pair = issue.GetProperty("data").GetProperty("counterexample");
+        Assert.Equal(pair.GetProperty("kind").GetString(), pair.GetProperty("$other.kind").GetString());
+        Assert.NotEqual(pair.GetProperty("id").GetString(), pair.GetProperty("$other.id").GetString());
+        Assert.Contains("equal results", await client.Hover(Uri, Source.IndexOf("depends", StringComparison.Ordinal)));
+        await client.Edit(Uri, 2, Source.Replace("=> id;", "=> kind;"));
+        Assert.Empty((await client.Diagnostics(Uri, 2)).EnumerateArray());
+        await client.Shutdown();
+    }
+
+    [Fact]
     public async Task HoverAndRepairAQuantifiedGuarantee()
     {
         const string Uri = "file:///unsaved/Receipt.zcs";

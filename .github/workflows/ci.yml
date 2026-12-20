@@ -55,6 +55,7 @@ jobs:
           ./examples/AgentDispatch/review.sh
           ./examples/AgentInbox/review.sh
           ./examples/AgentPlan/review.sh
+          ./examples/AgentTelemetry/review.sh
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         if: matrix.os == 'ubuntu-latest'
         with:
@@ -70,6 +71,26 @@ jobs:
       - name: Check isolated SDK and tool consumers
         if: runner.os != 'Windows'
         run: ./eng/test-packages.sh
+
+  # Native replay uses the compiler directly. Keep every host/target
+  # combination and run it alongside the managed test matrix.
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 10.0.x
+          cache: true
+          cache-dependency-path: 'src/**/packages.lock.json'
+      - name: Build the compiler with locked dependencies
+        run: dotnet build src/Compilers/CommandLine/Zephyr.CommandLine -c Release -m:1 -p:RestoreLockedMode=true
       - name: Verify and link native objects
-        if: runner.os != 'Windows'
         run: ./eng/test-native.sh

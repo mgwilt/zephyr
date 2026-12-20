@@ -40,6 +40,7 @@ dotnet run --project examples/AgentCertificates -c Release --no-build
 dotnet run --project examples/AgentCommands -c Release --no-build
 dotnet run --project examples/AgentInbox -c Release --no-build
 dotnet run --project examples/AgentPlan -c Release --no-build
+dotnet run --project examples/AgentTelemetry -c Release --no-build
 dotnet run --project examples/AgentContext -c Release --no-build
 dotnet run --project examples/AgentDecisions -c Release --no-build
 dotnet run --project examples/AgentDispatch -c Release --no-build
@@ -77,6 +78,8 @@ The [ordered scheduling example](examples/AgentDecisions) proves relationships a
 [AgentCommands](examples/AgentCommands) routes `read` and `apply_patch` by exact name. Follow [an agent's patch](examples/AgentCommands/README.md#review-an-agents-patch) through a prefix bug, a broken caller, a changed contract and a verified repair. The host checks 8,192 single-byte edits to the two names.
 
 [AgentInbox](examples/AgentInbox) reads chunked requests and logs only `Read`, `Review` or `Reject`. Run [the review](examples/AgentInbox/README.md#review-an-agents-patch) to catch merged requests, misplaced separators and a tool-name prefix bug. Then check an equivalent parser against the compiled code.
+
+[AgentTelemetry](examples/AgentTelemetry) lets an agent choose a dashboard palette. With [`depends on`](docs/language.md#result-dependencies), Zephyr checks that two completions in the same public category receive the same color. [Try an edit](examples/AgentTelemetry/README.md#review-an-agents-patch) that uses an otherwise valid color to reveal a private request ID.
 
 [AgentPlan](examples/AgentPlan) checks the entire response from a plan reviewer before allowing a step. Try removing that scan. Zephyr shows why a valid index alone cannot justify the call, and the [standalone checker](docs/certificates.md#quantified-domains) checks the proof about every decision byte.
 

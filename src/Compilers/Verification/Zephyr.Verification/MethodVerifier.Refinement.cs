@@ -8,6 +8,17 @@ namespace Zephyr.Verification;
 
 internal sealed partial class MethodVerifier
 {
+    private State BindReviewedInputs(MethodVerifier reviewed)
+    {
+        State entry = reviewed._entry.Fork();
+        for (int i = 0; i < _method.Symbol.Parameters.Length; i++)
+        {
+            entry.Bindings[_method.Symbol.Parameters[i]] = entry.Bindings[reviewed._method.Symbol.Parameters[i]];
+        }
+
+        return entry;
+    }
+
     // Both implementations have already been verified independently. This
     // proof uses the two contracts alone. A caller can rely on any result
     // admitted by the specification of the replacement.
@@ -16,11 +27,7 @@ internal sealed partial class MethodVerifier
         _symbolPrefix = "$candidate.";
         ValidateEffects(reviewed._method);
         reviewed.PrepareContract();
-        State entry = reviewed._entry.Fork();
-        for (int i = 0; i < _method.Symbol.Parameters.Length; i++)
-        {
-            entry.Bindings[_method.Symbol.Parameters[i]] = entry.Bindings[reviewed._method.Symbol.Parameters[i]];
-        }
+        State entry = BindReviewedInputs(reviewed);
 
         // Preserve the old input domain, including any implied separation.
         CheckExclusive(_method, entry, _method.Location, "ZPH3003");
@@ -42,6 +49,11 @@ internal sealed partial class MethodVerifier
                 "A model can produce a different value for an existing caller.", _method.Location,
                 "Keep the reviewed model's meaning on its input domain.", reviewed._method.Location);
             return;
+        }
+
+        if (reviewed._method.DependsOn is { } dependency)
+        {
+            CheckDependencyRefinement(reviewed, dependency, entry);
         }
 
         State exit = entry.Fork();

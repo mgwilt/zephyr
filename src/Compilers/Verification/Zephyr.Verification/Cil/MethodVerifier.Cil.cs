@@ -65,8 +65,7 @@ internal sealed partial class MethodVerifier
     {
         CilBody body = image.Read(_method);
         Dictionary<int, CilInstruction> instructions = CilInstruction.Decode(body, _method, allowLoop: _sourceLoops.Count != 0);
-        _paths = 0;
-        _prover.Layer = "cil";
+        StartLayer("cil");
         FrameState initial = InitialFrame(_entry, body);
         Dictionary<int, LoopMapping[]> loops = MatchCilLoops(body, instructions,
             _options.NativeTarget != null && image.UsesSlices(instructions.Values));

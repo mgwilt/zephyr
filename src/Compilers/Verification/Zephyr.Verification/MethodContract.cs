@@ -28,6 +28,7 @@ internal sealed class MethodContract
     public MethodDeclarationSyntax Declaration { get; }
     public SemanticModel Model { get; }
     public ImmutableArray<Clause> Clauses { get; }
+    public Clause? DependsOn { get; }
     public ImmutableArray<IParameterSymbol> ExclusiveParameters { get; }
     public bool HasWrites => !ExclusiveParameters.IsEmpty || OfKind("Modifies").Any();
     public ImmutableArray<string> PublicContract { get; }
@@ -66,7 +67,7 @@ internal sealed class MethodContract
                 if (model.GetOperation(statement) is not IExpressionStatementOperation { Operation: IInvocationOperation call } ||
                     !IsMarker(call.TargetMethod) ||
                     call.TargetMethod.Name is not ("Requires" or "RequiresRefinement" or "Ensures" or "Modifies" or "Borrows" or
-                        "ThrowsWhen" or "EnsuresOnThrow" or "Decreases"))
+                        "ThrowsWhen" or "EnsuresOnThrow" or "Decreases" or "DependsOn"))
                 {
                     break;
                 }
@@ -77,6 +78,7 @@ internal sealed class MethodContract
         }
 
         Clauses = clauses.ToImmutable();
+        DependsOn = Clauses.FirstOrDefault(c => c.Kind == "DependsOn");
         if (IsModel && model.GetOperation(declaration) is IMethodBodyOperation method &&
             (method.BlockBody ?? method.ExpressionBody) is { } block &&
             block.Operations.Length == Clauses.Length + 1 &&

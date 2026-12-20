@@ -10,6 +10,16 @@ namespace Zephyr.Verification;
 
 internal sealed partial class Prover
 {
+    public const string OtherRun = "$other.";
+
+    public void UntrackOtherRun()
+    {
+        foreach (string name in _inputs.Keys.Where(name => name.StartsWith(OtherRun, StringComparison.Ordinal)).ToArray())
+        {
+            Untrack(name);
+        }
+    }
+
     // A singleton can disprove a pointwise transform. Two spans of length two
     // offset by one element can expose a write that clobbers the next read.
     // Only SAT with every original premise can reject a program here.
@@ -24,13 +34,14 @@ internal sealed partial class Prover
 
         // A failed preservation goal usually observes the element at the
         // cursor. At loop exit that same cursor is one past the element.
-        // A search may distinguish the first and last hits or depend
-        // on a key read at position one, even outside an explicit loop.
-        return TryPosition(0, 0, out witness) ||
-            _loopIndices.Count > 0 && TryPosition(0, 1, out witness) ||
-            (_loopIndices.Count > 0 || _nextSearch > 0) && TryPosition(1, 1, out witness);
+        // A first/last mix-up requires two hits. The failed quantified
+        // condition may refer to either end of that two-element view.
+        return TryShape(1, 0, 0, out witness) ||
+            _loopIndices.Count > 0 && TryShape(1, 0, 1, out witness) ||
+            _nextSearch > 0 && goal != null && TryShape(2, 0, 1, out witness) ||
+            (_loopIndices.Count > 0 || _nextSearch > 0) && TryShape(2, 1, 1, out witness);
 
-        bool TryPosition(int position, int cursor, out Dictionary<string, string>? example)
+        bool TryShape(int length, int position, int cursor, out Dictionary<string, string>? example)
         {
             var terms = new List<Expr>();
             var values = new List<Expr>();
@@ -62,7 +73,7 @@ internal sealed partial class Prover
 
             for (int i = 0; i < buffers.Length; i++)
             {
-                Pin(buffers[i].Length, position + 1);
+                Pin(buffers[i].Length, length);
                 Pin(buffers[i].Address, i + 1);
             }
 
@@ -136,9 +147,14 @@ internal sealed partial class Prover
     private Dictionary<string, string> DescribeModel(Model model, IndexedGoal? goal)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
-        var origins = _inputs.Values.Select(v => v.Buffer).OfType<BufferView>()
-            .Where(v => model.Evaluate(v.Present, true).IsTrue).GroupBy(v => v.Element)
-            .ToDictionary(group => group.Key, group => group.Min(v => ((BitVecNum)model.Evaluate(v.Address, true)).UInt64));
+        // Relative addresses describe aliasing only within one execution.
+        // The two heaps in a result dependency can use unrelated origins.
+        static (Word, bool) Region(string name, BufferView view) =>
+            (view.Element, name.StartsWith(OtherRun, StringComparison.Ordinal));
+        var origins = _inputs.Where(pair => pair.Value.Buffer is { } view && model.Evaluate(view.Present, true).IsTrue)
+            .GroupBy(pair => Region(pair.Key, pair.Value.Buffer!))
+            .ToDictionary(group => group.Key,
+                group => group.Min(pair => ((BitVecNum)model.Evaluate(pair.Value.Buffer!.Address, true)).UInt64));
         foreach ((string name, Value value) in WitnessInputs())
         {
             if (value.Buffer is { } view)
@@ -150,7 +166,7 @@ internal sealed partial class Prover
                 }
 
                 result[name + ".Length"] = Format(model.Evaluate(view.Length, true), Word.Int32);
-                ulong start = ((BitVecNum)model.Evaluate(view.Address, true)).UInt64 - origins[view.Element];
+                ulong start = ((BitVecNum)model.Evaluate(view.Address, true)).UInt64 - origins[Region(name, view)];
                 result[name + ".Start"] = start.ToString(CultureInfo.InvariantCulture);
                 if (view.Snapshot != null && model.Evaluate(view.Length, true) is BitVecNum length)
                 {
@@ -255,7 +271,7 @@ internal sealed partial class Prover
         Model best = solver.Model;
         foreach ((string name, Value value) in WitnessInputs())
         {
-            if (name.StartsWith('$'))
+            if (name.StartsWith('$') && !name.StartsWith(OtherRun, StringComparison.Ordinal))
             {
                 continue;
             }

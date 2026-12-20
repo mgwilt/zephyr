@@ -61,6 +61,14 @@ The JSON field `methods[].reviewedChange` describes the proposed edit even when 
 
 [AgentAudit](../examples/AgentAudit) illustrates a failed patch. A clause can ensure a failed request preserves the queue. A `compare` run additionally checks the precise exception construction and every visible write before an exceptional exit. When reviewing an upgrade, `refine` rejects a weaker promise on a failure path even if both implementations happen to preserve it.
 
+## Review a result dependency
+
+In [AgentTelemetry](../examples/AgentTelemetry), a dashboard may use the tool category to choose a color. An edit assigns a different legal color to one private request ID. A check of each return's range still succeeds. `depends on Category(item);` requires equal colors for *every pair* of completions in the same category.
+
+For `ZPH2021`, pair `item` with `$other.item` and compare `$observation` with `$otherObservation`. They agree. Inspect `$result` and `$otherResult` to see where the distinction appeared. A useful test supplies both inputs and checks equality while avoiding a fixed palette. Fields that also differ between the inputs are clues. The model does not claim to minimize those differences or identify a unique cause.
+
+Keep the observation, its models and the input domain under review. Adding an ID to the observation makes disclosure permissible. `verify --lock` detects the edit. `refine` independently rejects a candidate that splits a previously indistinguishable pair with `ZPH3009`. A narrower observation can be a valid strengthening even if the ordinary result guarantees stay unchanged.
+
 ## Automated repair
 
 1. Give the agent a narrow edit scope and the diagnostics from `verify --lock … --json`. Run it from the same working directory after each change.

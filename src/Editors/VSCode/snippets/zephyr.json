@@ -9,6 +9,11 @@
     ],
     "description": "Verify a method against an input condition and a result guarantee."
   },
+  "Result dependency": {
+    "prefix": "depends",
+    "body": "depends on ${1:request.Kind};$0",
+    "description": "Require equal results for valid inputs with equal observations."
+  },
   "Every index in a range": {
     "prefix": "forall",
     "body": "forall(${1:i} in ${2:0}..${3:data}.Length, ${4:xs} = $3 => $4[$1] ${5:!= 0})$0",

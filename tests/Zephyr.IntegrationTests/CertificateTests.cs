@@ -16,6 +16,26 @@ namespace Zephyr.IntegrationTests;
 public sealed class CertificateTests : CliFixture
 {
     [Fact]
+    public async Task ReplaysBothRunsAndTheCallersUseOfADependency()
+    {
+        string policy = Example("AgentTelemetry/Policy");
+        string review = Example("AgentTelemetry/contracts.lock.json");
+        string archive = FilePath("dashboard.json");
+        string certificate = FilePath("dashboard.rup.json");
+        string binary = FilePath("Dashboard.dll");
+        string[] options = [policy, "--all", "--checked", "--lock", review, "--evidence", archive, "--certificate", certificate];
+        await Run(0, ["build", .. options, "-o", binary]);
+        await Run(0, ["replay", .. options, "--il", "--binary", binary]);
+        Standalone(0, archive, certificate, "--binary", binary, "--lock", review);
+        string text = File.ReadAllText(archive);
+        Assert.Contains("ZPH2021", text);
+        Assert.Contains("other.item.Tool", text);
+        File.WriteAllText(archive, text.Replace("other.item.Tool", "program.item.Tool"));
+        Standalone(1, archive, certificate, "--binary", binary, "--lock", review);
+        await Run(1, ["replay", .. options, "--il", "--binary", binary]);
+    }
+
+    [Fact]
     public async Task ProgramSymbolsCannotBeCapturedByPrintedLetBindings()
     {
         string source = FilePath("Names.zcs");

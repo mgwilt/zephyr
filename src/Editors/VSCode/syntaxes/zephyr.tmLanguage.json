@@ -15,7 +15,7 @@
         },
         {
           "name": "keyword.control.zephyr",
-          "match": "(?<![\\w@.])(?:requires|ensures|throws|modifies|borrows|invariant|assert|prove|decreases|where)\\b"
+          "match": "(?<![\\w@.])(?:requires|ensures|depends\\s+on|throws|modifies|borrows|invariant|assert|prove|decreases|where)\\b"
         },
         {
           "name": "variable.language.zephyr",
