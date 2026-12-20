@@ -13,7 +13,7 @@ internal sealed partial class Prover
     // A singleton can disprove a pointwise transform. Two spans of length two
     // offset by one element can expose a write that clobbers the next read.
     // Only SAT with every original premise can reject a program here.
-    private bool TryShortBuffer(BoolExpr query, IndexedGoal goal, out Dictionary<string, string>? witness)
+    private bool TryShortBuffer(BoolExpr query, IndexedGoal? goal, out Dictionary<string, string>? witness)
     {
         BufferView[] buffers = _inputs.Values.Select(v => v.Buffer).OfType<BufferView>().ToArray();
         witness = null;
@@ -42,11 +42,18 @@ internal sealed partial class Prover
                 facts.Add(Context.MkEq(term, numeral));
             }
 
-            Pin(goal.Index, position);
-            if (goal.Second != null)
+            // Predicates under equality or disjunction have no single
+            // distinguished index. Keep those quantifiers intact and pin
+            // only the buffer shapes and cursor in the original query.
+            if (goal != null)
             {
-                Pin(goal.Second, 0);
+                Pin(goal.Index, position);
+                if (goal.Second != null)
+                {
+                    Pin(goal.Second, 0);
+                }
             }
+
             if (_loopIndices.Count > 0)
             {
                 Pin(_loopIndices[^1], cursor);
@@ -66,7 +73,7 @@ internal sealed partial class Prover
         }
     }
 
-    private bool TryWitness(List<BoolExpr> facts, IndexedGoal goal, out Dictionary<string, string>? witness)
+    private bool TryWitness(List<BoolExpr> facts, IndexedGoal? goal, out Dictionary<string, string>? witness)
     {
         witness = null;
         _cancellation.ThrowIfCancellationRequested();

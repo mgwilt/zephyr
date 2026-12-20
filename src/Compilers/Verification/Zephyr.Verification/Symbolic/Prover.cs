@@ -94,11 +94,16 @@ internal sealed partial class Prover : IDisposable
         BoolExpr reduced = property;
         bool instantiated = code is not ("ZPH4002" or "ZPH4003" or "ZPH5002") &&
             TryInstantiate(path, property, out reduced, out goal);
+        bool composed = false;
         if (goal == null && code is "ZPH2009" or "ZPH2001" or "ZPH2008" or "ZPH3004" &&
-            TryExpandPredicates(path, property, out BoolExpr expanded) &&
-            Check(expanded, code, message, location, out _, speculative: true) == Status.UNSATISFIABLE)
+            TryExpandPredicates(path, property, out BoolExpr expanded))
         {
-            return;
+            if (Check(expanded, code, message, location, out _, speculative: true) == Status.UNSATISFIABLE)
+            {
+                return;
+            }
+
+            composed = true;
         }
 
         if (instantiated &&
@@ -110,7 +115,7 @@ internal sealed partial class Prover : IDisposable
         // Restore every premise for a real counterexample. Negating the universal
         // conclusion leaves an existential index that can be read from the model.
         BoolExpr query = Context.MkAnd(path, Context.MkNot(goal?.Conclusion ?? property));
-        if (goal != null && TryShortBuffer(query, goal, out var example))
+        if ((goal != null || composed) && TryShortBuffer(query, goal, out var example))
         {
             Obligations.Add(new ProofObligation(code, message, Map(location), "sat", Print(query), Layer));
             throw new VerificationFailure(code, message, location, hint, example, related);

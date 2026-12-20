@@ -68,8 +68,12 @@ public sealed class SelfVerificationTests : CliFixture
             "rank[t] >= current", StringComparison.Ordinal));
         Execution weakened = await Run(1, "verify", FilePath("."), "--all", "--lock",
             Path.Combine(directory, "contracts.lock.json"), "--format", "agent");
-        Assert.Contains(weakened.Json.GetProperty("diagnostics").EnumerateArray(),
-            d => d.GetProperty("code").GetString() == "ZPH2001");
+        JsonElement rejected = Assert.Single(weakened.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2001", rejected.GetProperty("code").GetString());
+        JsonElement example = rejected.GetProperty("counterexample");
+        Assert.Equal("1", example.GetProperty("rank.Length").GetString());
+        Assert.Equal("1", example.GetProperty("targets.Length").GetString());
+        Assert.Equal(example.GetProperty("source").GetString(), example.GetProperty("targets[0]").GetString());
     }
 
     [Fact]
