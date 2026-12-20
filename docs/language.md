@@ -57,7 +57,7 @@ Default checks include integer division, checked overflow, managed array nullabi
 | `[Pure]` | No writes to caller-owned storage. Local computation and reads remain allowed |
 | `[CheckedEntryPoint]` | Generate a public `NameChecked` forwarding method that checks executable preconditions and exclusive permissions |
 
-Put a checked entry point on a private static verified method with required value parameters inside a top-level partial static class. The wrapper rejects invalid inputs with `ArgumentException`. With `--il`, Zephyr [verifies the public wrapper](verification.md#checked-managed-entry-points) in the compiled DLL. Its checks can allocate and throw outside the kernel's domain. Among Zephyr's logical buffer predicates, only `Disjoint` is executable in a wrapper requirement. Regular callers of an exposed kernel must establish the preconditions themselves.
+Put a checked entry point on a private static verified method with required value parameters inside a top-level partial static class. The wrapper rejects invalid inputs with `ArgumentException`. With `--il`, Zephyr [verifies the public wrapper](verification.md#checked-managed-entry-points) in the compiled DLL. Its checks can allocate and throw outside the kernel's domain. The generator can check `Disjoint` and [selected element predicates](#quantified-guards) without executing a specification marker. Regular callers of an exposed kernel must establish the preconditions themselves.
 
 ## Result dependencies
 
@@ -363,7 +363,7 @@ For inference use `result == Sum(data)` or `result == CountOf(data, key)` over a
 
 ## Quantified expressions
 
-Use `forall` to require a predicate at every position and `exists` to require at least one match. An empty domain satisfies `forall` and fails `exists`. Both expressions are proof-only. The lambda and its arguments disappear when the compiler erases the surrounding contract.
+Use `forall` to require a predicate at every position and `exists` to require at least one match. An empty domain satisfies `forall` and fails `exists`. The kernel contains neither the lambda nor its arguments after erasure. For a [checked boundary](#quantified-guards), Zephyr can generate a separate runtime test for some of these predicates.
 
 ```csharp
 [Total, Pure, NoAlloc]
@@ -567,6 +567,14 @@ Use `System.MemoryExtensions` on `Span<T>` and `ReadOnlySpan<T>` with a built-in
 | Last matching index | [`LastIndexOf`](https://learn.microsoft.com/en-us/dotnet/api/system.memoryextensions.lastindexof?view=net-10.0) | [`LastIndexOfAny`](https://learn.microsoft.com/en-us/dotnet/api/system.memoryextensions.lastindexofany?view=net-10.0) |
 | Any match | [`Contains`](https://learn.microsoft.com/en-us/dotnet/api/system.memoryextensions.contains?view=net-10.0) | [`ContainsAny`](https://learn.microsoft.com/en-us/dotnet/api/system.memoryextensions.containsany?view=net-10.0) |
 
+| Matching rule | First | Last | Any |
+| --- | --- | --- | --- |
+| Differs from every supplied key (one to three) | `IndexOfAnyExcept` | `LastIndexOfAnyExcept` | `ContainsAnyExcept` |
+| Inside an inclusive interval | `IndexOfAnyInRange` | `LastIndexOfAnyInRange` | `ContainsAnyInRange` |
+| Outside an inclusive interval | `IndexOfAnyExceptInRange` | `LastIndexOfAnyExceptInRange` | `ContainsAnyExceptInRange` |
+
+Use two endpoints of the element type for an interval. Both endpoints match, even if they are equal. On a nonempty view Zephyr must prove `low <= high`. An explicit check on the path or a precondition can establish the order. The [status lookup](../examples/NativeBuffers/Records.zcs) instead uses the existence of a match. See [why a reversed interval can produce `ZPH2022`](verification.md#span-searches).
+
 The index counts elements from the start of the supplied view. A miss, including an empty input, gives −1 or `false`. Repeated keys have no effect. A `char` search sees UTF-16 code units. A byte search sees individual bytes, including embedded zeros.
 
 ```csharp
@@ -582,6 +590,22 @@ static verified int NextRecord(ReadOnlySpan<byte> data)
 The last clause rules out skipping an earlier newline. The precondition rules out a missing one. When absence is legal, test the returned index before indexing or slicing. To retain an incomplete suffix, search from the other end as in [AgentInbox](../examples/AgentInbox).
 
 The whole view must be readable and initialized. A known first match does not permit exposing uninitialized stack cells or a region under an active writer. `old(data.IndexOf(key))` searches the entry snapshot. Overloads taking a subsequence, a collection of candidates, `SearchValues<T>`, a comparer or a `StringComparison` remain outside this model. See [search semantics](verification.md#span-searches) and [native validation](native.md#span-searches).
+
+### Quantified guards
+
+A [checked entry point](verification.md#checked-managed-entry-points) and a [managed binding for native code](native.md#calling-a-kernel-from-net) can enforce these preconditions on a span of integral elements or `char`.
+
+| Requirement | Runtime check |
+| --- | --- |
+| `AllEqual(data, key)` | No element differs from `key` |
+| `forall(x in data => x == 1 || x == 2)` | No element falls outside the set |
+| `exists(x in data => x != 0 && x != 255)` | At least one element falls outside the set |
+| `forall(x in data => lo <= x && x <= hi)` | No element falls outside the closed interval |
+| `exists(x in data => x < lo || x > hi)` | At least one element falls outside the closed interval |
+
+Both `forall` and `exists` work with each form, as do the equivalent `ForAll` and `Exists` marker calls. Use one element parameter, one to three equalities joined by `||` or inequalities joined by `&&`, or the paired interval comparisons shown above. A key or endpoint can be a representable integral constant or a parameter of the element type. The condition can put the element on either side of a comparison. A reversed mathematical interval is empty, so the generated guard handles it before executing a range search.
+
+More general quantified requirements remain available in proofs. A checked boundary with an unsupported predicate, such as one using the index, fails generation with `ZPH0005` for a public C# wrapper or `ZPH5004` for a native binding. For a more complex rule use a separately verified validator in front of the private helper, as in [AgentPlan](../examples/AgentPlan).
 
 ### Moves and scoped borrows
 

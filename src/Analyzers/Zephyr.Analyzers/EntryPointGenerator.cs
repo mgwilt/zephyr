@@ -128,7 +128,8 @@ public sealed class EntryPointGenerator : IIncrementalGenerator
                 SyntaxNode predicate = rewriter.Visit(argument.Expression)!;
                 if (rewriter.Unsupported != null)
                 {
-                    return Invalid(rewriter.Unsupported.GetLocation(), "Only Disjoint is executable among Zephyr's buffer predicates. Keep logical predicates in postconditions.");
+                    return Invalid(rewriter.Unsupported.GetLocation(),
+                        "This predicate has no runtime guard. Use Disjoint, a scalar span search or a supported element predicate.");
                 }
 
                 text.Append("        if (!(").Append(Render(predicate)).AppendLine("))")
@@ -184,6 +185,12 @@ public sealed class EntryPointGenerator : IIncrementalGenerator
             {
                 if (method.Name != "Disjoint")
                 {
+                    if (model.GetOperation(node) is IInvocationOperation call &&
+                        SpanGuard.TryRender(call, argument => Render(Visit(argument.Syntax)!)) is { } search)
+                    {
+                        return SyntaxFactory.ParenthesizedExpression(SyntaxFactory.ParseExpression(search));
+                    }
+
                     Unsupported = node;
                     return node;
                 }

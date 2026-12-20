@@ -15,6 +15,89 @@ public sealed class NativeSpanSearchTests() : NativeVerificationTest(NativeTarge
 
     private const string Source = "using System; using Zephyr; class C { " + First + " }";
 
+    private const string Outside = """
+        [Total, Pure, NoAlloc]
+        static verified int Find(ReadOnlySpan<short> data) => data.LastIndexOfAnyExceptInRange((short)-1, (short)2);
+        """;
+
+    [Theory]
+    [InlineData(NativeTarget.LinuxArm64)]
+    [InlineData(NativeTarget.LinuxX64)]
+    [InlineData(NativeTarget.MacOSArm64)]
+    public void MatchesSignedUnsignedAndExcludedElements(NativeTarget target) =>
+        Pass("""
+            [Total, Pure, NoAlloc]
+            static verified int Negative(ReadOnlySpan<sbyte> data, sbyte low, sbyte high)
+                requires low <= high;
+                ensures result >= -1 && result < data.Length;
+                ensures result < 0 || data[result] >= low && data[result] <= high;
+                ensures ForAll(data, (i, x) => i <= result || x < low || x > high);
+                => data.LastIndexOfAnyInRange(low, high);
+
+            [Total, Pure, NoAlloc]
+            static verified int Wide(Span<ulong> data, ulong low, ulong high)
+                requires low <= high;
+                ensures result < 0 || data[result] < low || data[result] > high;
+                => data.IndexOfAnyExceptInRange(low, high);
+
+            [Total, Pure, NoAlloc]
+            static verified bool Signed(Span<long> data, long low, long high)
+                requires low <= high;
+                ensures result == ForAll(data, x => low <= x && x <= high);
+                => !data.ContainsAnyExceptInRange(low, high);
+
+            [Total, Pure, NoAlloc]
+            static verified int Text(ReadOnlySpan<char> data, int start)
+                requires start >= 0 && start <= data.Length;
+                ensures result >= -1 && result < data.Length - start;
+                ensures result < 0 || data[start + result] != ' ' && data[start + result] != 9 && data[start + result] != 10;
+                => data[start..].IndexOfAnyExcept(' ', (char)9, (char)10);
+
+            [Total, Pure, NoAlloc]
+            static verified bool Table(byte low, byte high)
+                requires low <= high;
+                ensures result == (low <= 'a' && 'a' <= high || low <= 'z' && 'z' <= high);
+                => "az"u8.ContainsAnyInRange(low, high);
+
+            [Total, Pure, NoAlloc]
+            static verified int Empty(byte a, byte b)
+                ensures result == -1;
+                => ""u8.IndexOfAnyExceptInRange(a, b);
+
+            [Total, Pure, NoAlloc]
+            static verified bool Allowed(ReadOnlySpan<int> data)
+                ensures result == ForAll(data, x => x == 1 || x == 2);
+                => !data.ContainsAnyExcept(1, 2);
+            """, true, new() { NativeTarget = target });
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void RejectsAnInvertedRangeEndpointOnEitherArchitecture(int endpoint)
+    {
+        const string Code = "using System; using Zephyr; class C { " + Outside + " }";
+        ImmutableArray<uint> words = Arm64Words(Outside);
+        Arm64Instruction[] body = Arm64Instruction.DecodeBody(words.AsSpan(), allowLoop: true);
+        int index = Enumerable.Range(0, body.Length).Where(i => body[i].Operation == Arm64Operation.Select).ElementAt(endpoint);
+        WithVerifiedSource(Code, verifier =>
+        {
+            var failure = Assert.Throws<VerificationFailure>(() =>
+                verifier.VerifyArm64(words.SetItem(index, words[index] ^ (1u << 12))));
+            Assert.Equal("ZPH5002", failure.Code);
+        });
+
+        byte[] bytes = EmitBody(Outside, NativeTarget.LinuxX64);
+        var comparison = X64Instruction.Decode(bytes, allowLoop: true)
+            .Where(op => op.Operation == X64Operation.Select).ElementAt(endpoint);
+        Assert.Equal(0x0F, bytes[comparison.Offset]);
+        bytes[comparison.Offset + 1] ^= 1;
+        WithVerifiedSource(Code, verifier =>
+        {
+            var failure = Assert.Throws<VerificationFailure>(() => verifier.VerifyX64([.. bytes]));
+            Assert.Equal("ZPH5002", failure.Code);
+        });
+    }
+
     [Theory]
     [InlineData(NativeTarget.LinuxArm64)]
     [InlineData(NativeTarget.LinuxX64)]

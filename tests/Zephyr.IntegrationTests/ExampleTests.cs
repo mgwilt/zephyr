@@ -32,7 +32,7 @@ public sealed class ExampleTests : CliFixture
     [InlineData("AgentLemmas", 3, true)]
     [InlineData("AgentLeases/Policy", 8, true)]
     [InlineData("AgentRules", 4, true)]
-    [InlineData("NativeBuffers", 5, true)]
+    [InlineData("NativeBuffers", 6, true)]
     [InlineData("NativeTuples", 1, true)]
     [InlineData("ServiceKernels", 7, true)]
     [InlineData("Buffers", 18, false)]
@@ -92,6 +92,23 @@ public sealed class ExampleTests : CliFixture
         Assert.Equal("0", invalid.GetProperty("counterexample").GetProperty("$value").GetString());
         File.WriteAllText(candidate, original.Replace(Condition, "decision is < 1 or > 2", StringComparison.Ordinal));
         await Run(0, ["verify", candidate, .. checks]);
+    }
+
+    [Fact]
+    public async Task APlanSearchCanReplaceTheValidatorButCannotWidenItsDomain()
+    {
+        string baseline = Example("AgentPlan/Policy");
+        string search = Example("AgentPlan/Search");
+        string review = Example("AgentPlan/contracts.lock.json");
+        string[] checks = ["--all", "--checked", "--lock", review, "--format", "agent"];
+        await Run(0, ["compare", baseline, search, .. checks]);
+        string wider = FilePath("Wider.zcs");
+        string candidate = File.ReadAllText(Example("AgentPlan/Search/ApprovalBatch.zcs"));
+        File.WriteAllText(wider, candidate.Replace("ExceptInRange((byte)1", "ExceptInRange((byte)0", StringComparison.Ordinal));
+        Execution failed = await Run(1, ["verify", wider, "--il", .. checks]);
+        JsonElement invalid = failed.Json.GetProperty("diagnostics").EnumerateArray()
+            .Single(d => d.GetProperty("code").GetString() == "ZPH2001");
+        Assert.Equal("0", invalid.GetProperty("counterexample").GetProperty("decisions[0]").GetString());
     }
 
     [Fact]

@@ -211,7 +211,7 @@ public sealed class NativeCliTests : CliFixture
     }
 
     [Fact]
-    public async Task BindingGenerationFailsClosedForQuantifiedPreconditions()
+    public async Task BindingGenerationFailsClosedForIndexedPreconditions()
     {
         string input = FilePath("Reset.zcs");
         string binary = FilePath("reset.o");
@@ -222,7 +222,7 @@ public sealed class NativeCliTests : CliFixture
             static class Reset
             {
                 static verified bool Empty(ReadOnlySpan<byte> block)
-                    requires AllEqual(block, (byte)0);
+                    requires ForAll(block, (i, x) => i != 0 || x == 0);
                     ensures result;
                     => true;
             }

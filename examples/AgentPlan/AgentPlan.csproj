@@ -2,9 +2,13 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
+    <EnableDefaultZephyrItems>false</EnableDefaultZephyrItems>
     <ZephyrLockFile>$(MSBuildThisFileDirectory)contracts.lock.json</ZephyrLockFile>
     <ZephyrEvidenceFile>$(ArtifactsPath)/reports/plan-$(Configuration).proof.json</ZephyrEvidenceFile>
     <ZephyrCertificateFile>$(ArtifactsPath)/reports/plan-$(Configuration).rup.json</ZephyrCertificateFile>
   </PropertyGroup>
+  <ItemGroup>
+    <ZephyrCompile Include="Policy/*.zcs" />
+  </ItemGroup>
   <Import Project="../../eng/Zephyr.Local.targets" />
 </Project>

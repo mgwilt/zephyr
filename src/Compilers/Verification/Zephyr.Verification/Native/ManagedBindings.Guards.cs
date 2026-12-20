@@ -119,6 +119,9 @@ internal sealed partial class ManagedBindings
                     return $"({Render(view)}).{property.Property.Name}";
                 case IImplicitIndexerReferenceOperation indexer:
                     return $"({Render(indexer.Instance)})[{Index(indexer.Argument)}]";
+                case IInvocationOperation guard when MethodContract.IsMarker(guard.TargetMethod) &&
+                    SpanGuard.TryRender(guard, Render) is { } search:
+                    return $"({search})";
                 case IInvocationOperation call:
                     IMethodSymbol target = call.TargetMethod;
                     string[] arguments = call.Arguments.OrderBy(a => a.Parameter!.Ordinal).Select(a => Render(a.Value)).ToArray();

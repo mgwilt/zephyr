@@ -541,6 +541,59 @@ static void check_inbox(uint8_t *page, size_t size)
     }
 }
 
+static void check_plan(const uint8_t *decisions, int32_t count)
+{
+    bool valid = true;
+    for (int32_t i = 0; i < count; i++)
+    {
+        valid &= decisions[i] == 1 || decisions[i] == 2;
+    }
+    assert(zephyr_AgentPlan_ApprovalBatch_Valid(decisions, count) == valid);
+
+    for (int32_t step = -1; step <= count; step++)
+    {
+        bool known = valid && step >= 0 && step < count;
+        bool approved = known && decisions[step] == 1;
+        assert(zephyr_AgentPlan_ApprovalBatch_CanRun(decisions, count, step) == approved);
+        // The C ABI requires the caller to establish both preconditions.
+        if (known) assert(zephyr_AgentPlan_ApprovalBatch_Approved(decisions, count, step) == approved);
+    }
+}
+
+static void check_plans(uint8_t *page, size_t size)
+{
+    check_plan(NULL, 0);
+    const uint8_t alphabet[] = { 0, 1, 2, 3, UINT8_MAX };
+    size_t plans = 1;
+    for (int32_t count = 0; count <= 6; count++)
+    {
+        uint8_t *data = page + size - count;
+        for (size_t plan = 0; plan < plans; plan++)
+        {
+            size_t remaining = plan;
+            for (int32_t i = 0; i < count; i++)
+            {
+                data[i] = alphabet[remaining % sizeof alphabet];
+                remaining /= sizeof alphabet;
+            }
+            check_plan(data, count);
+        }
+        plans *= sizeof alphabet;
+    }
+
+    for (int code = 0; code <= UINT8_MAX; code++)
+    {
+        // Vary a byte at the far end of a longer approved plan.
+        for (int side = 0; side < 2; side++)
+        {
+            uint8_t *data = side == 0 ? page : page + size - 65;
+            memset(data, 1, 65);
+            data[side == 0 ? 0 : 64] = (uint8_t)code;
+            check_plan(data, 65);
+        }
+    }
+}
+
 static void check_guard_pages(void)
 {
     // Give both buffers their own page, separated and surrounded by
@@ -555,6 +608,7 @@ static void check_guard_pages(void)
     assert(mprotect(base + 3 * page, page, PROT_READ | PROT_WRITE) == 0);
     check_commands(base + 4 * page);
     check_inbox(base + 3 * page, page);
+    check_plans(base + 3 * page, page);
     check_tool_names(base + 4 * page);
     memset(base + page, '\n', page);
     assert(mprotect(base + page, page, PROT_READ) == 0);
@@ -777,6 +831,22 @@ static void check_buffers(uint32_t x, uint32_t y, uint32_t z)
     int16_t statuses[] = { INT16_MIN, -1, 0, INT16_MAX };
     int32_t row = (int32_t)(z % 4);
     assert(zephyr_NativeBuffers_Records_ReadStatus(statuses, 4, row) == statuses[row]);
+    int16_t history[] = { INT16_MIN, -1, (int16_t)x, 0, INT16_MAX, (int16_t)y, (int16_t)z };
+    int16_t low = history[x % 7];
+    int16_t high = history[y % 7];
+    if (low > high)
+    {
+        int16_t swap = high;
+        high = low;
+        low = swap;
+    }
+    int32_t latest = -1;
+    for (int32_t i = 0; i < 7; i++)
+    {
+        if (history[i] >= low && history[i] <= high) latest = i;
+    }
+    assert(latest >= 0);
+    assert(zephyr_NativeBuffers_Records_LatestStatus(history, 7, low, high) == latest);
     uint64_t owners[] = { UINT64_MAX, 0, 1, (uint64_t)x << 32 };
     uint64_t reference[4];
     memcpy(reference, owners, sizeof owners);

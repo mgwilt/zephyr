@@ -212,6 +212,9 @@ public sealed class SpanSearchTests : VerificationTest
     [Theory]
     [InlineData("a.IndexOf(b) >= 0")]
     [InlineData("a.ContainsAny(b)")]
+    [InlineData("a.ContainsAnyExcept(b)")]
+    [InlineData("a.IndexOfAnyExcept(b) >= 0")]
+    [InlineData("a.LastIndexOfAnyExcept(1, comparer: null) >= 0")]
     [InlineData("a.Contains(1, comparer: null)")]
     [InlineData("a.LastIndexOf(1, comparer: null) >= 0")]
     public void DoesNotModelSequenceOrComparerOverloadsAsScalarKeys(string expression) =>
@@ -229,6 +232,9 @@ public sealed class SpanSearchTests : VerificationTest
     [Theory]
     [InlineData("LastIndexOfAny(' ', ':')")]
     [InlineData("IndexOfAny(' ', ';')")]
+    [InlineData("IndexOfAnyExcept(' ', ':')")]
+    [InlineData("IndexOfAnyInRange(' ', ':')")]
+    [InlineData("IndexOfAnyExceptInRange(' ', ':')")]
     public void DetectsStaleCilAndInvalidatesCachedProofsWithoutPostconditions(string change)
     {
         const string Code = """

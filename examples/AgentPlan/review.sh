@@ -35,3 +35,23 @@ args=("$out/Repair.zcs" --all --checked --lock "$lock" --evidence "$out/plan.jso
 ./zephyr replay "${args[@]}" --il --binary "$out/plan.dll"
 dotnet artifacts/bin/Zephyr.ProofChecker/release/zephyr-check.dll \
     "$out/plan.json" "$out/plan.rup.json" --binary "$out/plan.dll" --lock "$lock"
+
+# Replace the loop with one search. A wider interval admits an unknown
+# decision. Reversed endpoints cannot describe a portable search.
+search="$p/Search/ApprovalBatch.zcs"
+sed 's/ExceptInRange((byte)1, (byte)2)/ExceptInRange((byte)0, (byte)2)/' "$search" > "$out/Wider.zcs"
+reject Wider ZPH2001
+sed 's/ExceptInRange((byte)1, (byte)2)/ExceptInRange((byte)2, (byte)1)/' "$search" > "$out/Reversed.zcs"
+reject Reversed ZPH2022
+sed 's/ContainsAnyExceptInRange/ContainsAnyExcept/' "$search" > "$out/Set.zcs"
+./zephyr compare "$policy" "$out/Set.zcs" --all --checked --lock "$lock" --report "$out/set.json"
+./zephyr compare "$policy" "$search" --all --checked --lock "$lock" --report "$out/range.json"
+
+# Validate the optimized object together with its managed caller. The
+# generated Approved guard must enforce the original quantified requirement.
+args=("$search" --all --checked --target linux-x64 --lock "$lock" --bindings "$out/plan.g.cs"
+      --evidence "$out/native.json" --certificate "$out/native.rup.json")
+./zephyr native "${args[@]}" -o "$out/plan.o"
+./zephyr replay "${args[@]}" --binary "$out/plan.o"
+dotnet artifacts/bin/Zephyr.ProofChecker/release/zephyr-check.dll \
+    "$out/native.json" "$out/native.rup.json" --binary "$out/plan.o" --bindings "$out/plan.g.cs" --lock "$lock"

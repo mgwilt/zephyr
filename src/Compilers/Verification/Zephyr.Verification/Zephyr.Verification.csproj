@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <Compile Include="../../Shared/SpanGuard.cs" Link="Shared/SpanGuard.cs" />
     <ProjectReference Include="../../CSharp/Zephyr.CSharp/Zephyr.CSharp.csproj" />
     <ProjectReference Include="../../Native/Zephyr.Native/Zephyr.Native.csproj" />
     <PackageReference Include="Z3.Multiplatform" />

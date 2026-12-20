@@ -32,6 +32,8 @@ Require process exit 0 and `success: true`. Exit 1 means verification failed. Ex
 
 For `ZPH2021`, compare the two inputs (`name` and `$other.name`), their equal observations and the differing `$result` and `$otherResult`. Reproduce the pair when possible. Keep `depends on` and its models fixed. Adding a private field can silence this diagnostic by changing the promise. `ZPH3009` reports a lost or widened dependency during refinement.
 
+For `ZPH2022`, check the length of the searched view and whether the inclusive endpoints can be reversed. Handle the empty interval explicitly if the policy allows one. When replacing a terminating loop with a span operation, use `compare` and keep the reference invariant precise enough to characterize every exit.
+
 ## Make the smallest justified repair
 
 Preserve the authorized surface, effects, exceptional behavior and input domain. Prove a loop invariant on entry and each back edge. Add a decreasing nonnegative measure for totality, a ghost snapshot for a prior value or a private `lemma` and `prove` call for a reusable fact. Keep the proof separate from runtime side effects. An unsupported operation needs a supported implementation or an explicit statement of the remaining gap.

@@ -61,6 +61,12 @@ The JSON field `methods[].reviewedChange` describes the proposed edit even when 
 
 [AgentAudit](../examples/AgentAudit) illustrates a failed patch. A clause can ensure a failed request preserves the queue. A `compare` run additionally checks the precise exception construction and every visible write before an exceptional exit. When reviewing an upgrade, `refine` rejects a weaker promise on a failure path even if both implementations happen to preserve it.
 
+## Review a search optimization
+
+[AgentPlan](../examples/AgentPlan#replace-the-scan-under-review) replaces a `foreach` loop with a single search under the original lock. Check which value the predicate excludes. A set with values 1 and 3 excludes 2. An interval from 1 to 3 includes it. Try an unknown byte after an approved step and test a zero-length plan.
+
+For `ZPH2022`, inspect the view length and the signedness and order of the two endpoints. Restore the intended order or handle the reversed case before calling the search. Silently sorting the bounds can change which items the policy accepts. A [quantified guard](language.md#quantified-guards) can express an empty mathematical interval directly.
+
 ## Review a result dependency
 
 In [AgentTelemetry](../examples/AgentTelemetry), a dashboard may use the tool category to choose a color. An edit assigns a different legal color to one private request ID. A check of each return's range still succeeds. `depends on Category(item);` requires equal colors for *every pair* of completions in the same category.

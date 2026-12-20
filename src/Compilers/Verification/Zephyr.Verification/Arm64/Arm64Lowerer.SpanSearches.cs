@@ -1,4 +1,5 @@
 using Zephyr.Native.Arm64;
+using static System.Reflection.Metadata.SignatureTypeCode;
 
 namespace Zephyr.Verification;
 
@@ -13,7 +14,7 @@ internal sealed partial class Arm64Lowerer
         int one = remaining + 1;
         int position = remaining + 2;
         int element = remaining + 3;
-        int stop = remaining + 4;
+        int match = remaining + 4;
         int packed = remaining + 5;
         int length = remaining + 6;
         if (length >= Scratch)
@@ -22,13 +23,14 @@ internal sealed partial class Arm64Lowerer
         }
 
         int width = NativeTupleLayout.FieldSize(search.Input.Element) * 8;
+        bool signed = search.Range && search.Input.Element is SByte or Int16 or Int32 or Int64;
         var keys = new int[search.Count];
         for (int i = keys.Length - 1; i >= 0; i--)
         {
             keys[i] = PopSlot(out _);
             if (width < 32)
             {
-                _code.Extend(false, keys[i], keys[i], width, signed: false);
+                _code.Extend(false, keys[i], keys[i], width, signed);
             }
         }
 
@@ -64,19 +66,40 @@ internal sealed partial class Arm64Lowerer
         if (span.Table is { } table)
         {
             SelectTableWord(table, width, position, packed);
-            ExtractTableElement(table, width, signed: false, position, element, packed);
+            ExtractTableElement(table, width, signed, position, element, packed);
         }
         else
         {
-            _code.Access(false, width, false, element, span.Pointer, position);
+            _code.Access(false, width, signed, element, span.Pointer, position);
         }
 
-        _code.Subtract(false, stop, Zero, remaining);
-        _code.Subtract(false, remaining, remaining, one);
-        foreach (int key in keys)
+        // Choose between -remaining (stop) and remaining - 1 (continue).
+        // For an exclusion, the roles reverse. A key match continues.
+        if (search.Except)
         {
-            _code.Compare(width == 64, element, key);
-            _code.Select(false, remaining, stop, remaining, Condition.Equal);
+            _code.Subtract(false, match, remaining, one);
+            _code.Subtract(false, remaining, Zero, remaining);
+        }
+        else
+        {
+            _code.Subtract(false, match, Zero, remaining);
+            _code.Subtract(false, remaining, remaining, one);
+        }
+
+        if (search.Range)
+        {
+            _code.Compare(width == 64, element, keys[0]);
+            _code.Select(false, match, match, remaining, signed ? Condition.GreaterOrEqual : Condition.AboveOrEqual);
+            _code.Compare(width == 64, element, keys[1]);
+            _code.Select(false, remaining, match, remaining, signed ? Condition.LessOrEqual : Condition.BelowOrEqual);
+        }
+        else
+        {
+            foreach (int key in keys)
+            {
+                _code.Compare(width == 64, element, key);
+                _code.Select(false, remaining, match, remaining, Condition.Equal);
+            }
         }
 
         _code.Compare(false, remaining, Zero);
@@ -96,9 +119,9 @@ internal sealed partial class Arm64Lowerer
         else
         {
             _code.Add(false, position, span.Length, remaining);
-            _code.Constant(false, stop, uint.MaxValue);
+            _code.Constant(false, match, uint.MaxValue);
             _code.Compare(false, remaining, Zero);
-            _code.Select(false, result, position, stop, Condition.Less);
+            _code.Select(false, result, position, match, Condition.Less);
         }
     }
 }

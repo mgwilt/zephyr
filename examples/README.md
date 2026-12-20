@@ -13,7 +13,7 @@ Run commands from the repository root after `./build.sh` or `build.cmd`. The exa
 | [AgentCommands](AgentCommands) | Catch a prefix bug in a command parser, follow the error into a caller and prove a repair equivalent | `./examples/AgentCommands/review.sh` |
 | [AgentInbox](AgentInbox) | Keep partial requests between reads. Verify the first and last terminators, classify without logging arguments and review a parser rewrite | `./examples/AgentInbox/review.sh` |
 | [AgentTelemetry](AgentTelemetry) | Declare which inputs can affect a dashboard. Inspect two executions that expose a private ID through an otherwise valid color | `./examples/AgentTelemetry/review.sh` |
-| [AgentPlan](AgentPlan) | Reject a malformed approval anywhere in a plan. Independently check the caller's proof and the private helper's quantified precondition | `./examples/AgentPlan/review.sh` |
+| [AgentPlan](AgentPlan) | Replace a validation loop with a range search, catch widened approvals and certify the native binding's quantified guard | `./examples/AgentPlan/review.sh` |
 | [AgentUpgrade](AgentUpgrade) | Review a wider input domain while retaining previous budget guarantees | `./zephyr refine examples/AgentUpgrade/Reviewed.zcs examples/AgentUpgrade/Expanded.zcs --lock examples/AgentUpgrade/contracts.lock.json --il` |
 | [AgentEvents](AgentEvents) | Check byte framing, count completed lines, and [validate before rewriting](AgentEvents/Normalization.zcs) in two passes | `./zephyr verify examples/AgentEvents --all --target linux-x64` |
 | [AgentReplay](AgentReplay) | Reconcile receipts after a disconnect. Detect duplicates, find the first discrepancy and check whether a request was recorded | `./zephyr verify examples/AgentReplay --all --il --checked --lock examples/AgentReplay/contracts.lock.json` |
@@ -67,7 +67,7 @@ For the scheduler regression, run these commands individually. The first verifie
 | [AgentLabel](AgentLabel/README.md) | A standalone Linux command verifies proposed artifact labels against a locked model | `./zephyr native examples/AgentLabel --target linux-x64 --exe --lock examples/AgentLabel/contracts.lock.json -o artifacts/label.elf` |
 | [AgentAccounting](AgentAccounting/Charges.zcs) | Sum eight usage counters and prove exact [batch totals and refunds](AgentAccounting/Ledger.zcs) | `./zephyr verify examples/AgentAccounting --all --checked --target linux-x64` |
 | [Native](Native) | Compile and check Arm64 and x64 code, link a C client, compare results with independent C expressions | `./eng/test-native.sh` |
-| [NativeBuffers](NativeBuffers) | First delimiter, transcript flattening, signed statuses and overlapping 64-bit owner-table moves | `./zephyr verify examples/NativeBuffers --all --target linux-arm64` |
+| [NativeBuffers](NativeBuffers) | First delimiter, transcript flattening, latest status in a signed interval and overlapping 64-bit owner-table moves | `./zephyr verify examples/NativeBuffers --all --target linux-arm64` |
 | [NativeTuples](NativeTuples/Receipt.zcs) | Tie a tool receipt to an approved revision and preserve a UTF-16 channel, signed status and full timestamp across the [C ABI](../docs/native.md#tuple-layout) | `./zephyr native examples/NativeTuples --all --target linux-x64 -o artifacts/receipt.o --bindings artifacts/Receipt.g.cs` |
 | [NativeClient](NativeClient/Program.cs) | [Generate C# bindings](../docs/native.md#calling-a-kernel-from-net), reject stale approvals and overlapping writes, then call verified native kernels from .NET | `dotnet run --project examples/NativeClient -c Release` |
 

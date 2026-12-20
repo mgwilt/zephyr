@@ -81,7 +81,7 @@ The [ordered scheduling example](examples/AgentDecisions) proves relationships a
 
 [AgentTelemetry](examples/AgentTelemetry) lets an agent choose a dashboard palette. With [`depends on`](docs/language.md#result-dependencies), Zephyr checks that two completions in the same public category receive the same color. [Try an edit](examples/AgentTelemetry/README.md#review-an-agents-patch) that uses an otherwise valid color to reveal a private request ID.
 
-[AgentPlan](examples/AgentPlan) checks the entire response from a plan reviewer before allowing a step. Try removing that scan. Zephyr shows why a valid index alone cannot justify the call, and the [standalone checker](docs/certificates.md#quantified-domains) checks the proof about every decision byte.
+[AgentPlan](examples/AgentPlan) checks the entire response from a plan reviewer before allowing a step. Try removing that scan. Zephyr shows why a valid index alone cannot justify the call, and the [standalone checker](docs/certificates.md#quantified-domains) checks the proof about every decision byte. Then [replace the loop with a range search](examples/AgentPlan#replace-the-scan-under-review) and prove the generated .NET guard still rejects an invalid batch before entering native code.
 
 [AgentDispatch](examples/AgentDispatch) checks every possible permission byte and tool number, including values missing from the enum declarations. It proves that a publish request always needs review and that an approval for an earlier revision cannot release the batch. [Review a table-driven rewrite](examples/AgentDispatch/README.md#replace-branches-with-a-lookup-table) and catch a single entry that permits automatic publication.
 

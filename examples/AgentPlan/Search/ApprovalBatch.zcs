@@ -1,0 +1,35 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentPlan;
+
+public static class ApprovalBatch
+{
+    // Each row is either explicitly approved (1) or denied (2).
+    // Unknown states invalidate the whole plan, including earlier rows.
+    [Total, Pure, NoAlloc]
+    public static verified bool CanRun(ReadOnlySpan<byte> decisions, int step)
+        ensures result == (step >= 0 && step < decisions.Length &&
+            forall(d in decisions => d == 1 || d == 2) && decisions[step] == 1);
+    {
+        if (step < 0 || step >= decisions.Length || !Valid(decisions))
+        {
+            return false;
+        }
+
+        return Approved(decisions, step);
+    }
+
+    [Total, Pure, NoAlloc]
+    private static verified bool Valid(ReadOnlySpan<byte> decisions)
+        ensures result == forall(d in decisions => d == 1 || d == 2);
+        => !decisions.ContainsAnyExceptInRange((byte)1, (byte)2);
+
+    [Total, Pure, NoAlloc]
+    private static verified bool Approved(ReadOnlySpan<byte> decisions, int step)
+        requires step >= 0 && step < decisions.Length;
+        requires forall(d in decisions => d == 1 || d == 2);
+        ensures result == (decisions[step] == 1);
+        => decisions[step] != 2;
+}

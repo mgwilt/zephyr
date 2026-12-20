@@ -4,7 +4,7 @@ using static Zephyr.Contract;
 
 namespace NativeBuffers;
 
-public static class Records
+public static partial class Records
 {
     // Signed service statuses must retain their sign when promoted for routing.
     [Total, NoAlloc, Pure]
@@ -12,6 +12,16 @@ public static class Records
         requires row >= 0 && row < statuses.Length;
         ensures result == statuses[row];
         => statuses[row];
+
+    // Find the most recent service report in a reviewed severity band.
+    // A caller using the unchecked ABI must know at least one report fits.
+    [Total, NoAlloc, Pure, CheckedEntryPoint]
+    private static verified int LatestStatus(ReadOnlySpan<short> statuses, short low, short high)
+        requires exists(value in statuses => low <= value && value <= high);
+        ensures result >= 0 && result < statuses.Length;
+        ensures low <= statuses[result] && statuses[result] <= high;
+        ensures ForAll(statuses, (i, value) => i <= result || value < low || value > high);
+        => statuses.LastIndexOfAnyInRange(low, high);
 
     // Return the previous owner so callers can audit a task handoff.
     [Total, NoAlloc]

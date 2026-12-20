@@ -44,6 +44,7 @@ public static class DiagnosticHelp
         "ZPH2019" => "A refined parameter or local must satisfy its predicate initially and after every assignment to a referenced value. Check the proposed value and its bounds.",
         "ZPH2020" => "An exceptional postcondition can fail. Check the writes before this throw against the promised state for that exception type.",
         "ZPH2021" => "Compare the two inputs and their results. Equal observations must give equal results. Remove the undeclared influence or strengthen the contracts of helpers.",
+        "ZPH2022" => "A nonempty span can be searched with reversed inclusive bounds. Prove lowInclusive <= highInclusive so all runtime implementations agree.",
         "ZPH3001" => "The reviewed API or contract changed. Restore the original obligations and review intentional changes separately.",
         "ZPH3002" => "Recorded evidence does not match the current program, toolchain or artifact. Reverify from source.",
         "ZPH3003" => "The candidate excludes a previously valid call. Relax the stronger precondition or alias restriction.",

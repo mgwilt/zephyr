@@ -36,6 +36,7 @@ internal static class Program
 
         CheckReconnectedStream();
         CheckInbox();
+        CheckPlans();
         CheckTelemetry();
 
         Check(AgentCommands_Protocol_Classify("read"u8) == CommandRoute.Read);
@@ -226,6 +227,13 @@ internal static class Program
 
         Check(NativeBuffers_Records_ReadStatus([short.MinValue], 0) == short.MinValue);
         Reject(() => NativeBuffers_Records_ReadStatus([], 0));
+        short[] history = [short.MinValue, -1, 0, -1, short.MaxValue];
+        Check(NativeBuffers_Records_LatestStatus(history, -1, 0) == 3);
+        Check(NativeBuffers_Records_LatestStatus(history, short.MinValue, short.MinValue) == 0);
+        Check(NativeBuffers_Records_LatestStatus(history, short.MinValue, short.MaxValue) == 4);
+        Reject(() => NativeBuffers_Records_LatestStatus([], 0, 1));
+        Reject(() => NativeBuffers_Records_LatestStatus(history, 1, 2));
+        Reject(() => NativeBuffers_Records_LatestStatus(history, 1, -1));
         var packed = new byte[3];
         Reject(() => NativeBuffers_Records_ReadStatus(MemoryMarshal.Cast<byte, short>(packed.AsSpan(1)), 0));
         ulong[] owners = [ulong.MaxValue, 1];
@@ -254,6 +262,32 @@ internal static class Program
         if (!condition)
         {
             throw new InvalidOperationException("The native kernel returned an unexpected result.");
+        }
+    }
+
+    private static void CheckPlans()
+    {
+        Check(AgentPlan_ApprovalBatch_Valid([]));
+        Check(!AgentPlan_ApprovalBatch_CanRun([], 0));
+        Check(!AgentPlan_ApprovalBatch_CanRun([1, 2], -1));
+        Check(!AgentPlan_ApprovalBatch_CanRun([1, 2], 2));
+        Reject(() => AgentPlan_ApprovalBatch_Approved([], 0));
+        Reject(() => AgentPlan_ApprovalBatch_Approved([1, 2], 2));
+        for (int code = 0; code <= byte.MaxValue; code++)
+        {
+            byte[] plan = [1, (byte)code];
+            bool valid = code is 1 or 2;
+            Check(AgentPlan_ApprovalBatch_Valid(plan) == valid);
+            Check(AgentPlan_ApprovalBatch_CanRun(plan, 0) == valid);
+            Check(AgentPlan_ApprovalBatch_CanRun(plan, 1) == (code == 1));
+            if (valid)
+            {
+                Check(AgentPlan_ApprovalBatch_Approved(plan, 1) == (code == 1));
+            }
+            else
+            {
+                Reject(() => AgentPlan_ApprovalBatch_Approved(plan, 0));
+            }
         }
     }
 

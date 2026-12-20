@@ -75,6 +75,39 @@ public sealed class CilGuardTests
     }
 
     [Fact]
+    public void ASearchGuardMustRejectExactlyTheInvalidBatches()
+    {
+        const string Code = """
+            using System;
+            using Zephyr;
+            public static partial class Budget
+            {
+                [CheckedEntryPoint, Total, Pure, NoAlloc]
+                private static verified int Read(ReadOnlySpan<byte> plan)
+                    requires forall(d in plan => d == 1 || d == 2);
+                    => plan.Length;
+            }
+            """;
+        const string Wrapper = """
+            public static int ReadChecked(System.ReadOnlySpan<byte> plan)
+            {
+                if (System.MemoryExtensions.ContainsAnyExcept<byte>(plan, 1, 2))
+                    throw new System.ArgumentException("Rejected");
+                return Read(plan);
+            }
+            """;
+        Assert.True(Check(Wrapper, Code).Success);
+        foreach (string change in new[] { "1", "0, 1, 2" })
+        {
+            var result = Check(Wrapper.Replace("1, 2", change, StringComparison.Ordinal), Code);
+            var error = Assert.Single(result.Diagnostics);
+            Assert.Equal("ZPH4003", error.Code);
+            Assert.Equal(change == "1" ? "2" : "0", error.Counterexample!["plan[0]"]);
+            Assert.Empty(result.VerifiedImage);
+        }
+    }
+
+    [Fact]
     public void RejectsAPrefixGuardForAnExactCommandName()
     {
         const string Code = """

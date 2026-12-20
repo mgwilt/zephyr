@@ -34,6 +34,28 @@ dotnet run --project examples/AgentPlan -c Release --no-build
 | Replace two comparisons with `decision > 2` | `Zero.json` | `ZPH2009` at the loop. The first zero can enter the validated prefix. The caller also loses its dependency on a verified validator. |
 | Reject `decision is < 1 or > 2` | `plan.dll`, `plan.json`, `plan.rup.json` | The new assembly passes the original lock, replay and the independent checker. |
 
+## Replace the scan under review
+
+The [second implementation](Search/ApprovalBatch.zcs) keeps the same contract on `Valid`. It uses `!decisions.ContainsAnyExceptInRange((byte)1, (byte)2)`. A nonempty plan passes exactly when every element belongs to the closed interval from 1 to 2. An empty plan contains no invalid byte, but has no valid step either. The [review script](review.sh) checks four more proposals.
+
+| Proposal | Review result |
+| --- | --- |
+| Include zero in the interval | `Wider.json` reports `ZPH2001` with `decisions[0] = 0` and a broken dependency for `CanRun`. |
+| Swap the endpoints | `Reversed.json` reports `ZPH2022`. An empty view would be safe, but the validator also receives nonempty input. |
+| Use `ContainsAnyExcept` with two explicit values | `set.json` proves equivalence to the original loop. |
+| Use `ContainsAnyExceptInRange` with ordered bounds | `range.json` proves equivalence. The script produces and replays `plan.o`, `plan.g.cs` and a certificate for the Linux x64 implementation. |
+
+Run just the comparison from the repository root with the following command.
+
+```sh
+p=examples/AgentPlan
+./zephyr compare "$p/Policy" "$p/Search" --all --checked --lock "$p/contracts.lock.json"
+```
+
+The proof uses the original loop's termination and prefix invariant. It compares the compiled search to every possible exit, including an early return on the last byte. The choice between a set and an interval is a review decision. If the wire protocol ever assigns a gap between approved and denied, the set still expresses exactly two choices.
+
+The generated .NET binding for `Approved` checks the step and runs `ContainsAnyExcept` to enforce the quantified requirement. A call with `[1, 0]` and step 0 throws `ArgumentException`. `CanRun` instead returns `false` on that input. The [managed client](../NativeClient/Program.cs) tries every byte. The [C client](../Native/check.c) exercises the same 19,531 plans with a protected page after the last byte. Direct C callers have to establish the entire precondition before calling `Approved`.
+
 ## Check the original DLL
 
 ```sh

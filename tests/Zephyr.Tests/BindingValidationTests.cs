@@ -34,6 +34,12 @@ public sealed class BindingValidationTests
             public static verified int Split(ReadOnlySpan<byte> message)
                 requires message.IndexOf((byte)10) == 0;
                 => message[0];
+            public static verified int Count(ReadOnlySpan<byte> approvals)
+                requires forall(x in approvals => x == 1 || x == 2);
+                => approvals.Length;
+            public static verified int Label(ReadOnlySpan<long> scores, long low, long high)
+                requires exists(x in scores => low <= x && x <= high);
+                => scores.Length;
             public static verified void Copy(Span<int> source, exclusive Span<int> output)
                 requires source.Length > 0 && output.Length > 0;
                 requires source[0] >= 1;
@@ -108,6 +114,9 @@ public sealed class BindingValidationTests
     [InlineData("arg1 <= (arg0).@Limit", "arg1 <= (arg0).@Used")]
     [InlineData("SequenceEqual<byte>(", "StartsWith<byte>(")]
     [InlineData("IndexOf<byte>(", "LastIndexOf<byte>(")]
+    [InlineData("ContainsAnyExcept<byte>(", "ContainsAny<byte>(")]
+    [InlineData("ContainsAnyInRange<long>(", "ContainsAnyExceptInRange<long>(")]
+    [InlineData("arg1 <= arg2 ?", "arg1 < arg2 ?")]
     [InlineData("\"re\\\"ad\\r\\n\\0\"u8", "\"re\\\"ad\\r\\n\"u8")]
     public void ChangedDomainProducesAConcreteWitness(string before, string after)
     {

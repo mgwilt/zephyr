@@ -1,19 +1,25 @@
+using System;
 using System.Reflection.Metadata;
 using Microsoft.CodeAnalysis;
 
 namespace Zephyr.Verification;
 
-// Only scalar equality on integral elements. Sequence, comparer and
+// Only scalar keys or bounds on integral elements. Sequence, comparer and
 // SearchValues overloads have different signatures and semantics.
 internal readonly record struct SpanSearch(string Name, CilType Input, int Count)
 {
-    public bool Last => Name is "LastIndexOf" or "LastIndexOfAny";
-    public bool Contains => Name is "Contains" or "ContainsAny";
+    public bool Last => Name.StartsWith("Last", StringComparison.Ordinal);
+    public bool Contains => Name.StartsWith("Contains", StringComparison.Ordinal);
+    public bool Except => Name.Contains("Except", StringComparison.Ordinal);
+    public bool Range => Name.EndsWith("InRange", StringComparison.Ordinal);
 
     public static bool Matches(string name, int count) => name switch
     {
         "IndexOf" or "LastIndexOf" or "Contains" => count == 1,
         "IndexOfAny" or "LastIndexOfAny" or "ContainsAny" => count is 2 or 3,
+        "IndexOfAnyExcept" or "LastIndexOfAnyExcept" or "ContainsAnyExcept" => count is 1 or 2 or 3,
+        "IndexOfAnyInRange" or "LastIndexOfAnyInRange" or "ContainsAnyInRange" or
+        "IndexOfAnyExceptInRange" or "LastIndexOfAnyExceptInRange" or "ContainsAnyExceptInRange" => count == 2,
         _ => false
     };
 
