@@ -150,9 +150,27 @@ internal sealed partial class MethodVerifier
         ArrayExpr replacement;
         if (step.Transfers.Count == 1)
         {
-            BitVecExpr value = Candidate(store.Value);
-            Prove(step.State, Z.MkEq(store.Value, value), "the fill value is invariant");
-            replacement = Z.MkConstArray(Z.MkBitVecSort(64), value);
+            // A store without a load can fill every cell with one value,
+            // or select a packed constant using the iteration index. Infer
+            // the value as a function of the counter and entry state only.
+            // Prove independence from arbitrary memory and clobbered slots.
+            BitVecExpr value = (BitVecExpr)store.Value.Substitute(variables[..^1], values[..^1]);
+            if (value.Equals(Candidate(store.Value)))
+            {
+                Prove(step.State, Z.MkEq(store.Value, value), "the fill value is invariant");
+                replacement = Z.MkConstArray(Z.MkBitVecSort(64), value);
+            }
+            else
+            {
+                BitVecExpr address = Z.MkBVConst(FreshName("bulk.cell"), 64);
+                BitVecExpr position = Z.MkExtract(31, 0, Z.MkBVSub(address, destination.Address));
+                BitVecExpr counter = descending ? Z.MkBVAdd(position, one) : Z.MkBVSub(count, position);
+                BitVecExpr cell = (BitVecExpr)value.Substitute(remaining, counter);
+                replacement = Z.MkLambda([address], cell);
+                BitVecExpr current = Z.MkBVAdd(destination.Address, Z.MkZeroExt(32, index));
+                Prove(step.State, Z.MkEq(store.Value, cell.Substitute(address, current)),
+                    "each stored value depends only on its position and the entry state");
+            }
         }
         else
         {

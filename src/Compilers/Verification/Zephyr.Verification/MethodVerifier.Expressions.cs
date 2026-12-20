@@ -107,6 +107,10 @@ internal sealed partial class MethodVerifier
                     UnaryOperatorKind.Minus when argument.Type != null => _numbers.Negate(state, argument, unary.IsChecked, location),
                     _ => throw VerificationFailure.Unsupported(unary)
                 };
+            case IUtf8StringOperation when frame == null:
+            case IBinaryOperation { OperatorKind: BinaryOperatorKind.Add, IsLifted: false, OperatorMethod: null }
+                when frame == null && ElementType(operation.Type) != null:
+                return Utf8Literal(operation, state);
             case IBinaryOperation
             {
                 IsLifted: false, OperatorMethod: { } op,

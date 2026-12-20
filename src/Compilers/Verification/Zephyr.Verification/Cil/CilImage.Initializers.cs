@@ -6,7 +6,14 @@ using System.Reflection.Metadata.Ecma335;
 
 namespace Zephyr.Verification;
 
-internal sealed record CilData(int Address, ImmutableArray<byte> Bytes);
+internal sealed record CilData(int Address, ImmutableArray<byte> Bytes)
+{
+    // A UTF-8 literal includes exactly one compiler-added zero outside
+    // the span. Preserve all in-band zeros, including a final explicit NUL.
+    public CilData LiteralBytes(CilType type, uint length) =>
+        type == new CilType(SignatureTypeCode.Byte, CilKind.ReadOnlySpan) &&
+        length == Bytes.Length - 1 && Bytes[^1] == 0 ? this with { Bytes = Bytes[..^1] } : this;
+}
 
 internal sealed partial class CilImage
 {

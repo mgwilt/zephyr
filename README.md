@@ -79,7 +79,7 @@ The [ordered scheduling example](examples/AgentDecisions) proves relationships a
 
 [AgentReplay](examples/AgentReplay) checks tool receipts after a reconnect. Use [`forall` and `exists`](docs/language.md#quantified-expressions) to prove strict ordering, identify the first disagreement and locate the earliest receipt for a request. A broken comparison produces a two-entry counterexample.
 
-[AgentStream](examples/AgentStream) resumes output after the reconnect. Review a patch that accidentally clears an undelivered byte. Verify the repaired overlap-safe copy, redaction and all-or-nothing append from C# through the native instructions.
+[AgentStream](examples/AgentStream) resumes output after the reconnect. Review a patch that accidentally clears an undelivered byte. Verify the repaired overlap-safe copy, redaction and all-or-nothing append of a UTF-8 review marker from C# through the native instructions. Then check the [compact certificate](docs/certificates.md#compact-certificates) against the object file and its C# bindings.
 
 [AgentAudit](examples/AgentAudit) uses `ensures on throw (InvalidOperationException)` to prove that rejecting a patch preserves the queued revision. A behavior comparison also catches a lost audit write on the way out.
 

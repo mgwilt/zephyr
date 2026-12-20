@@ -436,6 +436,11 @@ internal sealed partial class MethodVerifier
                     throw Invalid("Expected a read-only byte literal and exact element count");
                 }
 
+                if (count is BitVecNum byteCount)
+                {
+                    data = data.LiteralBytes(literal.Owner, byteCount.UInt);
+                }
+
                 StoreSpan(frame, LiteralSpan(state, literal.Owner, data, count), PopSlot, assign: op == Call);
                 break;
             case Newobj when image.ResolveSpan(index) is { Name: ".ctor", Count: 2, Owner.Kind: CilKind.Span } constructor:

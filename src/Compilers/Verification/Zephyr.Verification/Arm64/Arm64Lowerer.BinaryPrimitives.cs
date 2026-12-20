@@ -1,3 +1,4 @@
+using System;
 using System.Reflection.Metadata;
 using Zephyr.Native.Arm64;
 
@@ -40,11 +41,16 @@ internal sealed partial class Arm64Lowerer
         }
 
         StackSlot span = Take();
-        if (span.Parameter < 0 || span.Table != null || span.Element ||
-            span.Kind != (primitive.Writes ? CilKind.Span : CilKind.ReadOnlySpan) ||
-            _parameters[span.Parameter].Element != SignatureTypeCode.Byte)
+        CilKind kind = primitive.Writes ? CilKind.Span : CilKind.ReadOnlySpan;
+        if (SpanType(span) != new CilType(SignatureTypeCode.Byte, kind))
         {
-            throw Unsupported("Expected a byte span bound to an input parameter.");
+            throw Unsupported("Expected a compatible byte span.");
+        }
+
+        if (span.Table is { } table)
+        {
+            ReadTableField(primitive, table, span.Descriptor, data);
+            return;
         }
 
         int pointer = _registers[span.Parameter];
@@ -89,6 +95,78 @@ internal sealed partial class Arm64Lowerer
             // condition flags. Keep the descriptor live until after access.
             _code.Label(skip);
             _code.Set(Push(false), Condition.AboveOrEqual);
+        }
+    }
+
+    // A field can straddle two packed words. Select among complete byte
+    // windows when a slice supplies a dynamic offset. For a whole table
+    // the starting position is constant and a single immediate suffices.
+    private void ReadTableField(BinaryPrimitive primitive, LiteralTable table, bool descriptor, int data)
+    {
+        int offset = NextSlot;
+        bool wide = primitive.Size == 8;
+        int result = Push(!primitive.Conditional && wide);
+        if (!primitive.Conditional)
+        {
+            data = result;
+        }
+
+        if (table.Count < primitive.Size)
+        {
+            if (!primitive.Conditional)
+            {
+                throw Unsupported("A binary field requires a complete value in the table.");
+            }
+
+            // TryRead has already zeroed the out parameter.
+            _code.Move(false, result, Zero);
+            return;
+        }
+
+        int failed = -1;
+        if (primitive.Conditional && descriptor)
+        {
+            failed = _emission.NextLabel++;
+            _code.Constant(false, Scratch, (uint)primitive.Size);
+            _code.Compare(false, offset + 1, Scratch);
+            _code.Branch(failed, Condition.Below);
+        }
+
+        // Once the length check has passed, reuse its register until
+        // the last comparison consumes the offset register.
+        int selected = descriptor ? offset + 1 : data;
+        ReadOnlySpan<byte> bytes = table.Data.Bytes.AsSpan();
+        _code.Constant(wide, selected, TableEncoding.Pack(bytes[..primitive.Size]));
+        if (descriptor)
+        {
+            for (int i = 1; i <= table.Count - primitive.Size; i++)
+            {
+                _code.Constant(false, Scratch, (uint)i);
+                _code.Compare(false, offset, Scratch);
+                _code.Constant(wide, Scratch, TableEncoding.Pack(bytes.Slice(i, primitive.Size)));
+                _code.Select(wide, selected, Scratch, selected, Condition.Equal);
+            }
+
+            _code.Move(wide, data, selected);
+        }
+
+        if (primitive.BigEndian)
+        {
+            _code.Reverse(8 * primitive.Size, data, data);
+        }
+
+        Narrow(data, primitive.Type);
+        if (primitive.Conditional)
+        {
+            _code.Constant(false, result, 1);
+            if (failed >= 0)
+            {
+                int done = _emission.NextLabel++;
+                _code.Branch(done);
+                _code.Label(failed);
+                _code.Move(false, result, Zero);
+                _code.Label(done);
+            }
         }
     }
 }

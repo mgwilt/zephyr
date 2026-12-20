@@ -43,7 +43,7 @@ internal sealed partial class Arm64Lowerer
     private readonly record struct StackSlot(bool Wide, int Parameter = -1, bool Element = false,
         CilKind Kind = CilKind.Scalar, bool Descriptor = false, int LocalAddress = -1,
         CilTupleShape Tuple = default, int TupleAddress = -1, int Field = -1,
-        LiteralTable? Table = null, int DataToken = 0)
+        LiteralTable? Table = null, int DataToken = 0, int LiteralLength = -1)
     {
         public int Width => Kind switch
         {
@@ -380,10 +380,10 @@ internal sealed partial class Arm64Lowerer
 
                 break;
             case >= Ldc_i4_m1 and <= Ldc_i4_8:
-                _code.Constant(false, Push(false), unchecked((uint)((int)op - (int)Ldc_i4_0)));
+                PushInt32((int)op - (int)Ldc_i4_0);
                 break;
             case Ldc_i4 or Ldc_i4_s:
-                _code.Constant(false, Push(false), unchecked((uint)index));
+                PushInt32(index);
                 break;
             case Ldc_i8:
                 _code.Constant(true, Push(true), unchecked((ulong)instruction.Operand));

@@ -23,7 +23,7 @@ public sealed class ExampleTests : CliFixture
     [InlineData("AgentProofs", 2, true)]
     [InlineData("AgentQuotas", 1, true)]
     [InlineData("AgentReplay", 3, true)]
-    [InlineData("AgentStream", 4, true)]
+    [InlineData("AgentStream", 5, true)]
     [InlineData("AgentPermissions", 2, true)]
     [InlineData("AgentLemmas", 3, true)]
     [InlineData("AgentLeases/Policy", 8, true)]

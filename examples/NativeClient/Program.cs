@@ -264,6 +264,13 @@ internal static class Program
         Check(AgentStream_ToolOutput_TryAppend(buffer, pending + 2, "\r\n"u8) == buffer.Length);
         Check(buffer.AsSpan().SequenceEqual("\0\0token:***\r\n"u8));
 
+        byte[] audit = "12:.......!"u8.ToArray();
+        Check(AgentStream_ToolOutput_AppendReview(audit.AsSpan(0, 9), 3) == -1);
+        Check(audit.AsSpan().SequenceEqual("12:.......!"u8));
+        Check(AgentStream_ToolOutput_AppendReview(audit.AsSpan(0, 10), 3) == 10);
+        Check(audit.AsSpan().SequenceEqual("12:REVIEW\n!"u8));
+        Reject(() => AgentStream_ToolOutput_AppendReview(audit, 12));
+
         // Chunk aliases the destination. The append must use the original
         // bytes even though the output begins inside the chunk.
         Check(AgentStream_ToolOutput_TryAppend(buffer, 3, buffer.AsSpan(2, 5)) == 8);

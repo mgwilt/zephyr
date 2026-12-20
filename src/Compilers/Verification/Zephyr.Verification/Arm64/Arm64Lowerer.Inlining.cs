@@ -41,8 +41,8 @@ internal sealed partial class Arm64Lowerer
         }
 
         // Keep scalar arguments and slice descriptors in their evaluation
-        // slots. Every span still uses the original ABI pointer, even across
-        // nested calls. The first consumed slot receives the return value.
+        // slots. Spans retain the original ABI pointer or literal table
+        // across calls. The first consumed slot receives the return value.
         int firstLocal = NextSlot;
         var arguments = new ArgumentSlot[callee.Symbol.Parameters.Length];
         for (int i = arguments.Length - 1; i >= 0; i--)
@@ -61,19 +61,13 @@ internal sealed partial class Arm64Lowerer
             }
 
             StackSlot span = Take();
-            if (!span.Element && span.Table is { } table && table.Type == type)
-            {
-                arguments[i] = new ArgumentSlot(-1, span.Descriptor ? NextSlot : -1, table);
-                continue;
-            }
-
-            if (span.Element || span.Parameter < 0 || span.Table != null || span.Kind != type.Kind ||
-                _parameters[span.Parameter].Element != type.Element)
+            if (SpanType(span) != type)
             {
                 throw Unsupported("Expected a compatible span argument to an inlined method.");
             }
 
-            arguments[i] = new ArgumentSlot(_registers[span.Parameter], span.Descriptor ? NextSlot : -1);
+            int pointer = span.Table == null ? _registers[span.Parameter] : -1;
+            arguments[i] = new ArgumentSlot(pointer, span.Descriptor ? NextSlot : -1, span.Table);
         }
 
         int result = NextSlot;

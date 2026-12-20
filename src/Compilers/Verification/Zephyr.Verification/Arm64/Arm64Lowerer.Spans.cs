@@ -221,7 +221,8 @@ internal sealed partial class Arm64Lowerer
         bool signed = op is Ldind_i1 or Ldind_i2;
         if (reference.Table != null)
         {
-            ReadTable(reference.Table, width, signed, index, data);
+            SelectTableWord(reference.Table, width, index, NextSlot);
+            ExtractTableElement(reference.Table, width, signed, index, data, NextSlot);
         }
         else
         {

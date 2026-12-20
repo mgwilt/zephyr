@@ -39,8 +39,10 @@ internal sealed partial class MethodVerifier
                 Compare => new(i * 4, WrittenSlot: NoWrite, Inputs: Slot(op.Left) | Slot(op.Right)),
                 CompareImmediate => new(i * 4, WrittenSlot: NoWrite, Inputs: Slot(op.Left)),
                 Store => new(i * 4, WrittenSlot: NoWrite, Inputs: Slot(op.Left) | Slot(op.Right) | Slot(op.Destination)),
-                Load or LoadSigned or Add or Subtract or Or =>
+                Load or LoadSigned or Add or Subtract or Or or ShiftLeft or ShiftRightLogical or Select =>
                     new(i * 4, WrittenSlot: op.Destination == 31 ? NoWrite : op.Destination, Inputs: Slot(op.Left) | Slot(op.Right)),
+                ZeroExtend => new(i * 4, WrittenSlot: op.Destination == 31 ? NoWrite : op.Destination, Inputs: Slot(op.Left)),
+                MoveKeep => new(i * 4, WrittenSlot: op.Destination == 31 ? NoWrite : op.Destination, Inputs: Slot(op.Destination)),
                 AddImmediate or SubtractImmediate => new(i * 4, WrittenSlot: op.Destination, Inputs: Slot(op.Left)),
                 MoveZero => new(i * 4, WrittenSlot: op.Destination == 31 ? NoWrite : op.Destination),
                 _ => new(i * 4)

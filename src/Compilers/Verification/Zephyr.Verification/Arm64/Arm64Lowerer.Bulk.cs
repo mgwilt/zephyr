@@ -4,7 +4,7 @@ namespace Zephyr.Verification;
 
 internal sealed partial class Arm64Lowerer
 {
-    private readonly record struct NativeSpan(int Pointer, int Offset, int Length);
+    private readonly record struct NativeSpan(int Pointer, int Offset, int Length, LiteralTable? Table = null);
 
     // The descriptor lives on the CIL evaluation stack. Read both arguments
     // before reusing either slot for the TryCopyTo result.
@@ -17,6 +17,19 @@ internal sealed partial class Arm64Lowerer
         int value = member.Name == "Fill" ? PopSlot(out _) : Zero;
         NativeSpan destination = PopSpan(CilKind.Span);
         NativeSpan source = copy ? PopSpan(member.Owner.Kind) : default;
+        if (source.Table is { Count: 0 })
+        {
+            if (conditional)
+            {
+                _code.Constant(false, Push(false), 1);
+            }
+
+            return;
+        }
+
+        // A packed lookup uses Scratch for immediate operands. Keep the
+        // loop counter live in its own register across that lookup.
+        int counter = source.Table == null ? Scratch : temporary + 5;
         int count = copy ? source.Length : destination.Length;
         int failed = _emission.NextLabel++;
         int complete = _emission.NextLabel++;
@@ -32,13 +45,13 @@ internal sealed partial class Arm64Lowerer
             _code.Branch(failed, Condition.Above);
         }
 
-        // Empty spans need no dereference. Scratch holds the number of
-        // remaining elements at the start of each iteration.
-        _code.Move(false, Scratch, count);
-        _code.Compare(false, Scratch, Zero);
+        // Empty spans need no dereference. At each loop head the counter
+        // holds the number of elements left to transfer.
+        _code.Move(false, counter, count);
+        _code.Compare(false, counter, Zero);
         _code.Branch(complete, Condition.Equal);
 
-        if (copy)
+        if (copy && source.Table == null)
         {
             // Compare *effective* byte addresses, even when different slices
             // share the very same argument. Only the ordering uses pointers.
@@ -68,10 +81,25 @@ internal sealed partial class Arm64Lowerer
         NativeSpan PopSpan(CilKind kind)
         {
             StackSlot span = Take();
-            if (span.Element || span.Parameter < 0 || span.Table != null || span.Kind != kind ||
-                _parameters[span.Parameter].Element != member.Owner.Element)
+            if (SpanType(span) != (member.Owner with { Kind = kind }))
             {
-                throw Unsupported("Expected a span bound to an input parameter of the same element type.");
+                throw Unsupported("Expected a span with the same element type.");
+            }
+
+            if (span.Table is { } table)
+            {
+                if (kind != CilKind.ReadOnlySpan || temporary + 6 >= Scratch)
+                {
+                    throw Unsupported("A table copy needs a read-only source and seven temporary slots.");
+                }
+
+                if (span.Descriptor)
+                {
+                    return new(-1, NextSlot, NextSlot + 1, table);
+                }
+
+                _code.Constant(false, temporary + 6, (uint)table.Count);
+                return new(-1, Zero, temporary + 6, table);
             }
 
             int pointer = _registers[span.Parameter];
@@ -102,19 +130,37 @@ internal sealed partial class Arm64Lowerer
             int index = temporary + 1;
             int data = temporary + 2;
             int one = temporary + 3;
+            int packed = temporary + 4;
+            // A short marker fits entirely in a register. Materialize it
+            // once before the loop, including when copying a slice.
+            if (source.Table is { Data.Bytes.Length: <= 8 } single)
+            {
+                SelectTableWord(single, width, Zero, packed);
+            }
+
             _code.Constant(false, one, 1);
             _code.Label(body);
             if (descending)
             {
-                _code.Subtract(false, Scratch, Scratch, one);
-                item = Scratch;
+                _code.Subtract(false, counter, counter, one);
+                item = counter;
             }
             else
             {
-                _code.Subtract(false, item, count, Scratch);
+                _code.Subtract(false, item, count, counter);
             }
 
-            if (copy)
+            if (source.Table is { } table)
+            {
+                int position = Index(source);
+                if (table.Data.Bytes.Length > 8)
+                {
+                    SelectTableWord(table, width, position, packed);
+                }
+
+                ExtractTableElement(table, width, signed: false, position, data, packed);
+            }
+            else if (copy)
             {
                 _code.Access(false, width, false, data, source.Pointer, Index(source));
             }
@@ -122,10 +168,10 @@ internal sealed partial class Arm64Lowerer
             _code.Access(true, width, false, copy ? data : value, destination.Pointer, Index(destination));
             if (!descending)
             {
-                _code.Subtract(false, Scratch, Scratch, one);
+                _code.Subtract(false, counter, counter, one);
             }
 
-            _code.Compare(false, Scratch, Zero);
+            _code.Compare(false, counter, Zero);
             _code.Branch(body, Condition.NotEqual);
 
             int Index(NativeSpan span)

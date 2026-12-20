@@ -172,9 +172,11 @@ public sealed class StackBufferTests : VerificationTest
     [InlineData("ReadOnlySpan<int> data = stackalloc[] { 142, 91, 10, 117 };")]
     [InlineData("ReadOnlySpan<int> data = [142, 91, 10, 117];")]
     [InlineData("ReadOnlySpan<byte> data = [142, 91, 10, 117];")]
+    [InlineData("ReadOnlySpan<byte> data = \"REVIEW\"u8;")]
+    [InlineData("ReadOnlySpan<byte> data = \"REVIEW\"u8;", 6)] // Compiler terminator.
     [InlineData("int[] data = [142, 91, 10, 117];")]
     [InlineData("int[] data = { 142, 91, 10, 117 };")]
-    public void DetectsAnEditedDataFieldWithoutChangingAnyInstructions(string allocation)
+    public void DetectsAnEditedDataFieldWithoutChangingAnyInstructions(string allocation, int offset = 0)
     {
         var source = Compile($$"""
             static verified int First()
@@ -191,7 +193,7 @@ public sealed class StackBufferTests : VerificationTest
             .Single(rva => rva != 0);
         SectionHeader section = pe.PEHeaders.SectionHeaders.Single(s =>
             address >= s.VirtualAddress && address < s.VirtualAddress + s.SizeOfRawData);
-        image[section.PointerToRawData + address - section.VirtualAddress] ^= 1;
+        image[section.PointerToRawData + address - section.VirtualAddress + offset] ^= 1;
         VerificationResult rejected = verifier.VerifyImage(source, ImmutableArray.Create(image));
         Assert.Equal("ZPH4002", Assert.Single(rejected.Diagnostics).Code);
         Assert.Empty(rejected.VerifiedImage);

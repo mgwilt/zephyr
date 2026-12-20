@@ -2,6 +2,24 @@
   "schema": "zephyr.contracts/v1",
   "methods": [
     {
+      "method": "AgentStream.ToolOutput.AppendReview(System.Span<byte>, int)",
+      "signature": "public static int AgentStream.ToolOutput.AppendReview(System.Span<byte> window, int used)",
+      "contracts": [
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(used >= 0 && used <= window.Length)",
+        "global::Zephyr.Contract.Modifies(window[used..])",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<int>() == -1) == (window.Length - used < 7))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == -1 || global::Zephyr.Contract.Result<int>() == used + 7)",
+        "global::Zephyr.Contract.Ensures(PrefixEquals(window, global::Zephyr.Contract.Old(window[..used])))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == -1 || UnchangedFrom(window, global::Zephyr.Contract.Result<int>()))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() != -1 || UnchangedFrom(window, 0))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == -1 || (window[used] == 'R' && window[used + 1] == 'E' && window[used + 2] == 'V' && window[used + 3] == 'I' && window[used + 4] == 'E' && window[used + 5] == 'W' && window[used + 6] == 10))"
+      ],
+      "contractHash": "589267018b054a62459564f9f860340b5495d76e65a3e7fca2c0e8050276881f"
+    },
+    {
       "method": "AgentStream.ToolOutput.Consume(System.Span<byte>, int)",
       "signature": "public static int AgentStream.ToolOutput.Consume(System.Span<byte> pending, int delivered)",
       "contracts": [

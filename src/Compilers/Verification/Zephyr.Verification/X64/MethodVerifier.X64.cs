@@ -49,7 +49,9 @@ internal sealed partial class MethodVerifier
                 Op.Immediate => new(op.Offset, WrittenSlot: op.Destination),
                 Op.WriteSlot => new(op.Offset, WrittenSlot: StackSlot(op), Inputs: Slot(op.Destination)),
                 Op.Load => new(op.Offset, WrittenSlot: 0, Inputs: Slot(1) | Slot(2)),
-                Op.Add or Op.Subtract or Op.Or => new(op.Offset, WrittenSlot: 0, Inputs: Slot(0) | Slot(1)),
+                Op.Extend => new(op.Offset, WrittenSlot: 0, Inputs: Slot(0)),
+                Op.Add or Op.Subtract or Op.Or or Op.LeftShift or Op.RightShift or Op.Select =>
+                    new(op.Offset, WrittenSlot: 0, Inputs: Slot(0) | Slot(1)),
                 _ => new(op.Offset)
             };
         }

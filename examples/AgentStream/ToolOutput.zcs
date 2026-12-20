@@ -52,6 +52,26 @@ public static class ToolOutput
         return copied ? used + chunk.Length : -1;
     }
 
+    // The host appends this marker only to its review queue. A short
+    // window must never leave a partial line for the next worker.
+    [Total, NoAlloc]
+    public static verified int AppendReview(Span<byte> window, int used)
+        requires used >= 0 && used <= window.Length;
+        modifies window[used..];
+        ensures (result == -1) == (window.Length - used < 7);
+        ensures result == -1 || result == used + 7;
+        ensures PrefixEquals(window, old(window[..used]));
+        ensures result == -1 || UnchangedFrom(window, result);
+        ensures result != -1 || UnchangedFrom(window, 0);
+        ensures result == -1 || (window[used] == 'R' && window[used + 1] == 'E' &&
+            window[used + 2] == 'V' && window[used + 3] == 'I' && window[used + 4] == 'E' &&
+            window[used + 5] == 'W' && window[used + 6] == 10);
+    {
+        ReadOnlySpan<byte> marker = "REVIEW\n"u8;
+        bool copied = marker.TryCopyTo(window[used..]);
+        return copied ? checked(used + marker.Length) : -1;
+    }
+
     // A host-selected byte interval must disappear from the outgoing frame.
     [Total, NoAlloc]
     public static verified void Mask(Span<byte> frame, int start, int end)

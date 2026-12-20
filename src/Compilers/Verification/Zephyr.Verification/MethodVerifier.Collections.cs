@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
@@ -12,6 +13,7 @@ internal sealed partial class MethodVerifier
 {
     private readonly Dictionary<CilType, BitVecExpr> _emptyArrays = [];
     private readonly Dictionary<int, BitVecExpr> _literalAddresses = [];
+    private static readonly UTF8Encoding s_utf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     // Array.Empty<T>() has one cached instance per closed element type.
     // An input may be that same array. A new T[0] always has a fresh identity.
@@ -199,6 +201,63 @@ internal sealed partial class MethodVerifier
         return Value.View(hasScalar ? result : result with { EmptyIdentity = Z.MkBVConst(FreshName("empty"), 64) });
     }
 
+    private Value Utf8Literal(IOperation expression, State state)
+    {
+        CheckLiteralLocation(expression);
+        // Roslyn exposes the decoded text of each token. Concatenation is
+        // defined only for literal operands and produces a single span.
+        var bytes = new List<byte>();
+        var pending = new Stack<IOperation>();
+        pending.Push(expression);
+        while (pending.TryPop(out IOperation? part))
+        {
+            _cancellation.ThrowIfCancellationRequested();
+            switch (part)
+            {
+                case IUtf8StringOperation literal:
+                    try
+                    {
+                        bytes.AddRange(s_utf8.GetBytes(literal.Value));
+                    }
+                    catch (EncoderFallbackException)
+                    {
+                        throw VerificationFailure.Unsupported(part, "A UTF-8 literal must contain valid Unicode text.");
+                    }
+
+                    break;
+                case IBinaryOperation { OperatorKind: BinaryOperatorKind.Add, IsLifted: false, OperatorMethod: null } add:
+                    pending.Push(add.RightOperand);
+                    pending.Push(add.LeftOperand);
+                    break;
+                case IParenthesizedOperation parentheses:
+                    pending.Push(parentheses.Operand);
+                    break;
+                default:
+                    throw VerificationFailure.Unsupported(part, "Expected only UTF-8 literals in a concatenation.");
+            }
+        }
+
+        var element = new Word(8, false);
+        Location location = expression.Syntax.GetLocation();
+        BufferView view = StackBuffer(state, element, Z.MkBV(bytes.Count, 32), location);
+        for (int i = 0; i < bytes.Count; i++)
+        {
+            _cancellation.ThrowIfCancellationRequested();
+            Write(state, view, Z.MkBV(i, 32), Value.Number(Z.MkBV(bytes[i], 8), element), location);
+        }
+
+        return Value.View(SealLiteral(state, view));
+    }
+
+    private static void CheckLiteralLocation(IOperation expression)
+    {
+        if (expression.Syntax.Ancestors().Any(s => s is ForStatementSyntax or CommonForEachStatementSyntax or
+            WhileStatementSyntax or DoStatementSyntax))
+        {
+            throw VerificationFailure.Unsupported(expression, "Initialize a fixed span outside the loop.");
+        }
+    }
+
     private Value FixedSpan(ICollectionExpressionOperation collection, Word element, State state)
     {
         if (collection.Elements.IsEmpty)
@@ -206,12 +265,7 @@ internal sealed partial class MethodVerifier
             return EmptySpan(collection, state);
         }
 
-        if (collection.Syntax.Ancestors().Any(s => s is ForStatementSyntax or CommonForEachStatementSyntax or
-            WhileStatementSyntax or DoStatementSyntax))
-        {
-            throw VerificationFailure.Unsupported(collection, "Initialize a fixed span outside the loop.");
-        }
-
+        CheckLiteralLocation(collection);
         BufferView view = StackBuffer(state, element, Z.MkBV(collection.Elements.Length, 32), collection.Syntax.GetLocation());
         bool literal = collection.Type!.Name == "ReadOnlySpan" && collection.Elements.All(item => item.ConstantValue.HasValue);
         if (!literal && collection.Elements.Length > 1)

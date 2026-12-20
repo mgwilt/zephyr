@@ -496,6 +496,27 @@ Two read-only constant tables may share storage. Zephyr can prove facts about th
 
 Review the [dispatcher patch](../examples/AgentDispatch/README.md#replace-branches-with-a-lookup-table) to see what happens when an agent changes a permission table. The [managed checker](verification.md#fixed-span-storage) verifies the generated storage and helpers. [Native exports](native.md#constant-tables) also support nonempty constant `ReadOnlySpan<T>` tables embedded in compiler data.
 
+### UTF-8 literals
+
+The C# `u8` suffix produces a `ReadOnlySpan<byte>`. Use it in executable code for protocol bytes and fixed text. Initialize the literal outside loops. A literal and a concatenation of literals both work with `[NoAlloc]`.
+
+```csharp
+[Total, Pure, NoAlloc]
+static verified int MessageLength()
+    ensures result == 10;
+{
+    ReadOnlySpan<byte> marker = "RE"u8 + "VIEW\n"u8;
+    assert marker.Length == 7 && marker[^1] == 10;
+    ReadOnlySpan<byte> word = "é\0"u8;
+    assert word.Length == 3 && word[0] == 0xC3 && word[1] == 0xA9 && word[2] == 0;
+    return marker.Length + word.Length;
+}
+```
+
+Zephyr encodes the [text bound by Roslyn](https://learn.microsoft.com/en-us/dotnet/api/microsoft.codeanalysis.operations.iutf8stringoperation) and compares the program's behavior with the compiled data. C# puts [one zero beyond the literal](https://github.com/dotnet/csharplang/blob/main/proposals/csharp-11.0/utf8-string-literals.md). The explicit `\0` is part of `word`. Reading `word[3]` fails the bounds proof. Slices and offsets count bytes. The contract must specify any requirements about character boundaries.
+
+In [AgentStream](../examples/AgentStream/ToolOutput.zcs), `AppendReview` uses `TryCopyTo` on a UTF-8 marker. The postcondition spells out the expected bytes so that changing the marker alone fails verification. The same code runs in managed and [native](native.md#constant-tables) kernels.
+
 ### Moves and scoped borrows
 
 The [envelope example](../examples/AgentHandoff/Envelope.zcs) transfers a work buffer, lends the header to a writer and shares the payload with a reader. At the end of the block, the owner can read the header again.

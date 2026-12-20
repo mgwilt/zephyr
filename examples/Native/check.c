@@ -288,6 +288,7 @@ static void check_stream(void)
     for (unsigned i = 0; i < sizeof original; i++) original[i] = (uint8_t)(i * 73 + 1);
     assert(zephyr_AgentStream_ToolOutput_Consume(NULL, 0, 0) == 0);
     assert(zephyr_AgentStream_ToolOutput_TryAppend(NULL, 0, 0, NULL, 0) == 0);
+    assert(zephyr_AgentStream_ToolOutput_AppendReview(NULL, 0, 0) == -1);
     zephyr_AgentStream_ToolOutput_ReserveHeader(NULL, 0, 0);
     zephyr_AgentStream_ToolOutput_Mask(NULL, 0, 0, 0);
 
@@ -308,6 +309,12 @@ static void check_stream(void)
             memmove(expected + 2 + k, expected + 2, (size_t)(n - k));
             memset(expected + 2, 0, (size_t)k);
             zephyr_AgentStream_ToolOutput_ReserveHeader(window, n, k);
+            assert(memcmp(actual, expected, sizeof actual) == 0);
+
+            memcpy(actual, original, sizeof actual);
+            memcpy(expected, original, sizeof expected);
+            if (n - k >= 7) memcpy(expected + 2 + k, "REVIEW\n", 7);
+            assert(zephyr_AgentStream_ToolOutput_AppendReview(window, n, k) == (n - k >= 7 ? k + 7 : -1));
             assert(memcmp(actual, expected, sizeof actual) == 0);
 
             for (int32_t end = k; end <= n; end++)
@@ -431,6 +438,14 @@ static void check_guard_pages(void)
         assert(zephyr_AgentBufferReview_Transcript_Mask(output, length, length) == length);
         zephyr_Buffers_Redaction_Clear(output, length, length);
         assert(zephyr_AgentStream_ToolOutput_TryAppend(output, length, 0, input, length) == length);
+        if (length >= 7)
+        {
+            assert(zephyr_AgentStream_ToolOutput_AppendReview(output, length, length - 6) == -1);
+            assert(memcmp(output, input, (size_t)length) == 0);
+            assert(zephyr_AgentStream_ToolOutput_AppendReview(output, length, length - 7) == length);
+            assert(memcmp(output + length - 7, "REVIEW\n", 7) == 0);
+            memcpy(output + length - 7, input + length - 7, 7);
+        }
         assert(length == 0 || memcmp(input, output, (size_t)length) == 0);
         if (length != 0)
         {
