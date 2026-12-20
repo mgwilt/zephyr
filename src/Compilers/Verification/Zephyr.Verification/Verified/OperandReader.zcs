@@ -47,4 +47,24 @@ internal static class OperandReader
         ulong value = BinaryPrimitives.ReadUInt64LittleEndian(bytes[position..]);
         return (value, checked(position + 8));
     }
+
+    // Compiler data stores the low byte first. Decode one complete
+    // integral element before applying its signed or enum interpretation.
+    [Total, Pure, NoAlloc]
+    internal static verified ulong ReadElement(ReadOnlySpan<byte> bytes)
+        requires bytes.Length == 1 || bytes.Length == 2 || bytes.Length == 4 || bytes.Length == 8;
+        ensures bytes.Length != 1 || result == bytes[0];
+        ensures bytes.Length != 2 || result == ((ulong)bytes[0] | (ulong)bytes[1] << 8);
+        ensures bytes.Length != 4 || result == ((ulong)bytes[0] | (ulong)bytes[1] << 8 |
+            (ulong)bytes[2] << 16 | (ulong)bytes[3] << 24);
+        ensures bytes.Length != 8 || result == ((ulong)bytes[0] | (ulong)bytes[1] << 8 |
+            (ulong)bytes[2] << 16 | (ulong)bytes[3] << 24 | (ulong)bytes[4] << 32 |
+            (ulong)bytes[5] << 40 | (ulong)bytes[6] << 48 | (ulong)bytes[7] << 56);
+        => bytes.Length switch
+        {
+            1 => bytes[0],
+            2 => BinaryPrimitives.ReadUInt16LittleEndian(bytes),
+            4 => BinaryPrimitives.ReadUInt32LittleEndian(bytes),
+            _ => BinaryPrimitives.ReadUInt64LittleEndian(bytes)
+        };
 }

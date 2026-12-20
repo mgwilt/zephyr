@@ -227,7 +227,8 @@ internal sealed partial class Prover : IDisposable
             Obligations.Add(new ProofObligation(kind, message, Map(location), outcome, query, Layer));
             if (status == Status.UNKNOWN)
             {
-                throw new VerificationFailure("ZPH1005", $"The solver could not decide this obligation ({solver.ReasonUnknown}).",
+                throw new VerificationFailure("ZPH1005",
+                    $"The solver could not decide {Layer} obligation {kind} ({solver.ReasonUnknown}). {message}",
                     location, "Simplify the expression, supply a loop invariant, or increase the per-query timeout.");
             }
 

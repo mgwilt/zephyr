@@ -70,6 +70,22 @@ public sealed class CompilerKernelTests
     }
 
     [Fact]
+    public void EmbeddedLiteralsKeepEveryBitAtItsLittleEndianPosition()
+    {
+        Span<byte> bytes = stackalloc byte[8];
+        foreach (int size in new[] { 1, 2, 4, 8 })
+        {
+            for (int bit = 0; bit < size * 8; bit++)
+            {
+                bytes.Fill(0xFF);
+                bytes[..size].Clear();
+                bytes[bit / 8] = (byte)(1 << (bit % 8));
+                Assert.Equal(1UL << bit, OperandReader.ReadElement(bytes[..size]));
+            }
+        }
+    }
+
+    [Fact]
     public void OperandReadersAdvanceExactlyOnceOrRejectTheEntireField()
     {
         byte[] data = Convert.FromHexString("00112233445566778899AABBCCDDEEFF");

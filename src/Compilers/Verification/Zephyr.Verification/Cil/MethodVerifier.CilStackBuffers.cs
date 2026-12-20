@@ -103,7 +103,7 @@ internal sealed partial class MethodVerifier
     {
         Word element = view.Element;
         int bytes = (int)element.Width / 8;
-        if (data.Bytes.Length % bytes != 0)
+        if (bytes is not (1 or 2 or 4 or 8) || data.Bytes.Length % bytes != 0)
         {
             throw CilImage.Unsupported(_method, "Expected complete initializer elements.");
         }
@@ -113,12 +113,7 @@ internal sealed partial class MethodVerifier
         for (int start = 0; start < data.Bytes.Length; start += bytes)
         {
             _cancellation.ThrowIfCancellationRequested();
-            ulong bits = 0;
-            for (int j = 0; j < bytes; j++)
-            {
-                bits |= (ulong)data.Bytes[start + j] << (8 * j);
-            }
-
+            ulong bits = OperandReader.ReadElement(data.Bytes.AsSpan(start, bytes));
             Write(state, view, Z.MkBV(start / bytes, 32),
                 Value.Number(Z.MkBV(bits, element.Width), element), _method.Location);
         }

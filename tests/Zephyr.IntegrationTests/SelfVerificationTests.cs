@@ -43,8 +43,7 @@ public sealed class SelfVerificationTests : CliFixture
         }
     }
 
-    [Fact]
-    public async Task ATargetWithEqualRankCannotBeAcceptedAsAForwardEdge()
+    private string CopyVerifierSources()
     {
         string directory = Path.Combine(Root, "src", "Compilers", "Verification", "Zephyr.Verification", "Verified");
         foreach (string source in Directory.GetFiles(directory, "*.zcs"))
@@ -52,11 +51,34 @@ public sealed class SelfVerificationTests : CliFixture
             File.Copy(source, FilePath(Path.GetFileName(source)));
         }
 
+        return Path.Combine(directory, "contracts.lock.json");
+    }
+
+    [Fact]
+    public async Task RejectsAnInitializerReaderWithReversedByteOrder()
+    {
+        string reviewed = CopyVerifierSources();
+        string candidate = FilePath("OperandReader.zcs");
+        File.WriteAllText(candidate, File.ReadAllText(candidate).Replace("BinaryPrimitives.ReadUInt16LittleEndian(bytes)",
+            "BinaryPrimitives.ReadUInt16BigEndian(bytes)", StringComparison.Ordinal));
+
+        Execution broken = await Run(1, "verify", FilePath("."), "--all", "--lock", reviewed, "--format", "agent");
+        JsonElement failure = Assert.Single(broken.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2001", failure.GetProperty("code").GetString());
+        Assert.Contains("OperandReader.ReadElement", failure.GetProperty("method").GetString());
+        JsonElement example = failure.GetProperty("counterexample");
+        Assert.Equal("2", example.GetProperty("bytes.Length").GetString());
+        Assert.NotEqual(example.GetProperty("bytes[0]").GetString(), example.GetProperty("bytes[1]").GetString());
+    }
+
+    [Fact]
+    public async Task ATargetWithEqualRankCannotBeAcceptedAsAForwardEdge()
+    {
+        string reviewed = CopyVerifierSources();
         string candidate = FilePath("ControlFlow.zcs");
         File.WriteAllText(candidate, File.ReadAllText(candidate).Replace("rank[target] <= current",
             "rank[target] < current", StringComparison.Ordinal));
-        Execution broken = await Run(1, "verify", FilePath("."), "--all", "--lock",
-            Path.Combine(directory, "contracts.lock.json"), "--format", "agent");
+        Execution broken = await Run(1, "verify", FilePath("."), "--all", "--lock", reviewed, "--format", "agent");
         JsonElement failure = Assert.Single(broken.Json.GetProperty("diagnostics").EnumerateArray());
         Assert.Equal("ZPH2009", failure.GetProperty("code").GetString());
         Assert.Contains("ControlFlow.Advances", failure.GetProperty("method").GetString());
@@ -66,8 +88,7 @@ public sealed class SelfVerificationTests : CliFixture
         // postcondition. Neither edit can justify a non-increasing edge.
         File.WriteAllText(candidate, File.ReadAllText(candidate).Replace("rank[t] > current",
             "rank[t] >= current", StringComparison.Ordinal));
-        Execution weakened = await Run(1, "verify", FilePath("."), "--all", "--lock",
-            Path.Combine(directory, "contracts.lock.json"), "--format", "agent");
+        Execution weakened = await Run(1, "verify", FilePath("."), "--all", "--lock", reviewed, "--format", "agent");
         JsonElement rejected = Assert.Single(weakened.Json.GetProperty("diagnostics").EnumerateArray());
         Assert.Equal("ZPH2001", rejected.GetProperty("code").GetString());
         JsonElement example = rejected.GetProperty("counterexample");

@@ -12,6 +12,9 @@
   <Target Name="VerifyZephyrCompiler">
     <PropertyGroup>
       <ZephyrCertifyCompiler Condition="'$(ZephyrBaselineChecker)' != '' and '$(ZephyrCertifyCompiler)' == ''">true</ZephyrCertifyCompiler>
+      <!-- A loaded runner may pause during a large gate or induction proof.
+           Apply the same budget to both extractions. Unknown still fails. -->
+      <ZephyrSelfVerificationTimeout Condition="'$(ZephyrSelfVerificationTimeout)' == ''">30000</ZephyrSelfVerificationTimeout>
       <_SelfReports>$(ArtifactsPath)/reports/self/$(Configuration.ToLowerInvariant())</_SelfReports>
       <_SelfChecker>$(ArtifactsPath)/bin/Zephyr.ProofChecker/$(Configuration.ToLowerInvariant())/zephyr-check.dll</_SelfChecker>
     </PropertyGroup>
@@ -27,14 +30,14 @@
     </ItemGroup>
     <Message Importance="High" Text="Verifying Zephyr's compiler kernels against their product assemblies." />
     <Exec WorkingDirectory="$(ZephyrRoot)"
-          Command="dotnet &quot;$(TargetPath)&quot; verify &quot;%(_ZephyrProduct.Sources)&quot; --all --il %(_ZephyrProduct.Binary) --report &quot;$(_SelfReports)/%(_ZephyrProduct.Identity).json&quot; %(_ZephyrProduct.Evidence)" />
+          Command="dotnet &quot;$(TargetPath)&quot; verify &quot;%(_ZephyrProduct.Sources)&quot; --all --il --timeout &quot;$(ZephyrSelfVerificationTimeout)&quot; %(_ZephyrProduct.Binary) --report &quot;$(_SelfReports)/%(_ZephyrProduct.Identity).json&quot; %(_ZephyrProduct.Evidence)" />
     <Exec WorkingDirectory="$(ZephyrRoot)" Condition="'$(ZephyrCertifyCompiler)' == 'true'"
           Command="dotnet &quot;$(_SelfChecker)&quot; &quot;$(_SelfReports)/%(_ZephyrProduct.Identity).proof.json&quot; &quot;$(_SelfReports)/%(_ZephyrProduct.Identity).rup.json&quot; %(_ZephyrProduct.Binary)" />
 
     <!-- For a second extraction, pass an already-built compiler from a
          separate checkout. Its evidence has a different toolchain hash. -->
     <Exec WorkingDirectory="$(ZephyrRoot)" Condition="'$(ZephyrBaselineCompiler)' != ''"
-          Command="dotnet &quot;$(ZephyrBaselineCompiler)&quot; verify &quot;%(_ZephyrProduct.Sources)&quot; --all --il %(_ZephyrProduct.Binary) --report &quot;$(_SelfReports)/%(_ZephyrProduct.Identity).baseline.json&quot;" />
+          Command="dotnet &quot;$(ZephyrBaselineCompiler)&quot; verify &quot;%(_ZephyrProduct.Sources)&quot; --all --il --timeout &quot;$(ZephyrSelfVerificationTimeout)&quot; %(_ZephyrProduct.Binary) --report &quot;$(_SelfReports)/%(_ZephyrProduct.Identity).baseline.json&quot;" />
     <Exec WorkingDirectory="$(ZephyrRoot)" Condition="'$(ZephyrBaselineChecker)' != '' and '$(ZephyrCertifyCompiler)' == 'true'"
           Command="dotnet &quot;$(ZephyrBaselineChecker)&quot; &quot;$(_SelfReports)/%(_ZephyrProduct.Identity).proof.json&quot; &quot;$(_SelfReports)/%(_ZephyrProduct.Identity).rup.json&quot; %(_ZephyrProduct.Binary)" />
   </Target>

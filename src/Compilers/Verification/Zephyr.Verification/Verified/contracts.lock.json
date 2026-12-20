@@ -115,6 +115,22 @@
       "contractHash": "a8820a5055392602e7983402bfa7bc379a1af3152e7463533a5c7fae4d2e5460"
     },
     {
+      "method": "Zephyr.Verification.OperandReader.ReadElement(System.ReadOnlySpan<byte>)",
+      "signature": "internal static ulong Zephyr.Verification.OperandReader.ReadElement(System.ReadOnlySpan<byte> bytes)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(bytes.Length == 1 || bytes.Length == 2 || bytes.Length == 4 || bytes.Length == 8)",
+        "global::Zephyr.Contract.Ensures(bytes.Length != 1 || global::Zephyr.Contract.Result<ulong>() == bytes[0])",
+        "global::Zephyr.Contract.Ensures(bytes.Length != 2 || global::Zephyr.Contract.Result<ulong>() == ((ulong)bytes[0] | (ulong)bytes[1] << 8))",
+        "global::Zephyr.Contract.Ensures(bytes.Length != 4 || global::Zephyr.Contract.Result<ulong>() == ((ulong)bytes[0] | (ulong)bytes[1] << 8 | (ulong)bytes[2] << 16 | (ulong)bytes[3] << 24))",
+        "global::Zephyr.Contract.Ensures(bytes.Length != 8 || global::Zephyr.Contract.Result<ulong>() == ((ulong)bytes[0] | (ulong)bytes[1] << 8 | (ulong)bytes[2] << 16 | (ulong)bytes[3] << 24 | (ulong)bytes[4] << 32 | (ulong)bytes[5] << 40 | (ulong)bytes[6] << 48 | (ulong)bytes[7] << 56))"
+      ],
+      "contractHash": "df61af75fd33aaa2092577268520b88f3177f229dd78748718d22577d41966b9"
+    },
+    {
       "method": "Zephyr.Verification.RegisterAnalysis.Observe(ulong, ulong, ulong, int)",
       "signature": "internal static (ulong Inputs, ulong Writes) Zephyr.Verification.RegisterAnalysis.Observe(ulong inputs, ulong writes, ulong reads, int destination)",
       "contracts": [

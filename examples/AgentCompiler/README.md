@@ -28,6 +28,10 @@ The same script reviews two edits to [GateEncoding.zcs](../../src/Compilers/Proo
 
 To reproduce the source checks without the simulated edits, run `./zephyr verify src/Compilers/Proofs/Zephyr.ProofChecking/Verified --all --il --lock src/Compilers/Proofs/Zephyr.ProofChecking/Verified/contracts.lock.json`.
 
+## Check the compiler's interpretation of a lookup table
+
+In `byte-order.json` an edit to [OperandReader.ReadElement](../../src/Compilers/Verification/Zephyr.Verification/Verified/OperandReader.zcs) interprets two bytes of embedded data in big-endian order. The postcondition spells out the shifts independently. Look at `bytes[0]`, `bytes[1]` and `$result` in the counterexample. For example, the bytes `[1, 0]` represent the value 1 in the assembly. The changed reader reports 256. An agent changing the decoder can fix just that case without changing any contracts.
+
 ## Review a change to control flow
 
 An agent wants to accept a jump to a lower byte offset in a switch. Roslyn can emit such a jump for a shared case body. The compiler proposes an order for the instructions and checks that each edge moves forward **in that order**. The [production rule](../../src/Compilers/Verification/Zephyr.Verification/Verified/ControlFlow.zcs) checks the ordinary successor, conditional branches and switch targets.
