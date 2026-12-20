@@ -10,14 +10,28 @@ internal sealed partial class Prover
     private readonly Dictionary<BoolExpr, BufferView[]> _quantifiedViews = [];
     private readonly Dictionary<BoolExpr, BitVecExpr> _witnessCandidates = [];
     private readonly List<BitVecExpr> _positions = [];
+    private readonly List<BitVecExpr> _loopReads = [];
+
+    private bool _hasPair;
+
+    private IEnumerable<BitVecExpr> ObservedPairs() =>
+        from left in _positions
+        from right in _positions
+        select Context.MkConcat(left, right);
 
     // Preserve a few explicit positions from the program. A straight-line
     // search or a precondition can supply useful witnesses without a loop.
     public void ObserveIndex(BitVecExpr index)
     {
-        if (_positions.Count < 4 && index is BitVecNum { SortSize: 32 } && !_positions.Contains(index))
+        if (_positions.Count < 4 && index.SortSize == 32 &&
+            (index is BitVecNum || _hasPair && _loopIndices.Count == 0) && !_positions.Contains(index))
         {
             _positions.Add(index);
+        }
+        else if (_loopIndices.Count != 0 && _loopReads.Count < 16 && index.SortSize == 32 &&
+            index.IsConst && !index.IsNumeral && !_loopIndices.Contains(index) && !_loopReads.Contains(index))
+        {
+            _loopReads.Add(index);
         }
     }
 
@@ -29,6 +43,7 @@ internal sealed partial class Prover
 
     public void TrackPredicate(BoolExpr term, State state, BufferView[] views, BitVecExpr? first = null)
     {
+        _hasPair |= IsPair(term);
         _quantifiedViews[term] = views.Select(v => v.Snapshot == null
             ? v with { Snapshot = state.Memory[v.Element] } : v).ToArray();
         if (first != null)
@@ -115,6 +130,20 @@ internal sealed partial class Prover
 
         BoolExpr facts = Context.AllOf(premises.Where(p => arbitraryIndex || !IsIndex(p))
             .Select(p => Instantiate(p, true)));
+        // A scalar read from each buffer, such as a[^1] and b[^2],
+        // needs those two positions together. Specialize each known pair
+        // hypothesis at the Cartesian product of the observed positions.
+        if (!arbitraryIndex && _hasPair && _loopIndices.Count == 0 && _positions.Count != 0)
+        {
+            foreach (Quantifier pair in premises.Where(IsPair).Cast<Quantifier>())
+            {
+                foreach (BitVecExpr position in ObservedPairs())
+                {
+                    facts = Context.MkAnd(facts, (BoolExpr)pair.Body.SubstituteVars([position]));
+                }
+            }
+        }
+
         BoolExpr conclusion = Context.MkAnd(goals.Select(g => Instantiate(g, false)).ToArray());
         reduced = Context.MkAnd(facts, Context.MkNot(conclusion));
         if (arbitraryIndex)
@@ -176,6 +205,10 @@ internal sealed partial class Prover
         }
 
         var indices = new List<BitVecExpr>();
+        // A search can return an index saved on an earlier iteration.
+        // When the goal refers to that index outside a binder, include
+        // the corresponding read as a candidate failure witness.
+        indices.AddRange(_loopReads.Where(seen.Contains));
         var pairs = new List<BitVecExpr>();
         var witnesses = new BitVecExpr[predicates.Count];
         for (int i = 0; i < predicates.Count; i++)
@@ -210,13 +243,7 @@ internal sealed partial class Prover
             indices.AddRange(_positions);
             if (pairs.Count != 0)
             {
-                foreach (BitVecExpr left in _positions)
-                {
-                    foreach (BitVecExpr right in _positions)
-                    {
-                        pairs.Add(Context.MkConcat(left, right));
-                    }
-                }
+                pairs.AddRange(ObservedPairs());
             }
         }
 

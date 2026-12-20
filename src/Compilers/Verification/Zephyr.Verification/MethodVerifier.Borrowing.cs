@@ -34,8 +34,9 @@ internal sealed partial class MethodVerifier
         }
 
         BufferView view = GetBuffer(Eval(expression, entry, new Frame(entry)), expression);
-        if (view.Snapshot != null || !method.Symbol.Parameters.Any(p =>
-            entry.Bindings[p].Buffer is { } argument && argument.Base.Equals(view.Base)))
+        if (!method.Symbol.Parameters.Any(p => entry.Bindings[p].Buffer is { } argument &&
+            argument.Base.Equals(view.Base) && Equals(argument.Snapshot, view.Snapshot) &&
+            Equals(argument.LiteralBase, view.LiteralBase)))
         {
             throw new VerificationFailure("ZPH2014", "The declared return view must originate from an input buffer.",
                 clause.Location);

@@ -94,12 +94,15 @@ internal static class Program
             output.WriteLine(json ? JsonSerializer.Serialize(new
             {
                 success = true,
+                certificateSchema = certificate.Schema,
                 evidenceSha256 = evidence.Digest,
                 binarySha256 = evidence.BinaryDigest,
                 bindingsSha256 = evidence.BindingsDigest,
                 lockSha256 = evidence.LockDigest,
                 obligations = evidence.Queries.Count,
                 domains,
+                quantifiedDomains = certificate.Proofs.Count(proof => proof.Model != null),
+                additionalInstances = certificate.Proofs.Sum(proof => proof.Instances?.Length ?? 0),
                 derivedClauses = derived
             }) : $"Checked {evidence.Queries.Count} archived obligations, {domains} domain " +
                 $"{(domains == 1 ? "witness" : "witnesses")}, {derived} derived clauses. Evidence SHA256 {evidence.Digest}");

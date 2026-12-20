@@ -40,6 +40,101 @@ public sealed class CertificateTests : CliFixture
     }
 
     [Fact]
+    public async Task CertifiesAPairOfLargeViewsAtIndependentRuntimePositions()
+    {
+        string source = FilePath("Reconciliation.zcs");
+        string archive = FilePath("reconciliation.json");
+        string certificate = FilePath("reconciliation.rup.json");
+        File.WriteAllText(source, """
+            using System;
+            using Zephyr;
+            using static Zephyr.Contract;
+
+            static class Reconciliation
+            {
+                [Total, Pure, NoAlloc]
+                static verified bool Different(ReadOnlySpan<byte> pending, ReadOnlySpan<byte> done)
+                    requires pending.Length >= 4096 && done.Length >= 4096;
+                    requires ForAllPairs(pending, done, (x, y) => x != y);
+                    ensures result;
+                    => pending[^1] != done[^2];
+            }
+            """);
+        string[] options = [source, "--all", "--checked", "--il", "--evidence", archive, "--certificate", certificate];
+        await Run(0, ["verify", .. options]);
+        JsonElement report = Standalone(0, archive, certificate);
+        Assert.Equal(1, report.GetProperty("quantifiedDomains").GetInt32());
+        await Run(0, ["replay", .. options]);
+    }
+
+    [Fact]
+    public async Task ReplaysQuantifiedModelsAndChecksEveryAdditionalInstance()
+    {
+        string source = FilePath("Validation.zcs");
+        string archive = FilePath("validation.json");
+        string certificate = FilePath("validation.rup.json");
+        File.WriteAllText(source, """
+            using System;
+            using Zephyr;
+            using static Zephyr.Contract;
+
+            static class Validation
+            {
+                [Total, Pure, NoAlloc]
+                static verified int Score(ReadOnlySpan<int> scores)
+                    requires scores.Length >= 4096;
+                    requires ForAll(scores, score => score >= 0 && score <= 10);
+                    ensures result >= 0 && result <= 10;
+                    => scores[^1];
+
+                static verified void Both(ReadOnlySpan<byte> data)
+                    requires !ForAll(data, b => b != 77) && !ForAll(data, b => b != 33);
+                { }
+
+                static verified bool Same(ReadOnlySpan<byte> submitted, ReadOnlySpan<byte> approved)
+                    requires submitted.Length >= 8 && submitted.SequenceEqual(approved);
+                    ensures result;
+                    => submitted[0] == approved[0];
+            }
+            """);
+        string[] options = [source, "--all", "--checked", "--il", "--evidence", archive, "--certificate", certificate];
+        await Run(0, ["verify", .. options]);
+        byte[] initial = File.ReadAllBytes(certificate);
+        Certificate proof = Certificate.Parse(initial);
+        Assert.Equal(Certificate.ModelFormat, proof.Schema);
+        Assert.Equal(3, proof.Proofs.Count(p => p.Model != null));
+        Assert.Contains(proof.Proofs, p => p.Instances?.Any(h => h.Term != null) == true);
+        JsonElement report = Standalone(0, archive, certificate);
+        Assert.Equal(Certificate.ModelFormat, report.GetProperty("certificateSchema").GetString());
+        Assert.Equal(3, report.GetProperty("domains").GetInt32());
+        Assert.Equal(3, report.GetProperty("quantifiedDomains").GetInt32());
+        Assert.True(report.GetProperty("additionalInstances").GetInt32() > 0);
+        await Run(0, ["replay", .. options]);
+        await Run(0, ["verify", .. options]);
+        Assert.Equal(initial, File.ReadAllBytes(certificate));
+
+        QueryProof first = proof.Proofs.First(p => p.Model != null);
+        first.Steps![^1][^1] = int.MaxValue;
+        File.WriteAllBytes(certificate, proof.Serialize());
+        Standalone(1, archive, certificate);
+
+        proof = Certificate.Parse(initial);
+        QueryProof both = Assert.Single(proof.Proofs, p => p.Model?.Predicates.Length == 2);
+        string[] positions = both.Model!.Predicates;
+        Assert.NotEqual(positions[0], positions[1]);
+        positions[0] = positions[1];
+        File.WriteAllBytes(certificate, proof.Serialize());
+        Standalone(1, archive, certificate);
+        Assert.Contains("ZPH3008", (await Run(1, ["replay", .. options])).Output);
+
+        proof = Certificate.Parse(initial);
+        QueryProof instantiated = proof.Proofs.First(p => p.Instances != null);
+        instantiated.Instances![0] = new Instance(0, Term: int.MaxValue);
+        File.WriteAllBytes(certificate, proof.Serialize());
+        Standalone(1, archive, certificate);
+    }
+
+    [Fact]
     public async Task PackedProofsUndergoTheSameResolutionChecksAsPlainSteps()
     {
         string source = FilePath("Budget.zcs");
@@ -196,7 +291,7 @@ public sealed class CertificateTests : CliFixture
             {
                 static verified void RequiresEach(int[] input)
                     requires input != null;
-                    requires ForAll(0, input.Length, i => input[i] > 0);
+                    requires ForAll(0, input.Length, i => ForAll(0, input.Length, j => i != j || input[i] > 0));
                 { }
             }
             """);

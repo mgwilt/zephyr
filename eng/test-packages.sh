@@ -103,19 +103,34 @@ grep -Fq '"schema": "zephyr.verification/v1"' policy.json
 dotnet tool install Zephyr.Mcp --version 0.1.0 --tool-path "$work/tool" --configfile "$work/NuGet.config"
 dotnet "$root/artifacts/bin/AgentClient/$configuration/AgentClient.dll" "$work/tool/zephyr-mcp"
 
+# Build the example as a standalone consumer of the packaged SDK.
+build_policy_consumer() {
+    local project="$1" folder="$2"
+    local source="$root/examples/$project"
+    mkdir -p "$folder/Policy"
+    cp "$source"/{Program.cs,contracts.lock.json} "$folder/"
+    cp "$source"/Policy/*.zcs "$folder/Policy/"
+    sed -e 's|<Import Project=.*|<ItemGroup><PackageReference Include="Zephyr.Sdk" Version="0.1.0" /></ItemGroup>|' \
+        -e 's|$(ArtifactsPath)|$(MSBuildProjectDirectory)|g' \
+        -e 's|<OutputType>|<TargetFramework>net10.0</TargetFramework><UseSharedCompilation>false</UseSharedCompilation><OutputType>|' \
+        "$source/$project.csproj" > "$folder/$project.csproj"
+    dotnet build "$folder" -c Release -m:1 --nologo
+}
+
 # Check the native package's actual object, generated interop and review lock.
-mkdir -p claims/Policy
-cp "$root"/examples/AgentCertificates/{Program.cs,contracts.lock.json} claims/
-cp "$root"/examples/AgentCertificates/Policy/*.zcs claims/Policy/
-sed -e 's|<Import Project=.*|<ItemGroup><PackageReference Include="Zephyr.Sdk" Version="0.1.0" /></ItemGroup>|' \
-    -e 's|$(ArtifactsPath)|$(MSBuildProjectDirectory)|g' \
-    -e 's|<OutputType>|<TargetFramework>net10.0</TargetFramework><UseSharedCompilation>false</UseSharedCompilation><OutputType>|' \
-    "$root/examples/AgentCertificates/AgentCertificates.csproj" > claims/AgentCertificates.csproj
-dotnet build claims -c Release -m:1 --nologo
+build_policy_consumer AgentCertificates claims
 claim=claims/obj/Release/net10.0/zephyr-native/AgentCertificates.native
 "$work/tool/zephyr-check" claims/reports/claim-Release.proof.json claims/reports/claim-Release.rup.json \
     --binary "$claim.o" --bindings "$claim.g.cs" --lock claims/contracts.lock.json
 dotnet claims/bin/Release/net10.0/AgentCertificates.dll
+
+# A separate managed project needs a complete witness for its quantified
+# precondition. Check the DLL and model using only the installed tools.
+build_policy_consumer AgentPlan plan
+"$work/tool/zephyr-check" plan/reports/plan-Release.proof.json plan/reports/plan-Release.rup.json \
+    --binary plan/bin/Release/net10.0/AgentPlan.dll --lock plan/contracts.lock.json --json > plan/checked.json
+grep -Fq '"quantifiedDomains":1' plan/checked.json
+dotnet plan/bin/Release/net10.0/AgentPlan.dll
 
 # Verify a second assembly using the actual ProjectReference implementation.
 # A successful publication must not ship the companion's source text.

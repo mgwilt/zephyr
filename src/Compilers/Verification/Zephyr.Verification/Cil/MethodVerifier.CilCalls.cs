@@ -29,7 +29,8 @@ internal sealed partial class MethodVerifier
                 // A null or empty view exposes no cells. Its identity can still
                 // matter for array equality, independently of the backing store.
                 BitVecExpr zero = Z.MkBV(0, 32);
-                inputs.Add(Z.MkITE(Z.MkEq(buffer.Length, zero), zero, _prover.StoreIdentity(initial.Memory[buffer.Element])));
+                inputs.Add(Z.MkITE(Z.MkEq(buffer.Length, zero), zero,
+                    _prover.StoreIdentity(buffer.Snapshot ?? initial.Memory[buffer.Element])));
             }
             else if (argument.Tuple is { } tuple)
             {

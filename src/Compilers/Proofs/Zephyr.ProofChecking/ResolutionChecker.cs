@@ -1,11 +1,16 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 using System.Threading;
 
 namespace Zephyr.ProofChecking;
 
-/// <summary>A domain witness or a refutation, never both.</summary>
-internal sealed record QueryProof(string? Assignment, int[][]? Steps);
+/// <summary>A Boolean assignment, a refutation or a model with a refutation of every violation.</summary>
+internal sealed record QueryProof(string? Assignment, int[][]? Steps,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DomainModel? Model = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Instance[]? Instances = null);
+
+internal sealed record Instance(int Predicate, string? Index = null, int? Term = null, int? Low = null);
 
 /// <summary>
 /// Check a reverse-unit-propagation proof with positive antecedent hints.
@@ -18,6 +23,11 @@ internal static class ResolutionChecker
     internal static void Check(BooleanCircuit formula, bool domain, QueryProof proof, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
+        if (proof == null || proof.Model != null || proof.Instances != null)
+        {
+            throw new CertificateException("Expected a Boolean proof.");
+        }
+
         if (domain)
         {
             if (proof is not { Assignment: { } bits, Steps: null } || bits.Length != formula.VariableCount)

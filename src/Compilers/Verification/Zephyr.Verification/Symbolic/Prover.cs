@@ -65,16 +65,6 @@ internal sealed partial class Prover : IDisposable
 
     public void ClearMemoryComparisons() => _memoryComparisons.Clear();
 
-    public void RequireConsistent(State state, Location location)
-    {
-        Status status = Check(state.Path, "domain", "The input domain has a witness.", location, out _);
-        if (status == Status.UNSATISFIABLE)
-        {
-            throw new VerificationFailure("ZPH1004", "The preconditions exclude every input.", location,
-                "Check the range endpoints and conflicting preconditions. A vacuous proof is refused.");
-        }
-    }
-
     public void Prove(State state, BoolExpr property, string code, string message, Location location,
         string? hint = null, Location? related = null, bool preferLinear = false)
     {
@@ -184,7 +174,10 @@ internal sealed partial class Prover : IDisposable
         // At the induction step, the copy or fill has extended the
         // prefix by one element. Use the same reduction to relate the
         // new address to the arbitrary position in the old prefix.
-        bool indexed = goal != null && (kind == "ZPH2009" || kind == "ZPH2001" && _loopIndices.Count == 0);
+        // A conditional frame property, such as !copied || UnchangedFrom,
+        // has the same address arithmetic after predicate expansion.
+        bool indexed = goal != null && kind == "ZPH2009" ||
+            speculative && kind == "ZPH2001" && _loopIndices.Count == 0;
         bool bounds = kind is "ZPH2005" or "ZPH2011" && _loopIndices.Count == 0 && _aggregateFacts.Count == 0;
         bool scalar = !speculative && _quantifiedViews.Count == 0 &&
             (kind == "ZPH2001" || kind is "ZPH2002" or "ZPH2003" && _aggregateFacts.Count == 0);
@@ -202,7 +195,8 @@ internal sealed partial class Prover : IDisposable
         // solver. Both paths require the identical unsatisfiability result.
         // A fresh solver can substitute accumulator equalities and simplify
         // offsets in straight-line slice proofs before bit-vector lowering.
-        bool preprocess = _aggregateFacts.Count != 0 || speculative && goal != null && _loopIndices.Count == 0;
+        bool preprocess = _aggregateFacts.Count != 0 || speculative && _loopIndices.Count == 0 &&
+            (goal != null || kind is "ZPH2001" or "ZPH5002");
         using Solver? standalone = preprocess ? Context.MkSolver() : null;
         Solver solver = standalone ?? (kind == "ZPH2003" && IsBitVectorFormula(simplified) ? _bitVectors : _solver);
         if (standalone != null)

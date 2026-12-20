@@ -23,7 +23,7 @@ internal sealed partial class FormulaReader
     {
         if (universal)
         {
-            Require(_forRefutation, "A quantified domain requires a full witness, which the certificate format cannot represent.");
+            Require(_forRefutation || _model != null, "A quantified domain requires a complete model and a refutation.");
             Require(_binderDepth == 0 && _universals.Count < 16,
                 "Only a bounded number of non-nested universal predicates can be certified.");
         }
@@ -40,7 +40,11 @@ internal sealed partial class FormulaReader
         _capturedTerms += _environment.Count;
         Require(_capturedTerms <= 200_000, "Binder environment limit exceeded.");
         var captured = new Dictionary<string, Term>(_environment, StringComparer.Ordinal);
-        Term index = new(universal ? _vectors.Input(sort) : BitVectors.Repeat(BooleanCircuit.False, sort));
+        // In a concrete model a true predicate must hold at an arbitrary
+        // index. A false one has to fail at its supplied position.
+        string? witness = universal && _model != null ? PredicateWitness(sort) : null;
+        Term index = witness is { Length: > 0 } ? Constant(witness, sort) :
+            new Term(universal ? _vectors.Input(sort) : BitVectors.Repeat(BooleanCircuit.False, sort));
         var outer = _environment;
         _environment = new Dictionary<string, Term>(captured, StringComparer.Ordinal) { [name] = index };
         int start = _cursor;
@@ -56,7 +60,7 @@ internal sealed partial class FormulaReader
         }
 
         Require(value.IsBoolean, "A universal predicate must be Boolean.");
-        int literal = _circuit.Variable();
+        int literal = witness == null ? _circuit.Variable() : witness.Length == 0 ? BooleanCircuit.True : BooleanCircuit.False;
         _universals.Add((literal, body, index));
         return Term.Boolean(literal);
     }

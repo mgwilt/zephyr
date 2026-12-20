@@ -10,6 +10,35 @@ namespace Zephyr.Tests;
 public sealed class QuantifierTests : VerificationTest
 {
     [Fact]
+    public void AReadAtASavedIndexCanDisproveTheUniversalAfterTheLoop()
+    {
+        const string Search = """
+            static verified int Find(ReadOnlySpan<byte> values)
+                ensures (result == -1) == ForAll(values, value => value != 0);
+            {
+                int saved = -1;
+                for (int i = 0; i < values.Length; i++)
+                {
+                    invariant saved >= -1 && saved < i;
+                    invariant saved < 0 || values[saved] == 0;
+                    invariant saved >= 0 || ForAll(values[..i], value => value != 0);
+                    if (values[i] == 0)
+                    {
+                        saved = i;
+                    }
+                }
+
+                return saved;
+            }
+            """;
+        VerificationResult verified = Pass(Search, true, new() { IncludeQueries = true, CheckIntermediateLanguage = true });
+        var returns = verified.Methods.Single().Obligations.Where(o => o.Kind == "ZPH2001").ToArray();
+        Assert.NotEmpty(returns);
+        Assert.All(returns, o => Assert.DoesNotContain("(forall", o.Query));
+        Fail("ZPH2001", Search.Replace("return saved;", "return -1;"), true);
+    }
+
+    [Fact]
     public void ExtendedPrefixEncodingMatchesSignedInt32ComparisonEvenOnWraparound()
     {
         var input = ZephyrCompilation.Create([SourceDocument.Parse("test.cs", "class Subject { }")]);

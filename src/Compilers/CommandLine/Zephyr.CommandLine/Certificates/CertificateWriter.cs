@@ -17,16 +17,26 @@ internal static class CertificateWriter
             token.ThrowIfCancellationRequested();
             try
             {
-                BooleanCircuit circuit = FormulaReader.Parse(query.Formula, token, forRefutation: !query.Domain);
-                var search = new ProofSearch(circuit.VariableCount, timeoutMilliseconds, token);
-                QueryProof proof = search.Solve(circuit);
-                if (query.Domain != (proof.Assignment != null))
-                {
-                    throw new CertificateException("The independent search could not establish the recorded outcome.");
-                }
-
+                QueryProof proof = CertificateSearch.Find(query.Formula, query.Domain, timeoutMilliseconds, token);
                 proofs.Add(proof);
                 size += proof.Assignment?.Length ?? 0;
+                foreach (Instance instance in proof.Instances ?? [])
+                {
+                    size += instance.Index?.Length ?? 0;
+                }
+
+                if (proof.Model is { } model)
+                {
+                    foreach (string value in model.Symbols)
+                    {
+                        size += value.Length;
+                    }
+
+                    foreach (string value in model.Predicates)
+                    {
+                        size += value.Length;
+                    }
+                }
                 foreach (int[] line in proof.Steps ?? [])
                 {
                     size += 2L * line.Length;

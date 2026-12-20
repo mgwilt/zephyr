@@ -2,6 +2,7 @@ using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 
 namespace Zephyr.ProofChecking;
@@ -9,16 +10,20 @@ namespace Zephyr.ProofChecking;
 internal sealed partial record Certificate
 {
     internal const string PackedFormat = "zephyr.rup/v2";
+    internal const string ModelFormat = "zephyr.rup/v3";
 
-    // Both formats encode the same ordered RUP lines. Small certificates
-    // stay readable by older checkers, including the bootstrap checker.
-    private sealed record PackedProof(string? Assignment, byte[]? Steps);
+    // All formats encode the same ordered RUP lines. Certificates without
+    // model data or extra instances can still use the bootstrap formats.
+    private sealed record PackedProof(string? Assignment, byte[]? Steps,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DomainModel? Model = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Instance[]? Instances = null);
     private sealed record PackedCertificate(string Schema, string EvidenceSha256, PackedProof[] Proofs);
 
     internal byte[] Serialize(CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
-        if (Schema != PackedFormat)
+        bool models = Array.Exists(Proofs, p => p.Model != null || p.Instances != null);
+        if (!models && Schema != PackedFormat)
         {
             byte[] plain = JsonSerializer.SerializeToUtf8Bytes(this, s_json);
             if (plain.Length <= EvidenceQueries.MaxBytes)
@@ -32,10 +37,11 @@ internal sealed partial record Certificate
         {
             token.ThrowIfCancellationRequested();
             QueryProof proof = Proofs[i];
-            proofs[i] = new PackedProof(proof.Assignment, proof.Steps == null ? null : Pack(proof.Steps, token));
+            proofs[i] = new PackedProof(proof.Assignment, proof.Steps == null ? null : Pack(proof.Steps, token),
+                proof.Model, proof.Instances);
         }
 
-        var packed = new PackedCertificate(PackedFormat, EvidenceSha256, proofs);
+        var packed = new PackedCertificate(models ? ModelFormat : PackedFormat, EvidenceSha256, proofs);
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(packed, s_json);
         return bytes.Length <= EvidenceQueries.MaxBytes ? bytes :
             throw new CertificateException("The packed certificate exceeds 32 MiB.");
@@ -56,7 +62,7 @@ internal sealed partial record Certificate
         }
 
         if (JsonSerializer.Deserialize<PackedCertificate>(bytes, s_json) is not
-            { Schema: PackedFormat, Proofs.Length: <= EvidenceQueries.MaxQueries } packed)
+            { Schema: PackedFormat or ModelFormat, Proofs.Length: <= EvidenceQueries.MaxQueries } packed)
         {
             throw new CertificateException("Invalid packed certificate or excessive query count.");
         }
@@ -71,10 +77,10 @@ internal sealed partial record Certificate
             token.ThrowIfCancellationRequested();
             PackedProof proof = packed.Proofs[i] ?? throw new CertificateException("Missing packed proof.");
             proofs[i] = new QueryProof(proof.Assignment, proof.Steps == null ? null :
-                Unpack(proof.Steps, ref words, ref lines, token));
+                Unpack(proof.Steps, ref words, ref lines, token), proof.Model, proof.Instances);
         }
 
-        return new Certificate(PackedFormat, packed.EvidenceSha256, proofs);
+        return new Certificate(packed.Schema, packed.EvidenceSha256, proofs);
     }
 
     // This pass only selects the wire type. Deserialize the whole document
@@ -87,7 +93,8 @@ internal sealed partial record Certificate
             if (reader.CurrentDepth == 1 && reader.TokenType == JsonTokenType.PropertyName &&
                 reader.ValueTextEquals("schema"u8))
             {
-                return reader.Read() && reader.TokenType == JsonTokenType.String && reader.ValueTextEquals(PackedFormat);
+                return reader.Read() && reader.TokenType == JsonTokenType.String &&
+                    (reader.ValueTextEquals(PackedFormat) || reader.ValueTextEquals(ModelFormat));
             }
         }
 

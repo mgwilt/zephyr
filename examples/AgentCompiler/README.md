@@ -28,6 +28,8 @@ The same script reviews two edits to [GateEncoding.zcs](../../src/Compilers/Proo
 
 The `packed-overflow.json` review changes the largest allowed fifth byte in [ProofEncoding.Read](../../src/Compilers/Proofs/Zephyr.ProofChecking/Verified/ProofEncoding.zcs) from 15 to 16. Four groups have already consumed 28 bits, so only four bits remain. With `80 80 80 80 10` in hex, the extra bit would disappear when shifted into a 32-bit word. The contract requires a rejection. `ZPH2001` identifies the input and the incorrectly accepted length. See the [wire format](../../docs/certificates.md#compact-certificates).
 
+The `model-bit.json` review reverses the two Boolean values in [ModelRules.Decode](../../src/Compilers/Proofs/Zephyr.ProofChecking/Verified/ModelRules.zcs). The checker pins literal 1 to true. Reading the character `0` must therefore yield literal `-1`. `ZPH2009` reports the first disagreement between a character and the decoded prefix. [AgentPlan](../AgentPlan) uses this decoder when checking an approval over the whole batch.
+
 To reproduce the source checks without the simulated edits, run `./zephyr verify src/Compilers/Proofs/Zephyr.ProofChecking/Verified --all --il --lock src/Compilers/Proofs/Zephyr.ProofChecking/Verified/contracts.lock.json`.
 
 ## Check the compiler's interpretation of a lookup table

@@ -263,13 +263,14 @@ internal sealed partial class MethodVerifier
 
         Location location = expression.Syntax.GetLocation();
         BufferView view = StackBuffer(state, element, length, location);
+        State contentsState = LiteralState(state, element);
         for (int i = 0; i < bytes.Count; i++)
         {
             _cancellation.ThrowIfCancellationRequested();
-            Write(state, view, Z.MkBV(i, 32), Value.Number(Z.MkBV(bytes[i], 8), element), location);
+            Write(contentsState, view, Z.MkBV(i, 32), Value.Number(Z.MkBV(bytes[i], 8), element), location);
         }
 
-        return Value.View(SealLiteral(state, view));
+        return Value.View(SealLiteral(state, view, contentsState));
     }
 
     private static void CheckLiteralLocation(IOperation expression)
@@ -291,6 +292,7 @@ internal sealed partial class MethodVerifier
         CheckLiteralLocation(collection);
         BufferView view = StackBuffer(state, element, Z.MkBV(collection.Elements.Length, 32), collection.Syntax.GetLocation());
         bool literal = collection.Type!.Name == "ReadOnlySpan" && collection.Elements.All(item => item.ConstantValue.HasValue);
+        State initializer = literal ? LiteralState(state, element) : state;
         if (!literal && collection.Elements.Length > 1)
         {
             // Start from a default inline array, as initobj does. The
@@ -301,10 +303,20 @@ internal sealed partial class MethodVerifier
         for (int i = 0; i < collection.Elements.Length; i++)
         {
             IOperation item = collection.Elements[i];
-            Write(state, view, Z.MkBV(i, 32), Eval(item, state), item.Syntax.GetLocation());
+            Write(initializer, view, Z.MkBV(i, 32), Eval(item, state), item.Syntax.GetLocation());
         }
 
-        return Value.View(literal ? SealLiteral(state, view) : view);
+        return Value.View(literal ? SealLiteral(state, view, initializer) : view);
+    }
+
+    // The initializer writes only its own fresh cells. Build it in an
+    // independent store so subsequent reads through caller pointers never
+    // need to distinguish those pointers from every literal byte.
+    private State LiteralState(State state, Word element)
+    {
+        State initializer = state.Fork();
+        initializer.Memory[element] = Z.MkConstArray(Z.MkBitVecSort(64), Z.MkBV(0, element.Width));
+        return initializer;
     }
 
     // The compiler can pool identical read-only literals. A caller can
@@ -312,7 +324,7 @@ internal sealed partial class MethodVerifier
     // bytes in private immutable storage, but allow their observable
     // addresses to overlap each other and the caller's buffers. Two high
     // zero bits leave room for the full length without wrapping.
-    private BufferView SealLiteral(State state, BufferView view)
+    private BufferView SealLiteral(State state, BufferView view, State initializer)
     {
         int slot = view.StackSlot!.Value;
         if (!_literalAddresses.TryGetValue(slot, out BitVecExpr? address))
@@ -322,7 +334,8 @@ internal sealed partial class MethodVerifier
         }
 
         int? count = view.Length.Simplify() is BitVecNum { UInt64: <= int.MaxValue } size ? size.Int : null;
-        BufferView literal = view with { LiteralBase = address, LiteralCount = count };
+        BufferView literal = view with { LiteralBase = address, LiteralCount = count, Snapshot = initializer.Memory[view.Element] };
+        state.StackInitialization[slot] = initializer.StackInitialization[slot];
         state.Allocations[state.Allocations.IndexOf(view)] = literal;
         return literal;
     }

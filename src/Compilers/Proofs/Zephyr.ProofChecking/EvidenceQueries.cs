@@ -151,8 +151,9 @@ internal sealed partial record Certificate(string Schema, string EvidenceSha256,
 
     internal int Check(EvidenceQueries evidence, CancellationToken token = default)
     {
-        if (Schema is not (Format or PackedFormat) || EvidenceSha256 != evidence.Digest ||
-            Proofs == null || Proofs.Length != evidence.Queries.Count)
+        if (Schema is not (Format or PackedFormat or ModelFormat) || EvidenceSha256 != evidence.Digest ||
+            Proofs == null || Proofs.Length != evidence.Queries.Count ||
+            (Schema == ModelFormat) != Array.Exists(Proofs, p => p?.Model != null || p?.Instances != null))
         {
             throw new CertificateException("The certificate does not match this evidence archive.");
         }
@@ -163,9 +164,40 @@ internal sealed partial record Certificate(string Schema, string EvidenceSha256,
             EvidenceQuery query = evidence.Queries[i];
             try
             {
-                BooleanCircuit formula = FormulaReader.Parse(query.Formula, token, forRefutation: !query.Domain);
-                ResolutionChecker.Check(formula, query.Domain, Proofs[i], token);
-                steps += Proofs[i].Steps?.Length ?? 0;
+                QueryProof proof = Proofs[i] ?? throw new CertificateException("Missing query proof.");
+                if (proof.Model is { } model)
+                {
+                    if (!query.Domain || proof.Assignment != null || proof.Instances != null)
+                    {
+                        throw new CertificateException("Unexpected domain model.");
+                    }
+
+                    FormulaReader challenge = FormulaReader.Challenge(query.Formula, model, token);
+                    ResolutionChecker.Check(challenge.Circuit, false, new QueryProof(null, proof.Steps), token);
+                }
+                else if (proof.Instances is { } instances)
+                {
+                    if (query.Domain || proof.Assignment != null || instances.Length is 0 or > 512)
+                    {
+                        throw new CertificateException("Unexpected predicate instances.");
+                    }
+
+                    FormulaReader reader = FormulaReader.Observe(query.Formula, token);
+                    foreach (Instance instance in instances)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        reader.ObserveIndex(instance);
+                    }
+
+                    ResolutionChecker.Check(reader.Circuit, false, new QueryProof(null, proof.Steps), token);
+                }
+                else
+                {
+                    BooleanCircuit formula = FormulaReader.Parse(query.Formula, token, forRefutation: !query.Domain);
+                    ResolutionChecker.Check(formula, query.Domain, proof, token);
+                }
+
+                steps += proof.Steps?.Length ?? 0;
             }
             catch (CertificateException error)
             {

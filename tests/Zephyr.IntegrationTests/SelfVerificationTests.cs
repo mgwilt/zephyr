@@ -57,6 +57,21 @@ public sealed class SelfVerificationTests : CliFixture
     }
 
     [Fact]
+    public async Task RejectsAnInvertedBitInTheDomainModelDecoder()
+    {
+        string reviewed = CopyCompilerSources("Proofs", "Zephyr.ProofChecking");
+        string candidate = FilePath("ModelRules.zcs");
+        File.WriteAllText(candidate, File.ReadAllText(candidate).Replace("? 1 : -1;", "? -1 : 1;", StringComparison.Ordinal));
+        Execution broken = await Run(1, "verify", FilePath("."), "--all", "--il", "--lock", reviewed, "--format", "agent");
+        JsonElement failure = Assert.Single(broken.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2009", failure.GetProperty("code").GetString());
+        Assert.Contains("ModelRules.Decode", failure.GetProperty("method").GetString());
+        JsonElement witness = failure.GetProperty("counterexample");
+        Assert.True((witness.GetProperty("$left").GetString(), witness.GetProperty("$right").GetString())
+            is ("48", "1") or ("49", "-1"));
+    }
+
+    [Fact]
     public async Task RejectsAnInitializerReaderWithReversedByteOrder()
     {
         string reviewed = CopyVerifierSources();

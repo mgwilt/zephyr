@@ -26,6 +26,7 @@ public sealed class ExampleTests : CliFixture
     [InlineData("AgentReplay", 3, true)]
     [InlineData("AgentStream", 5, true)]
     [InlineData("AgentPermissions", 2, true)]
+    [InlineData("AgentPlan/Policy", 3, true)]
     [InlineData("AgentLemmas", 3, true)]
     [InlineData("AgentLeases/Policy", 8, true)]
     [InlineData("AgentRules", 4, true)]
@@ -44,6 +45,32 @@ public sealed class ExampleTests : CliFixture
         Assert.Equal(count, run.Json.GetProperty("methods").GetArrayLength());
         Assert.True(run.Json.GetProperty("success").GetBoolean());
         Assert.Equal(il ? "csharp+cil" : "csharp", run.Json.GetProperty("target").GetString());
+    }
+
+    [Fact]
+    public async Task AValidPositionDoesNotEstablishWholePlanApproval()
+    {
+        string original = File.ReadAllText(Example("AgentPlan/Policy/ApprovalBatch.zcs"));
+        string candidate = FilePath("ApprovalBatch.zcs");
+        string review = Example("AgentPlan/contracts.lock.json");
+        string[] checks = ["--all", "--il", "--checked", "--lock", review, "--format", "agent"];
+        File.WriteAllText(candidate, original.Replace(" || !Valid(decisions)", "", StringComparison.Ordinal));
+        Execution skipped = await Run(1, ["verify", candidate, .. checks]);
+        JsonElement error = skipped.Json.GetProperty("diagnostics")[0];
+        Assert.Equal("ZPH2002", error.GetProperty("code").GetString());
+        Assert.Contains("ApprovalBatch.CanRun", error.GetProperty("method").GetString());
+        JsonElement witness = error.GetProperty("counterexample");
+        Assert.Equal("0", witness.GetProperty("$index").GetString());
+        Assert.Equal("0", witness.GetProperty("$value").GetString());
+
+        const string Condition = "decision != 1 && decision != 2";
+        File.WriteAllText(candidate, original.Replace(Condition, "decision > 2", StringComparison.Ordinal));
+        Execution zero = await Run(1, ["verify", candidate, .. checks]);
+        JsonElement invalid = zero.Json.GetProperty("diagnostics").EnumerateArray()
+            .Single(d => d.GetProperty("code").GetString() == "ZPH2009");
+        Assert.Equal("0", invalid.GetProperty("counterexample").GetProperty("$value").GetString());
+        File.WriteAllText(candidate, original.Replace(Condition, "decision is < 1 or > 2", StringComparison.Ordinal));
+        await Run(0, ["verify", candidate, .. checks]);
     }
 
     [Fact]

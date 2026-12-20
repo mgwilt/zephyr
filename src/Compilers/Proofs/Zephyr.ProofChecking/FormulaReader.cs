@@ -49,10 +49,19 @@ internal sealed partial class FormulaReader
             string command = Read();
             if (command == "assert")
             {
-                _circuit.Assert(Expression().Condition);
+                int assertion = Expression().Condition;
                 Expect(")");
                 Require(Peek() == null, "Expected one assertion at the end of the query.");
-                InstantiateUniversals();
+                if (_model == null)
+                {
+                    _circuit.Assert(assertion);
+                    InstantiateUniversals();
+                }
+                else
+                {
+                    AssertCounterexample(assertion);
+                }
+
                 return _circuit;
             }
 
@@ -68,6 +77,13 @@ internal sealed partial class FormulaReader
         Require(++_frames <= 192, "Certificate expression nesting limit exceeded.");
         Term result = ReadExpression();
         _frames--;
+        // Record only terms in the original formula, outside all binders.
+        // An index such as length - 1 varies across candidate assignments.
+        if (_binderDepth == 0 && _positions is { Count: < 8192 } && result is { Array: null, IsBoolean: false })
+        {
+            _positions.Add(result.Bits);
+        }
+
         return result;
     }
 

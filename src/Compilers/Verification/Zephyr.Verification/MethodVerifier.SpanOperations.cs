@@ -1,3 +1,4 @@
+using System;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 using Microsoft.Z3;
@@ -86,9 +87,40 @@ internal sealed partial class MethodVerifier
         MarkInitialized(state, prefix);
         BitVecExpr address = Z.MkBVConst(FreshName("copy"), 64);
         BitVecExpr offset = Z.MkBVSub(address, destination.Address);
-        Expr value = Z.MkSelect(state.Memory[source.Element], Z.MkBVAdd(source.Address, offset));
+        // Only positions within the copied prefix can select this value.
+        // Their distance fits in Int32. Use the low word for a literal so
+        // a read at destination[start + k] reduces to table[k] directly.
+        Expr value = source.LiteralBase != null
+            ? TransferValue(source.Length, Z.MkExtract(31, 0, offset), i => Read(state, source, i))
+            : Z.MkSelect(source.Snapshot ?? state.Memory[source.Element], Z.MkBVAdd(source.Address, offset));
         ReplaceRegion(state, destination with { Length = source.Length }, Z.MkLambda([address], value),
             allowFailure ? fits : null);
         return allowFailure ? Value.Boolean(fits) : default;
+    }
+
+    // Normalize two representations of a short, fixed transfer. The
+    // source reads a table. A decoded loop extracts bits from immediates.
+    // Each layer supplies its own expression for the element at a given
+    // position and observes the result only within the copied prefix.
+    private BitVecExpr TransferValue(BitVecExpr count, BitVecExpr position, Func<BitVecExpr, BitVecExpr> at)
+    {
+        if (count.Simplify() is not BitVecNum { UInt64: > 0 and <= 32 } length)
+        {
+            return at(position);
+        }
+
+        BitVecExpr? value = null;
+        for (int i = length.Int - 1; i >= 0; i--)
+        {
+            BitVecExpr index = Z.MkBV(i, 32);
+            if (at(index).Simplify() is not BitVecNum item)
+            {
+                return at(position);
+            }
+
+            value = value == null ? item : (BitVecExpr)Z.MkITE(Z.MkEq(position, index), item, value);
+        }
+
+        return value!;
     }
 }

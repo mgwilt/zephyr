@@ -191,6 +191,20 @@
       "contractHash": "ed266d9517590a1fd215dee622b94e31220f37072c7b3ed0e2e2fdb423193615"
     },
     {
+      "method": "Zephyr.ProofChecking.ModelRules.Decode(System.ReadOnlySpan<char>, System.Span<int>)",
+      "signature": "internal static bool Zephyr.ProofChecking.ModelRules.Decode(System.ReadOnlySpan<char> bits, System.Span<int> literals)",
+      "contracts": [
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(bits.Length == literals.Length)",
+        "global::Zephyr.Contract.Modifies(literals)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == ForAll(bits, c => c == '0' || c == '1'))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == ForAll(bits, literals, (c, value) => (c == '0' && value == -1) || (c == '1' && value == 1)))"
+      ],
+      "contractHash": "65d48470f1d5bb86ff57a811940a171d9a87eef9405131e98e8b7424b2aa0a8b"
+    },
+    {
       "method": "Zephyr.ProofChecking.ProofEncoding.DecodeDelta(int, uint)",
       "signature": "internal static int Zephyr.ProofChecking.ProofEncoding.DecodeDelta(int previous, uint bits)",
       "contracts": [

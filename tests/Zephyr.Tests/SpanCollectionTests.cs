@@ -10,6 +10,32 @@ public sealed class SpanCollectionTests : VerificationTest
 {
     private static readonly VerificationOptions s_il = new() { CheckIntermediateLanguage = true };
 
+    [Fact]
+    public void AReadOnlyBorrowKeepsItsLiteralSnapshotWhenCopiedIntoCallerMemory()
+    {
+        const string Code = """
+            [Total, NoAlloc, Pure]
+            static verified ReadOnlySpan<byte> Payload(ReadOnlySpan<byte> frame)
+                requires frame.Length >= 2;
+                borrows frame[1..^1];
+                => frame[1..^1];
+
+            [Total, NoAlloc]
+            static verified void Append(Span<byte> data)
+                requires data.Length >= 4;
+                modifies data[1..4];
+                ensures data[0] == old(data[0]);
+                ensures data[1..4].SequenceEqual("RUN"u8);
+                ensures UnchangedFrom(data, 4);
+            {
+                ReadOnlySpan<byte> bytes = Payload("[RUN]"u8);
+                bytes.CopyTo(data[1..]);
+            }
+            """;
+        Pass(Code, true, s_il);
+        Fail("ZPH2001", Code.Replace("[RUN]", "[RUM]"), true);
+    }
+
     [Theory]
     [InlineData("sbyte", "sbyte.MinValue")]
     [InlineData("byte", "byte.MaxValue")]

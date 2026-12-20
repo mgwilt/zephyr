@@ -11,6 +11,7 @@ internal sealed partial class FormulaReader
     private sealed record Function(int[] Parameters, int Result, int? Index)
     {
         internal List<(Term[] Inputs, Term Value)> Uses { get; } = [];
+        internal Term? Default { get; set; }
     }
 
     private sealed record Store(Term Index, Term Data, Store? Previous);
@@ -54,6 +55,12 @@ internal sealed partial class FormulaReader
 
         Expect(")");
         var function = new Function([.. arguments], result, index);
+        if (_model != null)
+        {
+            Interpret(function);
+        }
+
+        _symbols?.Add(function);
         if (arguments.Count > 0)
         {
             _functions.Add(name, function);
@@ -166,6 +173,18 @@ internal sealed partial class FormulaReader
             {
                 matches.Add((equal, prior));
             }
+        }
+
+        if (function.Default is { } fallback)
+        {
+            // The graph supplies the result at every input, including
+            // ones the search that produced the model never observed.
+            foreach ((int equal, Term prior) in matches)
+            {
+                fallback = new Term(_vectors.Select(equal, prior.Bits, fallback.Bits), prior.IsBoolean);
+            }
+
+            return fallback;
         }
 
         Term value = function.Result == 0 ? Term.Boolean(_circuit.Variable()) : new Term(_vectors.Input(function.Result));

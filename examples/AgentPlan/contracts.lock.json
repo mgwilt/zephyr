@@ -1,0 +1,43 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentPlan.ApprovalBatch.Approved(System.ReadOnlySpan<byte>, int)",
+      "signature": "private static bool AgentPlan.ApprovalBatch.Approved(System.ReadOnlySpan<byte> decisions, int step)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(step >= 0 && step < decisions.Length)",
+        "global::Zephyr.Contract.Requires(global::Zephyr.Contract.ForAll(decisions, (d) => d == 1 || d == 2))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == (decisions[step] == 1))"
+      ],
+      "contractHash": "3cb139f8de2c28a28c54dc06a1396b581eff3a7b714400dfec04f4b29b336af7"
+    },
+    {
+      "method": "AgentPlan.ApprovalBatch.CanRun(System.ReadOnlySpan<byte>, int)",
+      "signature": "public static bool AgentPlan.ApprovalBatch.CanRun(System.ReadOnlySpan<byte> decisions, int step)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == (step >= 0 && step < decisions.Length && global::Zephyr.Contract.ForAll(decisions, (d) => d == 1 || d == 2) && decisions[step] == 1))"
+      ],
+      "contractHash": "05ff9d1983784ca7c89ec1b7bf248a4b716345ca0654bf33800d8a29d31c19d4"
+    },
+    {
+      "method": "AgentPlan.ApprovalBatch.Valid(System.ReadOnlySpan<byte>)",
+      "signature": "private static bool AgentPlan.ApprovalBatch.Valid(System.ReadOnlySpan<byte> decisions)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == global::Zephyr.Contract.ForAll(decisions, (d) => d == 1 || d == 2))"
+      ],
+      "contractHash": "3ed8bba8f215cb989a56d82514e5bae12e8cd8ebd40cbb94488ba5e863d7cf52"
+    }
+  ]
+}

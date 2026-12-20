@@ -17,6 +17,8 @@
     <PropertyGroup>
       <_Claim>artifacts/obj/AgentCertificates/$(Configuration.ToLowerInvariant())/zephyr-native/AgentCertificates.native</_Claim>
       <_ClaimReport>artifacts/reports/claim-$(Configuration)</_ClaimReport>
+      <_PlanReport>artifacts/reports/plan-$(Configuration)</_PlanReport>
+      <_PlanBinary>artifacts/bin/AgentPlan/$(Configuration.ToLowerInvariant())/AgentPlan.dll</_PlanBinary>
     </PropertyGroup>
     <Exec WorkingDirectory="$(Root)" Command="dotnet test $(Solution) $(Options) --no-build --blame-hang-timeout 2m --blame-hang-dump-type none" />
     <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/CheckedBoundary/$(Configuration.ToLowerInvariant())/CheckedBoundary.dll" />
@@ -33,6 +35,8 @@
     <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentJournal/$(Configuration.ToLowerInvariant())/AgentJournal.dll" />
     <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentLeases/$(Configuration.ToLowerInvariant())/AgentLeases.dll" />
     <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentRunner/$(Configuration.ToLowerInvariant())/AgentRunner.dll" />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/Zephyr.ProofChecker/$(Configuration.ToLowerInvariant())/zephyr-check.dll $(_PlanReport).proof.json $(_PlanReport).rup.json --binary $(_PlanBinary) --lock examples/AgentPlan/contracts.lock.json" />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet $(_PlanBinary)" />
     <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/AgentClient/$(Configuration.ToLowerInvariant())/AgentClient.dll" />
     <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/NativeClient/$(Configuration.ToLowerInvariant())/NativeClient.dll" />
     <Exec WorkingDirectory="$(Root)" Command="dotnet artifacts/bin/Zephyr.Benchmarks/$(Configuration.ToLowerInvariant())/Zephyr.Benchmarks.dll 1"

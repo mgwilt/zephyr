@@ -1,4 +1,5 @@
 using System.Linq;
+using Zephyr.Native;
 using Zephyr.Verification;
 
 namespace Zephyr.Tests;
@@ -6,6 +7,74 @@ namespace Zephyr.Tests;
 public sealed class PairQuantifierTests : VerificationTest
 {
     private static readonly VerificationOptions s_cil = new() { CheckIntermediateLanguage = true };
+
+    [Theory]
+    [InlineData(NativeTarget.LinuxArm64)]
+    [InlineData(NativeTarget.LinuxX64)]
+    public void UniformWitnessAlsoRespectsNonzeroNativePointers(NativeTarget target)
+    {
+        VerificationResult result = Pass("""
+            [Total, Pure, NoAlloc]
+            static verified bool Different(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
+                requires a.Length >= 4096 && b.Length >= 4096;
+                requires ForAllPairs(a, b, (x, y) => x != y);
+                ensures result;
+                => a[^1] != b[^2];
+            """, true, new() { NativeTarget = target, IncludeQueries = true });
+        var domains = result.Methods.Single().Obligations.Where(o => o.Kind == "domain").ToArray();
+        Assert.Equal(2, domains.Length);
+        Assert.All(domains, o => Assert.Contains("proof.fill.", o.Query));
+    }
+
+    [Fact]
+    public void AUniformWitnessNeverRestrictsTheMethodBody()
+    {
+        const string Rule = """
+            static verified bool AllDifferent(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
+                requires a.Length == 2 && b.Length == 1;
+                requires ForAllPairs(a, b, (x, y) => x != y);
+                ensures result;
+                => a[0] != b[0];
+            """;
+        VerificationResult verified = Pass(Rule, true, new() { IncludeQueries = true });
+        var checks = verified.Methods.Single().Obligations;
+        Assert.Contains("proof.fill.", Assert.Single(checks, o => o.Kind == "domain").Query);
+        Assert.All(checks.Where(o => o.Kind != "domain"), o => Assert.DoesNotContain("proof.fill.", o.Query));
+
+        VerificationDiagnostic error = Fail("ZPH2001", Rule.Replace("a[0] != b[0]", "a[0] == a[1]"), true);
+        Assert.NotNull(error.Counterexample);
+        Assert.NotEqual(error.Counterexample["a[0]"], error.Counterexample["a[1]"]);
+    }
+
+    [Fact]
+    public void FallsBackToTheOriginalDomainForAliasingOrMixedContents()
+    {
+        VerificationResult verified = Pass("""
+            static verified bool Alias(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
+                requires a.Length == 1 && b.Length == 1 && !Disjoint(a, b);
+                requires ForAllPairs(a, b, (x, y) => x == y);
+                ensures result;
+                => a[0] == b[0];
+
+            static verified bool Mixed(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
+                requires a.Length == 2 && b.Length == 1;
+                requires a[0] == 1 && a[1] == 2 && b[0] == 3;
+                requires ForAllPairs(a, b, (x, y) => x != y);
+                ensures result;
+                => a[1] != b[0];
+            """, true, new() { IncludeQueries = true, CheckIntermediateLanguage = true });
+        foreach (MethodVerification method in verified.Methods)
+        {
+            Assert.DoesNotContain("proof.fill.", Assert.Single(method.Obligations, o => o.Kind == "domain").Query);
+        }
+
+        Fail("ZPH1004", """
+            static verified void Impossible(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
+                requires a.Length == 1 && b.Length == 1 && a[0] == b[0];
+                requires ForAllPairs(a, b, (x, y) => x != y);
+            { }
+            """, true);
+    }
 
     [Fact]
     public void PairsAreIndependentOfTheViewLengthsAndUseRelativeIndices()

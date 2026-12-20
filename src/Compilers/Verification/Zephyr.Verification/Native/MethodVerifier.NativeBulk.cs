@@ -178,9 +178,11 @@ internal sealed partial class MethodVerifier
             {
                 BitVecExpr address = Z.MkBVConst(FreshName("bulk.cell"), 64);
                 BitVecExpr position = Z.MkExtract(31, 0, Z.MkBVSub(address, destination.Address));
-                BitVecExpr counter = descending ? Z.MkBVAdd(position, one) : Z.MkBVSub(count, position);
-                BitVecExpr cell = (BitVecExpr)value.Substitute(remaining, counter);
+                BitVecExpr cell = TransferValue(count, position, i => (BitVecExpr)value.Substitute(remaining,
+                    descending ? Z.MkBVAdd(i, one) : Z.MkBVSub(count, i)));
                 replacement = Z.MkLambda([address], cell);
+                // Check the normalized candidate against the actual store
+                // for every iteration, with arbitrary scratch registers.
                 BitVecExpr current = Z.MkBVAdd(destination.Address, Z.MkZeroExt(32, index));
                 Prove(step.State, Z.MkEq(store.Value, cell.Substitute(address, current)),
                     "each stored value depends only on its position and the entry state");

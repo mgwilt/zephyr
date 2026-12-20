@@ -1,0 +1,36 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Zephyr.ProofChecking;
+
+internal static class ModelRules
+{
+    // Model bits are little-endian. Clause 1 pins variable 1 to true,
+    // so its two polarities encode concrete Boolean constants.
+    [Total, NoAlloc]
+    internal static verified bool Decode(ReadOnlySpan<char> bits, Span<int> literals)
+        requires bits.Length == literals.Length;
+        modifies literals;
+        ensures result == ForAll(bits, c => c == '0' || c == '1');
+        ensures result == ForAll(bits, literals, (c, value) =>
+            (c == '0' && value == -1) || (c == '1' && value == 1));
+    {
+        for (int i = 0; i < bits.Length; i++)
+        {
+            invariant ForAll(bits[..i], c => c == '0' || c == '1');
+            invariant ForAll(bits[..i], literals[..i], (c, value) =>
+                (c == '0' && value == -1) || (c == '1' && value == 1));
+
+            char c = bits[i];
+            if (c != '0' && c != '1')
+            {
+                return false;
+            }
+
+            literals[i] = c == '1' ? 1 : -1;
+        }
+
+        return true;
+    }
+}

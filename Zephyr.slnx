@@ -25,6 +25,7 @@
     <Project Path="examples/AgentLeases/AgentLeases.csproj" />
     <Project Path="examples/AgentLibraries/Policy/AgentPolicy.csproj" />
     <Project Path="examples/AgentLibraries/Runner/AgentRunner.csproj" />
+    <Project Path="examples/AgentPlan/AgentPlan.csproj" />
     <Project Path="examples/CheckedBoundary/CheckedBoundary.csproj" />
     <Project Path="examples/NativeClient/NativeClient.csproj" />
   </Folder>

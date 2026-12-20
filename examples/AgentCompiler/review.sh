@@ -69,6 +69,11 @@ cp "$original" "$patch"
 # A fifth byte can contribute only four bits to a 32-bit value.
 sed 's/input\[4\] > 15/input[4] > 16/' "$source_dir/ProofEncoding.zcs" > "$work/checker/ProofEncoding.zcs"
 expect_failure ZPH2001 packed-overflow "$work/checker"
+cp "$source_dir/ProofEncoding.zcs" "$work/checker/"
+
+# A model bit must become the correct polarity of the pinned true literal.
+sed 's/? 1 : -1;/? -1 : 1;/' "$source_dir/ModelRules.zcs" > "$work/checker/ModelRules.zcs"
+expect_failure ZPH2009 model-bit "$work/checker"
 
 # A two-byte field must use the byte order specified by the file format.
 source_dir=src/Compilers/Verification/Zephyr.Verification/Verified
