@@ -140,6 +140,7 @@ internal sealed record ProofArchive(
 
         foreach ((MethodVerification saved, MethodVerification fresh) in Methods.Zip(current.Methods))
         {
+            token.ThrowIfCancellationRequested();
             if (saved == null || saved.ReviewedChange != null || saved.Method != fresh.Method ||
                 saved.ContractHash != fresh.ContractHash || !saved.Verified ||
                 saved.Location != fresh.Location || saved.Reused != fresh.Reused ||
@@ -162,36 +163,11 @@ internal sealed record ProofArchive(
                         $"({item.Layer}, {item.Kind}) differs from the recorded evidence.");
                 }
             }
-
-            for (int i = 0; i < fresh.Obligations.Length; i++)
-            {
-                ProofObligation obligation = fresh.Obligations[i];
-                token.ThrowIfCancellationRequested();
-                // A solver per query still shares AST identifiers when
-                // contexts are reused. Those identifiers affect rewriting
-                // and search order. Replay each obligation in isolation so
-                // adding an unrelated method cannot perturb later queries.
-                using var context = new Context();
-                using CancellationTokenRegistration registration = token.Register(context.Interrupt);
-                using Params parameters = context.MkParams();
-                parameters.Add("timeout", (uint)options.Timeout);
-                using Solver solver = context.MkSolver();
-                solver.Parameters = parameters;
-                foreach (BoolExpr assertion in context.ParseSMTLIB2String(obligation.Query!))
-                {
-                    solver.Assert((BoolExpr)assertion.Simplify());
-                }
-                Status expected = obligation.Kind == "domain" ? Status.SATISFIABLE : Status.UNSATISFIABLE;
-                Status actual = solver.Check();
-                if (actual != expected)
-                {
-                    string reason = actual == Status.UNKNOWN ? solver.ReasonUnknown : actual.ToString();
-                    return Reject($"Fresh solver replay failed for obligation {i + 1} of {fresh.Method} at line " +
-                        $"{obligation.Location.Line} ({obligation.Layer}, {obligation.Kind}, {reason}). {obligation.Description}");
-                }
-            }
         }
 
-        return result;
+        // Match every query before scheduling any replay work. Only the
+        // freshly extracted obligations are ever handed to the solver.
+        string? error = SolverReplay.Run(current.Methods, options.Jobs, options.Timeout, token);
+        return error == null ? result : Reject(error);
     }
 }

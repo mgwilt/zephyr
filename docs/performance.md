@@ -49,6 +49,19 @@ The tables use four workers on an Apple M3 Ultra. To compare worker counts, run 
 
 Four workers helped most when all 14 methods needed verification. A single-method proof has no work to spread between methods. Scheduling, CPU frequency and other activity can affect these short timings. A worker owns a separate solver context, so higher concurrency can also increase peak memory. See [scheduling](verification.md#scheduling).
 
+## Proof replay
+
+Use the [replay benchmark](../benchmarks/Zephyr.Benchmarks/ReplayBenchmark.cs) to measure the cost of rechecking an archive. Run from the repository root after `./build.sh -t:Build`.
+
+```sh
+dotnet artifacts/bin/Zephyr.Benchmarks/release/Zephyr.Benchmarks.dll 5 --jobs 4 \
+  --replay artifacts/bin/Zephyr.CommandLine/release/zephyr.dll
+```
+
+The benchmark builds one Linux x64 object and one evidence file from [AgentTelemetry](../examples/AgentTelemetry) with its contract lock. Each sample launches a new CLI process and includes loading the files, verifying the source, CIL and instructions, comparing every archived query and solving each again in its own context. Both settings get a warm-up run. The order alternates across samples. The benchmark rejects reused proofs and changes in obligation count.
+
+On an Apple M3 Ultra running .NET 10.0.10 on macOS Arm64, the Release build generated 1,106 obligations and 2,947,972 bytes of evidence. Median wall time across five samples fell from **8.55 s** with one worker to **5.48 s** with four. The policy has two verified methods and two model functions. Distributing individual replay queries helps when one of them accounts for most of the work. These timings depend on the policy, solver, processor and available memory. Use `--jobs 1` for a serial run.
+
 ## Saved-file feedback
 
 The [watch benchmark](../benchmarks/Zephyr.Benchmarks/WatchBenchmark.cs) runs three local CLI processes in turn. It replaces a file in a temporary copy of the same 14-method policy set and waits for the complete JSON report. It checks the number of reused methods and, for compiled outputs, reads the artifact and requires its bytes to change on every edit.

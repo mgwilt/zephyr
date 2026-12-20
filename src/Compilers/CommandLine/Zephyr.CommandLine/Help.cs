@@ -37,7 +37,7 @@ internal static class Help
         --exe                        Compile a managed console or a Linux native entry point
         --timeout N                  Solver limit in milliseconds per obligation (5000)
         --max-paths N                Symbolic branch budget per method (256)
-        --jobs N                     Concurrent method checks (default up to 4, 1 for serial)
+        --jobs N                     Concurrent methods or replay queries (default up to 4, 1 for serial)
         --force                      Allow replacing an existing contract lock
         -v, --verbose                Print per-method results
         --version                    Print the tool version

@@ -138,7 +138,7 @@ Directory inputs recurse over `.cs` and `.zcs`. Hidden, build, dependency and li
 | `lower INPUT.zcs [-o FILE.cs]` | Inspect C# lowering without verification |
 | `explain CODE` | Print advice for a Zephyr diagnostic |
 
-Use `--json`, `--format sarif`, `--report FILE` or `-v` for detailed results. The default path budget is 256 branch splits per method per verification layer. The same limit applies separately to model expansions. Checking the same model in CIL starts with a fresh allowance. Change the limit with `--max-paths N`. `--timeout N` limits each solver check in milliseconds. `--jobs N` controls how many methods can run concurrently in one verification. The default is the smaller of four and the available processor count. With multiple MSBuild projects already running in parallel, a smaller value can reduce peak memory. Exit codes are 0 for success, 1 for rejected verification, 2 for invalid input or tool failures, and 130 for cancellation.
+Use `--json`, `--format sarif`, `--report FILE` or `-v` for detailed results. The default path budget is 256 branch splits per method per verification layer. The same limit applies separately to model expansions. Checking the same model in CIL starts with a fresh allowance. Change the limit with `--max-paths N`. `--timeout N` limits each solver check in milliseconds. `--jobs N` limits how many methods Zephyr verifies concurrently. During [solver replay](verification.md#scheduling) the same limit applies to individual queries, including those from a single method. The default is the smaller of four and the available processor count. With multiple MSBuild projects already running in parallel, a smaller value can reduce peak memory. Exit codes are 0 for success, 1 for rejected verification, 2 for invalid input or tool failures, and 130 for cancellation.
 
 ## Watch a working copy
 
@@ -165,7 +165,7 @@ p=examples/AgentWorkflow
   --binary artifacts/Budget.dll --evidence artifacts/budget.proof.json
 ```
 
-Use the same working directory, source paths, compiler settings, runtime references, verification target and tool binaries. Reproduce the original `--all`, `--il`, `--target`, `--checked`, `--define` and `--lock` options. Archive version 2 records the exact decoded text of the reviewed lock by digest, so preserve whitespace and line endings. Regenerate older archives after reviewing the inputs. Solver timeouts and path budgets are execution limits and may be adjusted when replaying.
+Use the same working directory, source paths, compiler settings, runtime references, verification target and tool binaries. Reproduce the original `--all`, `--il`, `--target`, `--checked`, `--define` and `--lock` options. Archive version 2 records the exact decoded text of the reviewed lock by digest, so preserve whitespace and line endings. Regenerate older archives after reviewing the inputs. Solver timeouts, path budgets and worker counts are execution limits and may be adjusted when replaying. Use `--jobs 1` to run both extraction and replay serially.
 
 Include `--binary` if the archive was bound to a file. Source-only managed builds compare that artifact with a deterministic fresh emission. `--il` reads the supplied trusted build's actual method bodies. For a project build with `ZephyrVerifyIL` and `ZephyrEvidenceFile` enabled, use the generated `…/zephyr/inputs.txt` as `--build-request` in place of source arguments and supply the intermediate DLL via `--binary`. The [package test](../eng/test-packages.sh) demonstrates this.
 

@@ -32,11 +32,17 @@ internal static class Program
             args = [args[0], .. args[3..]];
         }
 
-        if (args.Length > 1 && args is not [_, "--watch", _] || args.Length >= 1 &&
+        if (args.Length > 1 && args is not [_, "--watch" or "--replay", _] || args.Length >= 1 &&
             (!int.TryParse(args[0], NumberStyles.None, CultureInfo.InvariantCulture, out iterations) || iterations < 1))
         {
-            Console.Error.WriteLine("Run Zephyr.Benchmarks [iterations [--jobs COUNT] [--watch PATH/zephyr.dll]] from the repository root.");
+            Console.Error.WriteLine("Run Zephyr.Benchmarks [iterations [--jobs COUNT] [--watch PATH/zephyr.dll | --replay PATH/zephyr.dll]] from the repository root.");
             return 2;
+        }
+
+        if (args is [_, "--replay", var compiler])
+        {
+            await ReplayBenchmark.RunAsync(compiler, iterations, jobs);
+            return 0;
         }
 
         var files = new[] { "AgentPolicies", "AgentRules" }
