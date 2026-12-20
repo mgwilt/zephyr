@@ -24,9 +24,10 @@ internal sealed partial class Prover
 
         // A failed preservation goal usually observes the element at the
         // cursor. At loop exit that same cursor is one past the element.
+        // An adjacent pair needs position one even for a single view.
         return TryPosition(0, 0, out witness) ||
             _loopIndices.Count > 0 && (TryPosition(0, 1, out witness) ||
-                buffers.Length > 1 && TryPosition(1, 1, out witness));
+                TryPosition(1, 1, out witness));
 
         bool TryPosition(int position, int cursor, out Dictionary<string, string>? example)
         {
@@ -79,7 +80,7 @@ internal sealed partial class Prover
             return false;
         }
 
-        using Model model = probe.Model;
+        using Model model = FindSmallWitness(probe, pinnedViews: true);
         witness = DescribeModel(model, goal);
         return true;
     }
@@ -232,7 +233,7 @@ internal sealed partial class Prover
     // The first SAT result already rejected the program. Spend a small, separate
     // budget trying to make the model easy to turn into a regression test. Keep
     // the last real model if any optional probe times out.
-    private Model FindSmallWitness(Solver solver)
+    private Model FindSmallWitness(Solver solver, bool pinnedViews = false)
     {
         long started = Stopwatch.GetTimestamp();
         using Solver reducer = Context.MkSolver();
@@ -248,6 +249,21 @@ internal sealed partial class Prover
                 continue;
             }
 
+            // The short-buffer probe has already pinned both length and
+            // base. Shrink the actual elements in its one- or two-item
+            // counterexample, preserving the original alias relationships.
+            if (pinnedViews && value.Buffer is { Snapshot: { } memory } view)
+            {
+                uint length = ((BitVecNum)best.Evaluate(view.Length, true)).UInt;
+                for (uint i = 0; i < Math.Min(2u, length); i++)
+                {
+                    BitVecExpr address = Context.MkBVAdd(view.Address, Context.MkBV(i, 64));
+                    TryValues((BitVecExpr)Context.MkSelect(memory, address), [0, 1]);
+                }
+
+                continue;
+            }
+
             BitVecExpr? term = value.Buffer?.Length ?? value.Scalar as BitVecExpr;
             if (term == null)
             {
@@ -259,11 +275,18 @@ internal sealed partial class Prover
             ulong mask = sign + (sign - 1);
             ulong[] choices = value.Buffer != null ? [0, 1, 2, 3, 4, 8, 16] :
                 signed ? [0, 1, mask, sign - 1, sign] : [0, 1, mask];
+            TryValues(term, choices);
+        }
+
+        return best;
+
+        void TryValues(BitVecExpr term, ReadOnlySpan<ulong> choices)
+        {
             foreach (ulong bits in choices)
             {
                 if (Stopwatch.GetElapsedTime(started).TotalMilliseconds > 100 || _cancellation.IsCancellationRequested)
                 {
-                    return best;
+                    return;
                 }
 
                 BoolExpr pin = Context.MkEq(term, Context.MkBV(bits, term.SortSize));
@@ -276,8 +299,6 @@ internal sealed partial class Prover
                 }
             }
         }
-
-        return best;
     }
 
     private static string Format(Expr expression, Word? type)

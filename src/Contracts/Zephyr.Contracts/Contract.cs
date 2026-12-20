@@ -104,6 +104,31 @@ public static class Contract
     /// <summary>Quantifies over the half-open interval [start, end).</summary>
     public static bool ForAll(int start, int end, Func<int, bool> predicate) => throw SpecificationOnly();
 
+    /// <summary>Passes the index and a view to the predicate without capturing the span.</summary>
+    public static bool ForAll<T>(int start, int end, ReadOnlySpan<T> values,
+        Func<int, ReadOnlySpan<T>, bool> predicate) => throw SpecificationOnly();
+
+    /// <summary>Passes the index and two independently sized views to the predicate.</summary>
+    public static bool ForAll<TLeft, TRight>(int start, int end, ReadOnlySpan<TLeft> left, ReadOnlySpan<TRight> right,
+        Func<int, ReadOnlySpan<TLeft>, ReadOnlySpan<TRight>, bool> predicate) => throw SpecificationOnly();
+
+    /// <summary>True if at least one index in the half-open interval satisfies the predicate.</summary>
+    public static bool Exists(int start, int end, Func<int, bool> predicate) => throw SpecificationOnly();
+
+    /// <summary>Tests each index in the interval with a view supplied explicitly.</summary>
+    public static bool Exists<T>(int start, int end, ReadOnlySpan<T> values,
+        Func<int, ReadOnlySpan<T>, bool> predicate) => throw SpecificationOnly();
+
+    /// <summary>Tests each index in the interval with two independently sized views.</summary>
+    public static bool Exists<TLeft, TRight>(int start, int end, ReadOnlySpan<TLeft> left, ReadOnlySpan<TRight> right,
+        Func<int, ReadOnlySpan<TLeft>, ReadOnlySpan<TRight>, bool> predicate) => throw SpecificationOnly();
+
+    /// <summary>True if at least one element satisfies the predicate.</summary>
+    public static bool Exists<T>(ReadOnlySpan<T> values, Func<T, bool> predicate) => throw SpecificationOnly();
+
+    /// <summary>Tests the zero-based index and element of each position in a view.</summary>
+    public static bool Exists<T>(ReadOnlySpan<T> values, Func<int, T, bool> predicate) => throw SpecificationOnly();
+
     /// <summary>True when every element satisfies the predicate.</summary>
     public static bool ForAll<T>(ReadOnlySpan<T> values, Func<T, bool> predicate) => throw SpecificationOnly();
 

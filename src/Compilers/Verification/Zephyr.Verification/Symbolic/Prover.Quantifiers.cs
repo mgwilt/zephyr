@@ -8,6 +8,7 @@ internal sealed partial class Prover
 {
     private sealed record IndexedGoal(BitVecExpr Index, BitVecExpr? Second, BoolExpr Conclusion, BoolExpr[] Terms);
     private readonly Dictionary<BoolExpr, BufferView[]> _quantifiedViews = [];
+    private readonly Dictionary<BoolExpr, BitVecExpr> _witnessCandidates = [];
     private readonly List<BitVecExpr> _positions = [];
 
     // Preserve a few explicit positions from the program. A straight-line
@@ -26,10 +27,14 @@ internal sealed partial class Prover
     private static bool IsPair(Expr term) =>
         term is Quantifier { IsUniversal: true, BoundVariableSorts: [BitVecSort { Size: 64 }] };
 
-    public void TrackPredicate(BoolExpr term, State state, BufferView[] views)
+    public void TrackPredicate(BoolExpr term, State state, BufferView[] views, BitVecExpr? first = null)
     {
         _quantifiedViews[term] = views.Select(v => v.Snapshot == null
             ? v with { Snapshot = state.Memory[v.Element] } : v).ToArray();
+        if (first != null)
+        {
+            _witnessCandidates[term] = first;
+        }
     }
 
     // For a prefix extended by one, expose the old prefix and its last
@@ -177,6 +182,14 @@ internal sealed partial class Prover
         {
             BitVecExpr index = witnesses[i] = Context.MkBVConst($"proof.predicate.{i}", 32);
             indices.Add(index);
+            // A nonempty interval has a known first position. A matching
+            // predicate there can establish existence without a loop.
+            if (_witnessCandidates.TryGetValue(predicates[i], out BitVecExpr? first) &&
+                !indices.Contains(first) && !_positions.Contains(first))
+            {
+                indices.Add(first);
+            }
+
             if (IsPair(predicates[i]))
             {
                 BitVecExpr second = Context.MkBVConst($"proof.partner.{i}", 32);

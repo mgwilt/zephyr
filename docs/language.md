@@ -28,6 +28,9 @@ Zephyr has two source forms. Both bind against the same typed [contract API](../
 | `ghost long used = 0;` | `Ghost(Bind(out long used, 0));` |
 | `ghost used = used + cost;` | `Ghost(Bind(out used, used + cost));` |
 | `old(data[0])` | `Old(data[0])` |
+| `forall(i in 0..n => i >= 0)` | `ForAll(0, n, i => i >= 0)` |
+| `exists(x in data => x == key)` | `Exists(data, x => x == key)` |
+| `forall(i in 1..n, a = data => a[i] > a[i - 1])` | `ForAll(1, n, data, (i, a) => a[i] > a[i - 1])` |
 
 The examples assume `using System;` for spans, ranges and extension methods. Use `using Zephyr;` for attributes and `using static Zephyr.Contract;` for unqualified marker calls and buffer predicates. In dialect files, method clauses appear between the parameter list and either a block or an expression body. A header clause, `exclusive`, `model`, `lemma` or `verified` opts a method into verification. Semicolons on header clauses are recommended. Use semicolons for statements. Escape identifiers such as `@result` when they would be read as specification keywords.
 
@@ -288,9 +291,9 @@ static verified int Count(int end)
 }
 ```
 
-The checker proves initialization and preservation across the body, `continue` paths and the `for` increment. An explicit measure must remain nonnegative and decrease strictly on every back edge. A canonical `for (int i = 0; i < limit; i++)` can infer a nonnegative counter invariant and remaining-distance measure. The inferred facts still require proof. A directly recursive method needs a method-level measure. Mutually recursive groups are rejected.
+The checker proves initialization and preservation across the body, `continue` paths and the `for` increment. An explicit measure must remain nonnegative and decrease strictly on every back edge. A canonical `for (int i = start; i < limit; i++)` with a nonnegative constant `start` can infer a counter invariant and remaining-distance measure. Its initial state permits `start > limit`, so the loop can execute zero times. The inferred facts still require proof. A directly recursive method needs a method-level measure. Mutually recursive groups are rejected.
 
-For a canonical counted loop with no written invariant and one statement, Zephyr can also infer content properties used in the postconditions. The [copy](../examples/Buffers/Copy.zcs) and [fill](../examples/Buffers/Redaction.zcs) examples establish what was written to the prefix and what stayed unchanged in the suffix. The [first-match search](../examples/Buffers/Lookup.cs) establishes that every earlier element failed the comparison. These facts refer to the state just before the loop. Earlier mutations still have to satisfy any method-entry guarantee. The JSON report records both proof phases under `ZPH2009`. For other traversal patterns, write the invariants at the start of the body.
+For a canonical counted loop starting at zero with no written invariant and one statement, Zephyr can also infer content properties used in the postconditions. The [copy](../examples/Buffers/Copy.zcs) and [fill](../examples/Buffers/Redaction.zcs) examples establish what was written to the prefix and what stayed unchanged in the suffix. The [first-match search](../examples/Buffers/Lookup.cs) establishes that every earlier element failed the comparison. These facts refer to the state just before the loop. Earlier mutations still have to satisfy any method-entry guarantee. The JSON report records both proof phases under `ZPH2009`. For other traversal patterns, write the invariants at the start of the body.
 
 ### Iterating over arrays and spans
 
@@ -335,6 +338,31 @@ static verified int CountFailures(System.ReadOnlySpan<byte> status, byte failed)
 ```
 
 For inference use `result == Sum(data)` or `result == CountOf(data, key)` over a direct input or [a slice](../examples/AgentHandoff/Envelope.zcs) and one statement updating a single accumulator. For a loop with other state, supply the prefix equation yourself.
+
+## Quantified expressions
+
+Use `forall` to require a predicate at every position and `exists` to require at least one match. An empty domain satisfies `forall` and fails `exists`. Both expressions are proof-only. The lambda and its arguments disappear when the compiler erases the surrounding contract.
+
+```csharp
+[Total, Pure, NoAlloc]
+static verified bool Contains(ReadOnlySpan<int> ids, int target)
+    ensures result == exists(id in ids => id == target);
+{
+    for (int i = 0; i < ids.Length; i++)
+    {
+        invariant forall(id in ids[..i] => id != target);
+        if (ids[i] == target) return true;
+    }
+
+    return false;
+}
+```
+
+An element binder takes one value from the supplied view. A range binder takes a signed `int` in the half-open interval `start..end`. Both bounds are required. If `end <= start`, the interval is empty. A negative lower bound is valid, and every executed subscript must still be in bounds.
+
+To compare neighboring elements or read multiple views, pass one or two aliases after a range. In `forall(i in 0..n, a = output, b = old(input) => a[offset + i] == b[i])`, `a` and `b` name the complete views. Their lengths can differ. The verifier checks each subscript and initialization under the range and any short-circuit conditions. The ordinary C# form is `ForAll(0, n, output, Old(input), (i, a, b) => a[offset + i] == b[i])`. The lambda receives the spans as parameters, so it never captures a byref-like local. `Exists` has the same range overloads.
+
+See [receipt reconciliation](../examples/AgentReplay) for a strict-order check starting at 1, a longest common prefix and a search that must return the **first** matching request. When a direct `forall` or `!exists` fails, look for `$index` in the counterexample. A range can refer to several positions at once, so only element binders attach a specific `$value`.
 
 ## Buffers and aliasing
 

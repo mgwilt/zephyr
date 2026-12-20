@@ -160,6 +160,10 @@ internal sealed partial class DialectParser
                 int end = FindEnd(i, header: false);
                 if (end > i + 1 && _tokens[end - 1].Text == ";")
                 {
+                    // A predicate followed by a binder can look like a
+                    // local function declaration to the discovery parser.
+                    // Leave an empty statement at its original position.
+                    Mask(TextSpan.FromBounds(current.SpanStart, _tokens[end - 1].SpanStart));
                     ExpandClause(new Clause(i, end, -1), null, false);
                     i = end - 1;
                 }
@@ -457,7 +461,11 @@ internal sealed partial class DialectParser
                 continue;
             }
 
-            if (token.Text == "result" && returnType is not null)
+            if (token.Text is "forall" or "exists" && TryExpandQuantifier(i, end))
+            {
+                i += 3; // Skip the binder and continue inside the domain.
+            }
+            else if (token.Text == "result" && returnType is not null)
             {
                 _changes.Add(new Change(token.SpanStart, token.Span.Length, $"global::Zephyr.Contract.Result<{returnType}>()"));
             }

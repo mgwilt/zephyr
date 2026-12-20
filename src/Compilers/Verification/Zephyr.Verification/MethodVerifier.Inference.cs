@@ -101,7 +101,7 @@ internal sealed partial class MethodVerifier
                         EveryIndex(i, destination.Length, j => Z.MkEq(Read(at, destination, j), Read(entry, destination, j))))));
             }
         }
-        else if (requested.Contains("ForAll") && statement is IConditionalOperation
+        else if ((requested.Contains("ForAll") || requested.Contains("Exists")) && statement is IConditionalOperation
         {
             Condition: IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals, OperatorMethod: null } comparison,
             WhenTrue: IReturnOperation or IBlockOperation { Operations: [IReturnOperation] },

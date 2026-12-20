@@ -19,7 +19,7 @@
         },
         {
           "name": "variable.language.zephyr",
-          "match": "(?<![\\w@.])(?:(?:old|iteration)(?=\\s*\\()|result)\\b"
+          "match": "(?<![\\w@.])(?:(?:old|iteration|forall|exists)(?=\\s*\\()|result)\\b"
         }
       ]
     }

@@ -75,9 +75,11 @@ internal sealed partial class MethodVerifier
         }
 
         Location location = guard.Syntax.GetLocation();
-        IBinaryOperation? counter = CountedLoop(loop, guard);
+        IBinaryOperation? counter = CountedLoop(loop, guard, out int initial);
         List<InferredInvariant> inferred = [];
-        if (statements.Length == markerCount + 1)
+        // Traversal summaries cover a prefix starting at zero. A loop
+        // starting later proves its own relationship to the earlier items.
+        if (initial == 0 && statements.Length == markerCount + 1)
         {
             if (counter != null)
             {
@@ -136,11 +138,11 @@ internal sealed partial class MethodVerifier
             {
                 Value index = counter != null ? Eval(counter.LeftOperand, at) : Value.Number(at.Enumeration!.Index, Word.Int32);
                 Value upper = counter != null ? Eval(counter.RightOperand, at) : Value.Number(at.Enumeration!.View.Length, Word.Int32);
-                BitVecExpr zero = Z.MkBV(0, 32);
+                BitVecExpr lower = Z.MkBV(initial, 32);
                 BoolExpr bound = element == null
-                    ? Z.MkOr(Z.MkEq(index.Bits, zero), Z.MkBVSLE(index.Bits, upper.Bits))
+                    ? Z.MkOr(Z.MkEq(index.Bits, lower), Z.MkBVSLE(index.Bits, upper.Bits))
                     : Z.MkOr(Z.MkEq(index.Bits, upper.Bits), Z.MkBVSLT(index.Bits, upper.Bits));
-                Apply(Z.MkAnd(Z.MkBVSGE(index.Bits, zero), bound), location);
+                Apply(Z.MkAnd(Z.MkBVSGE(index.Bits, lower), bound), location);
                 foreach (InferredInvariant candidate in inferred)
                 {
                     if (assume && candidate.InitializedPrefix is { } view)
@@ -275,8 +277,9 @@ internal sealed partial class MethodVerifier
 
     // Infer the common nonnegative counter invariant only for a tightly constrained
     // syntax. It goes through the same entry and preservation proofs as a written one.
-    private static IBinaryOperation? CountedLoop(ILoopOperation loop, IOperation guard)
+    private static IBinaryOperation? CountedLoop(ILoopOperation loop, IOperation guard, out int initial)
     {
+        initial = 0;
         if (loop is IForLoopOperation { Before.Length: 1, AtLoopBottom.Length: 1 } counted &&
             guard is IBinaryOperation
             {
@@ -288,9 +291,11 @@ internal sealed partial class MethodVerifier
             {
                 Operation: IIncrementOrDecrementOperation { Kind: OperationKind.Increment, Target: ILocalReferenceOperation inc }
             } && SymbolEqualityComparer.Default.Equals(left.Local, inc.Local) &&
-            counted.Before[0].DescendantsAndSelf().OfType<IVariableDeclaratorOperation>().Any(v =>
-                SymbolEqualityComparer.Default.Equals(v.Symbol, left.Local) && v.Initializer?.Value.ConstantValue is { HasValue: true, Value: 0 }))
+            counted.Before[0].DescendantsAndSelf().OfType<IVariableDeclaratorOperation>().FirstOrDefault(v =>
+                SymbolEqualityComparer.Default.Equals(v.Symbol, left.Local))?.Initializer?.Value.ConstantValue
+                is { HasValue: true, Value: int start and >= 0 })
         {
+            initial = start;
             return comparison;
         }
 

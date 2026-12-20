@@ -279,7 +279,7 @@ internal sealed partial class MethodVerifier
                 return old.Buffer is { } view
                     ? Value.View(view with { Snapshot = view.Snapshot ?? original.Memory[view.Element] })
                     : old;
-            case "ForAll" or "ForAllPairs":
+            case "ForAll" or "ForAllPairs" or "Exists":
                 return Quantifier(call, state, frame);
             case "CountOf" or "Sum":
                 return Aggregate(call, state, frame);
@@ -382,13 +382,21 @@ internal sealed partial class MethodVerifier
             throw VerificationFailure.Unsupported(call, $"{call.TargetMethod.Name} requires an expression lambda as its final argument.");
         }
 
-        // A view is evaluated outside the lambda. The predicate receives scalar
-        // values, so it never needs to close over a byref-like span.
+        // Evaluate the domain and any explicit view arguments exactly once.
+        // An interval binder gets the views themselves. Element binders get
+        // scalar values at the corresponding positions instead.
         var views = new BufferView[call.TargetMethod.Arity];
+        bool interval = call.Arguments.Length == views.Length + 3;
+        bool exists = call.TargetMethod.Name == "Exists";
+        BitVecExpr start = interval ? Eval(call.Arguments[0].Value, state, frame).Bits : Z.MkBV(0, 32);
+        BitVecExpr? limit = interval ? Eval(call.Arguments[1].Value, state, frame).Bits : null;
         for (int i = 0; i < views.Length; i++)
         {
-            views[i] = GetBuffer(Eval(call.Arguments[i].Value, state, frame), call);
-            RequireInitialized(state, views[i], call.Syntax.GetLocation());
+            views[i] = GetBuffer(Eval(call.Arguments[(interval ? 2 : 0) + i].Value, state, frame), call);
+            if (!interval)
+            {
+                RequireInitialized(state, views[i], call.Syntax.GetLocation());
+            }
         }
 
         if (call.TargetMethod.Name == "ForAllPairs")
@@ -405,9 +413,9 @@ internal sealed partial class MethodVerifier
             return Value.Boolean(all);
         }
 
-        BitVecExpr start = views.Length == 0 ? Eval(call.Arguments[0].Value, state, frame).Bits : Z.MkBV(0, 32);
-        BitVecExpr end = views.Length == 0 ? Eval(call.Arguments[1].Value, state, frame).Bits : views[0].Length;
-        BoolExpr sameLength = views.Length == 2 ? Z.MkEq(end, views[1].Length) : Z.MkTrue();
+        BitVecExpr end = limit ?? views[0].Length;
+        bool paired = !interval && views.Length == 2;
+        BoolExpr sameLength = paired ? Z.MkEq(end, views[1].Length) : Z.MkTrue();
         if (prefix != null)
         {
             // Only used for proposed traversal invariants. The candidate also
@@ -418,12 +426,19 @@ internal sealed partial class MethodVerifier
 
         BoolExpr property = EveryIndex(start, end, index => Evaluate(
             Z.MkAnd(sameLength, Z.MkBVSGE(index, start), Z.MkBVSLT(index, end)), index));
-        if (views.Length > 0)
+        // Range predicates can index any part of a view, including a
+        // neighbour. Report the actual index without inventing an element
+        // at that position. The interval can even start below zero.
+        _prover.TrackPredicate(property, state, interval ? [] : views, exists ? start : null);
+
+        // Existential statements use the dual of a universal. This keeps
+        // one binder format for symbolic execution and certificate replay.
+        if (exists)
         {
-            _prover.TrackPredicate(property, state, views);
+            return Value.Boolean(Z.MkNot(property));
         }
 
-        return Value.Boolean(views.Length == 2 || prefix != null ? Z.MkAnd(sameLength, property) : property);
+        return Value.Boolean(paired || prefix != null ? Z.MkAnd(sameLength, property) : property);
 
         BoolExpr Evaluate(BoolExpr range, BitVecExpr index, BitVecExpr? second = null)
         {
@@ -444,10 +459,12 @@ internal sealed partial class MethodVerifier
                 }
 
                 BufferView view = views[i];
-                Bind(Value.Number(Read(state, view, i == 1 && second != null ? second : index), view.Element));
+                Bind(interval ? Value.View(view) :
+                    Value.Number(Read(state, view, i == 1 && second != null ? second : index), view.Element));
             }
 
-            return Eval(predicate, body, frame with { Entry = old }).Condition;
+            BoolExpr condition = Eval(predicate, body, frame with { Entry = old }).Condition;
+            return exists ? Z.MkNot(condition) : condition;
 
             void Bind(Value value)
             {

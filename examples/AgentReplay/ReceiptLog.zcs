@@ -1,0 +1,67 @@
+using System;
+using Zephyr;
+
+namespace AgentReplay;
+
+public static class ReceiptLog
+{
+    // A reconnect may replay an old tool receipt. Adjacent sequence numbers
+    // must increase strictly, including the first pair and the final pair.
+    [Total, Pure, NoAlloc]
+    public static verified bool OutOfOrder(ReadOnlySpan<ulong> sequence)
+        ensures result == exists(i in 1..sequence.Length, ids = sequence => ids[i] <= ids[i - 1]);
+        ensures result || forall(i in 1..sequence.Length, ids = sequence => ids[i] > ids[i - 1]);
+    {
+        for (int i = 1; i < sequence.Length; i++)
+        {
+            invariant forall(j in 1..i, ids = sequence => ids[j] > ids[j - 1]);
+            if (sequence[i] <= sequence[i - 1])
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The host must check both lengths before treating the logs as equal.
+    // A shorter matching prefix identifies the first missing receipt.
+    [Total, Pure, NoAlloc]
+    public static verified int Agreed(ReadOnlySpan<ulong> expected, ReadOnlySpan<ulong> recorded)
+        ensures result >= 0 && result <= expected.Length && result <= recorded.Length;
+        ensures forall(i in 0..result, a = expected, b = recorded => a[i] == b[i]);
+        ensures result == expected.Length || result == recorded.Length || expected[result] != recorded[result];
+    {
+        int limit = Math.Min(expected.Length, recorded.Length);
+        for (int i = 0; i < limit; i++)
+        {
+            invariant limit <= expected.Length && limit <= recorded.Length;
+            invariant forall(j in 0..i, a = expected, b = recorded => a[j] == b[j]);
+            if (expected[i] != recorded[i])
+            {
+                return i;
+            }
+        }
+
+        return limit;
+    }
+
+    // Locate the first receipt that already accounts for a request.
+    [Total, Pure, NoAlloc]
+    public static verified int First(ReadOnlySpan<ulong> requests, ulong target)
+        ensures (result >= 0) == exists(id in requests => id == target);
+        ensures result == -1 || result >= 0 && result < requests.Length && requests[result] == target;
+        ensures forall(i in 0..result, ids = requests => ids[i] != target);
+    {
+        for (int i = 0; i < requests.Length; i++)
+        {
+            invariant forall(id in requests[..i] => id != target);
+            if (requests[i] == target)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+}

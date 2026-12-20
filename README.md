@@ -31,6 +31,7 @@ Use the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) with fe
 ```sh
 ./build.sh
 ./zephyr verify examples/AgentPolicies --all --il -v
+./zephyr verify examples/AgentReplay --all --il --checked --lock examples/AgentReplay/contracts.lock.json
 ./zephyr verify examples/Buffers --all --il
 dotnet run --project examples/AgentHost -c Release --no-build
 dotnet run --project examples/AgentAllowance -c Release --no-build
@@ -71,6 +72,8 @@ The [ordered scheduling example](examples/AgentDecisions) proves relationships a
 [AgentDispatch](examples/AgentDispatch) checks every possible permission byte and tool number, including values missing from the enum declarations. It proves that a publish request always needs review and that an approval for an earlier revision cannot release the batch.
 
 [AgentEnvelope](examples/AgentEnvelope) verifies a binary protocol for applying an approved patch. A change in byte order, an extra trailing byte or a different payload can invalidate the approval. The same code runs in .NET and as a native library.
+
+[AgentReplay](examples/AgentReplay) checks tool receipts after a reconnect. Use [`forall` and `exists`](docs/language.md#quantified-expressions) to prove strict ordering, identify the first disagreement and locate the earliest receipt for a request. A broken comparison produces a two-entry counterexample.
 
 [AgentAudit](examples/AgentAudit) uses `ensures on throw (InvalidOperationException)` to prove that rejecting a patch preserves the queued revision. A behavior comparison also catches a lost audit write on the way out.
 

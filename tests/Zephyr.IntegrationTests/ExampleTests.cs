@@ -20,6 +20,7 @@ public sealed class ExampleTests : CliFixture
     [InlineData("AgentHandoff", 3, true)]
     [InlineData("AgentProofs", 2, true)]
     [InlineData("AgentQuotas", 1, true)]
+    [InlineData("AgentReplay", 3, true)]
     [InlineData("AgentPermissions", 2, true)]
     [InlineData("AgentLemmas", 3, true)]
     [InlineData("AgentLeases/Policy", 8, true)]
@@ -54,6 +55,25 @@ public sealed class ExampleTests : CliFixture
         Assert.Equal("2", witness.GetProperty("$rightIndex").GetString());
         Assert.Equal(witness.GetProperty("$left").GetString(), witness.GetProperty("$right").GetString());
         Assert.NotEqual(witness.GetProperty("ids[1]").GetString(), witness.GetProperty("$right").GetString());
+    }
+
+    [Fact]
+    public async Task AReplayedReceiptIsRejectedEvenIfAllOtherIdsIncrease()
+    {
+        string original = File.ReadAllText(Example("AgentReplay/ReceiptLog.zcs"));
+        string patch = FilePath("ReceiptLog.zcs");
+        File.WriteAllText(patch, original.Replace("if (sequence[i] <=", "if (sequence[i] <", StringComparison.Ordinal));
+        string[] options = ["--all", "--il", "--checked", "--lock", Example("AgentReplay/contracts.lock.json")];
+        Execution broken = await Run(1, ["verify", patch, .. options, "--format", "agent"]);
+        JsonElement issue = Assert.Single(broken.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2009", issue.GetProperty("code").GetString());
+        JsonElement witness = issue.GetProperty("counterexample");
+        Assert.Equal("2", witness.GetProperty("sequence.Length").GetString());
+        Assert.Equal("1", witness.GetProperty("$index").GetString());
+        Assert.Equal(witness.GetProperty("sequence[0]").GetString(), witness.GetProperty("sequence[1]").GetString());
+        File.WriteAllText(patch, original);
+        await Run(0, ["verify", patch, .. options, "--evidence", FilePath("proof.json"),
+            "--certificate", FilePath("certificate.json")]);
     }
 
     [Fact]

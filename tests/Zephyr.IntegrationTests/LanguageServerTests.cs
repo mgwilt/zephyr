@@ -10,6 +10,35 @@ namespace Zephyr.IntegrationTests;
 public sealed class LanguageServerTests
 {
     [Fact]
+    public async Task HoverAndRepairAQuantifiedGuarantee()
+    {
+        const string Uri = "file:///unsaved/Receipt.zcs";
+        const string Source = "static class C { static verified void Check(System.ReadOnlySpan<int> data) " +
+            "requires data.Length == 2 && data[0] == data[1]; " +
+            "ensures !exists(i in 1..data.Length, xs = data => xs[i] == xs[i - 1]); " +
+            "ensures forall(x in data => x == x); { } }";
+        using var client = new EditorConnection();
+        await client.Initialize(new { checkIl = true });
+        await client.Open(Uri, Source);
+        JsonElement issue = Assert.Single((await client.Diagnostics(Uri, 1)).EnumerateArray());
+        Assert.Equal("ZPH2001", issue.GetProperty("code").GetString());
+        Assert.Equal("1", issue.GetProperty("data").GetProperty("counterexample").GetProperty("$index").GetString());
+        int character = Source.IndexOf("exists", StringComparison.Ordinal);
+        Assert.Contains("at least one", await client.Hover(Uri, character));
+        Assert.Contains("half-open", await client.Hover(Uri, Source.IndexOf("forall", StringComparison.Ordinal)));
+        var position = new { textDocument = new { uri = Uri }, position = new { line = 0, character } };
+        JsonElement completions = await client.Request("textDocument/completion", position);
+        foreach (string keyword in new[] { "forall", "exists" })
+        {
+            Assert.Contains(completions.EnumerateArray(), item => item.GetProperty("label").GetString() == keyword);
+        }
+
+        await client.Edit(Uri, 2, Source.Replace("!exists", "exists", StringComparison.Ordinal));
+        Assert.Empty((await client.Diagnostics(Uri, 2)).EnumerateArray());
+        await client.Shutdown();
+    }
+
+    [Fact]
     public async Task NavigatesAndRebindsNamedRefinementsInAnOpenFolder()
     {
         const string Library = "file:///refinements/A.zcs";

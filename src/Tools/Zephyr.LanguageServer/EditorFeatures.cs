@@ -38,6 +38,8 @@ internal static class EditorFeatures
         ["ghost"] = "Name a proof-only value or a snapshot of initialized storage. Ghost statements disappear from the compiled method.",
         ["result"] = "The normal return value, available in postconditions.",
         ["iteration"] = "iteration() gives the completed iteration count in the innermost foreach loop.",
+        ["forall"] = "Require every element or every index in a half-open interval to satisfy a predicate. Empty intervals pass.",
+        ["exists"] = "Require at least one matching element or index. An empty interval has no witness.",
         ["old"] = "The value of an expression in the method entry state."
     };
 

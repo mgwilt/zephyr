@@ -97,6 +97,8 @@ internal sealed partial class MethodVerifier
                 Value argument = Eval(unary.Operand, state, frame);
                 return unary.OperatorKind switch
                 {
+                    UnaryOperatorKind.Not when argument.Scalar is BoolExpr { IsNot: true, Args: [Quantifier quantifier] }
+                        => Value.Boolean(quantifier),
                     UnaryOperatorKind.Not when argument.Scalar is BoolExpr => Value.Boolean(Z.MkNot(argument.Condition)),
                     UnaryOperatorKind.BitwiseNegation when argument.Type != null => Value.Number(Z.MkBVNot(argument.Bits), argument.Word),
                     UnaryOperatorKind.Plus when argument.Type != null => argument,

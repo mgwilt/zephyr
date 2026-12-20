@@ -333,6 +333,45 @@ static void check_guard_pages(void)
     assert(munmap(base, 5 * page) == 0);
 }
 
+static void check_replay(void)
+{
+    const uint64_t expected[] = { 0, 1, 2, UINT32_MAX, UINT64_C(1) << 63, UINT64_MAX };
+    const int32_t size = (int32_t)(sizeof expected / sizeof *expected);
+    uint64_t actual[sizeof expected / sizeof *expected];
+    assert(!zephyr_AgentReplay_ReceiptLog_OutOfOrder(NULL, 0));
+    assert(zephyr_AgentReplay_ReceiptLog_First(NULL, 0, 0) == -1);
+    assert(zephyr_AgentReplay_ReceiptLog_Agreed(NULL, 0, NULL, 0) == 0);
+
+    for (int32_t i = 0; i < size; i++)
+    {
+        for (int32_t j = 0; j < size; j++)
+        {
+            memcpy(actual, expected, sizeof actual);
+            actual[i] = expected[j];
+            for (int32_t length = 0; length <= size; length++)
+            {
+                bool conflict = false;
+                int32_t first = -1;
+                for (int32_t k = 0; k < length; k++)
+                {
+                    if (k != 0 && actual[k - 1] >= actual[k]) conflict = true;
+                    if (first == -1 && actual[k] == expected[j]) first = k;
+                }
+
+                assert(zephyr_AgentReplay_ReceiptLog_OutOfOrder(actual, length) == conflict);
+                assert(zephyr_AgentReplay_ReceiptLog_First(actual, length, expected[j]) == first);
+                for (int32_t count = 0; count <= size; count++)
+                {
+                    int32_t prefix = length < count ? length : count;
+                    if (i != j && i < prefix) prefix = i;
+                    assert(zephyr_AgentReplay_ReceiptLog_Agreed(expected, count, actual, length) == prefix);
+                    assert(zephyr_AgentReplay_ReceiptLog_Agreed(actual, length, expected, count) == prefix);
+                }
+            }
+        }
+    }
+}
+
 static void check_buffers(uint32_t x, uint32_t y, uint32_t z)
 {
     // Leave canaries on both sides of the supplied destination and check the unused suffix.
@@ -585,6 +624,7 @@ int main(void)
     check_allowance();
     check_dispatch();
     check_leases();
+    check_replay();
     check_guard_pages();
     assert(zephyr_AgentAccounting_Charges_PerWorker(INT64_MIN, 1) == INT64_MIN);
     assert(zephyr_AgentAccounting_Charges_WindowStart(-1, 63) == INT64_MIN);
