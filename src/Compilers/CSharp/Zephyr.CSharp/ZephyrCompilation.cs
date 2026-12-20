@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
+using System.Reflection.PortableExecutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
@@ -116,13 +117,32 @@ public sealed class ZephyrCompilation
     private static ImmutableArray<MetadataReference> CreateReferences()
     {
         string runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
-        return Directory.EnumerateFiles(runtime, "*.dll")
-            .Where(path => Path.GetFileName(path) is "mscorlib.dll" or "netstandard.dll" or "System.dll" ||
-                Path.GetFileName(path).StartsWith("System.", StringComparison.Ordinal))
+        return FrameworkAssemblies(runtime)
             .Order(StringComparer.Ordinal)
             .Append(typeof(VerifiedAttribute).Assembly.Location)
             .Select(path => MetadataReference.CreateFromFile(path))
             .ToImmutableArray<MetadataReference>();
+    }
+
+    // On Windows the shared runtime also contains native DLLs with
+    // System.* names. Roslyn requires a managed metadata directory.
+    internal static IEnumerable<string> FrameworkAssemblies(string runtime) =>
+        Directory.EnumerateFiles(runtime, "*.dll")
+            .Where(path => Path.GetFileName(path) is "mscorlib.dll" or "netstandard.dll" or "System.dll" ||
+                Path.GetFileName(path).StartsWith("System.", StringComparison.Ordinal))
+            .Where(HasMetadata);
+
+    private static bool HasMetadata(string path)
+    {
+        try
+        {
+            using var image = new PEReader(File.OpenRead(path));
+            return image.HasMetadata;
+        }
+        catch (BadImageFormatException)
+        {
+            return false;
+        }
     }
 }
 

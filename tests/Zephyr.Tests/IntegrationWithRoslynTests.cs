@@ -14,6 +14,26 @@ namespace Zephyr.Tests;
 
 public sealed class IntegrationWithRoslynTests : VerificationTest
 {
+    [Fact]
+    public void RuntimeReferencesMustHaveManagedMetadata()
+    {
+        DirectoryInfo runtime = Directory.CreateTempSubdirectory("zephyr-runtime-");
+        try
+        {
+            string managed = Path.Combine(runtime.FullName, "System.Private.CoreLib.dll");
+            File.Copy(typeof(object).Assembly.Location, managed);
+            File.Copy(typeof(IntegrationWithRoslynTests).Assembly.Location, Path.Combine(runtime.FullName, "Application.dll"));
+            File.WriteAllBytes(Path.Combine(runtime.FullName, "System.IO.Compression.Native.dll"), [0x4d, 0x5a]);
+            Assert.Equal(managed, Assert.Single(ZephyrCompilation.FrameworkAssemblies(runtime.FullName)));
+            Assert.DoesNotContain(ZephyrCompilation.DefaultReferences,
+                reference => Path.GetFileName(reference.Display) == "System.IO.Compression.Native.dll");
+        }
+        finally
+        {
+            runtime.Delete(recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData("static void F() { Requires(false); }", "ZPH0001")]
     [InlineData("[Verified] int F() => 0;", "ZPH0002")]

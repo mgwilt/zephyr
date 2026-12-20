@@ -163,8 +163,11 @@ internal sealed partial class Prover : IDisposable
 
         // Decoded machine expressions contain bit slices, flags and spill
         // values. The direct bit-vector query is cheaper there.
+        // For an aggregate postcondition, the induction hypothesis and
+        // prefix equation can be sufficient even when each observed Sum
+        // or CountOf is treated as an otherwise unconstrained integer.
         if (!speculative && Layer is not ("arm64" or "x64" or "linux-entry") &&
-            kind is "ZPH2001" or "ZPH2002" or "ZPH2003" && _aggregateFacts.Count == 0 &&
+            (kind == "ZPH2001" || kind is "ZPH2002" or "ZPH2003" && _aggregateFacts.Count == 0) &&
             _quantifiedViews.Count == 0 && ProveLinear(assertion))
         {
             _discharged.Add(simplified);
