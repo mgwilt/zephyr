@@ -20,7 +20,7 @@ internal sealed partial class MethodVerifier
         X64Instruction[] code;
         try
         {
-            code = X64Instruction.Decode(bytes.AsSpan(), allowLoop: _sourceLoops.Count != 0);
+            code = X64Instruction.Decode(bytes.AsSpan(), allowLoop: _sourceLoops.Count != 0 || _hasBulkWrite);
         }
         catch (InvalidDataException error)
         {
@@ -42,12 +42,22 @@ internal sealed partial class MethodVerifier
                 Op.Return => new(op.Offset, Returns: true),
                 Op.Branch => new(op.Offset, Target: op.Target),
                 Op.BranchIf => new(op.Offset, Target: op.Target, Condition: op.Condition),
+                Op.Compare => new(op.Offset, WrittenSlot: NoWrite, Inputs: Slot(0) | Slot(1)),
+                Op.Store => new(op.Offset, WrittenSlot: NoWrite, Inputs: Slot(0) | Slot(1) | Slot(2)),
+                Op.Move => new(op.Offset, WrittenSlot: op.Destination, Inputs: Slot(op.Source)),
+                Op.ReadSlot => new(op.Offset, WrittenSlot: op.Destination, Inputs: Slot(StackSlot(op))),
+                Op.Immediate => new(op.Offset, WrittenSlot: op.Destination),
+                Op.WriteSlot => new(op.Offset, WrittenSlot: StackSlot(op), Inputs: Slot(op.Destination)),
+                Op.Load => new(op.Offset, WrittenSlot: 0, Inputs: Slot(1) | Slot(2)),
+                Op.Add or Op.Subtract or Op.Or => new(op.Offset, WrittenSlot: 0, Inputs: Slot(0) | Slot(1)),
                 _ => new(op.Offset)
             };
         }
 
         VerifyNative(controls, s_x64, (machine, pc) => ExecuteX64(machine, code[pc]), TestX64);
     }
+
+    private static int StackSlot(X64Instruction op) => RegisterAnalysis.X64Slot(op.Displacement);
 
     private void ExecuteX64(Machine machine, X64Instruction op)
     {
@@ -65,11 +75,10 @@ internal sealed partial class MethodVerifier
                 Write(op.Destination, Z.MkBV(op.Constant, width));
                 return;
             case Op.ReadSlot:
-                int slot = op.Displacement > 0 ? 31 + op.Displacement / 8 : 15 - op.Displacement / 8;
-                Write(op.Destination, Read(slot));
+                Write(op.Destination, Read(StackSlot(op)));
                 return;
             case Op.WriteSlot:
-                registers[15 - op.Displacement / 8] = registers[op.Destination];
+                registers[StackSlot(op)] = registers[op.Destination];
                 return;
             case Op.Load or Op.Store:
                 machine.HasScalarAccess = true;
@@ -209,7 +218,7 @@ internal sealed partial class MethodVerifier
             _prover.Prove(machine.State, Z.MkEq(index, Z.MkZeroExt(32, offset)), "ZPH5002",
                 $"The x64 index at byte offset {op.Offset} can have nonzero high bits.", _method.Location);
             BitVecExpr displacement = op.ByteIndex ? index : Z.MkBVMul(index, Z.MkBV(op.ElementWidth / 8, 64));
-            BitVecExpr? loaded = NativeAccess(machine.State, view, pointer, displacement, offset,
+            BitVecExpr? loaded = NativeAccess(machine, view, pointer, displacement, offset,
                 op.Offset, store, op.Signed, registers[0], op.ElementWidth);
             if (loaded != null)
             {

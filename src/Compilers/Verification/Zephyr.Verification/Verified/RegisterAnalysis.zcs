@@ -1,0 +1,28 @@
+using Zephyr;
+
+namespace Zephyr.Verification;
+
+internal static class RegisterAnalysis
+{
+    // The decoder has already rejected unaligned offsets, accesses to the
+    // return address and writes to the caller's incoming arguments.
+    [Total, Pure, NoAlloc]
+    internal static verified int X64Slot(int displacement)
+        requires displacement >= -128 && displacement <= 16 && displacement != 0 && (displacement & 7) == 0;
+        ensures result >= 16 && result < 34;
+        ensures (result >= 32) == (displacement > 0);
+        ensures displacement == (result >= 32 ? (result - 31) * 8 : (15 - result) * 8);
+        => displacement > 0 ? 31 + displacement / 8 : 15 - displacement / 8;
+
+    // The old value is needed when a read occurs before the first write.
+    // A read and a write in the same instruction still observe the old value.
+    [Total, Pure, NoAlloc]
+    internal static verified (ulong Inputs, ulong Writes) Observe(ulong inputs, ulong writes, ulong reads, int destination)
+        requires destination >= -1 && destination < 34;
+        ensures (result.Inputs & inputs) == inputs;
+        ensures (result.Inputs & ~inputs) == (reads & ~inputs & ~writes);
+        ensures (result.Writes & writes) == writes;
+        ensures destination == -1 ? result.Writes == writes :
+            (result.Writes & (1UL << destination)) != 0 && ((result.Writes ^ writes) & ~(1UL << destination)) == 0;
+        => (inputs | (reads & ~writes), destination < 0 ? writes : writes | (1UL << destination));
+}

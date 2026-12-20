@@ -155,16 +155,22 @@ internal sealed partial class MethodVerifier
 
     // Verify the actual byte address against the logical access, including
     // after register writes and on an arbitrary loop iteration.
-    private BitVecExpr? NativeAccess(State state, BufferView view, BitVecExpr pointer,
+    private BitVecExpr? NativeAccess(Machine machine, BufferView view, BitVecExpr pointer,
         BitVecExpr displacement, BitVecExpr offset, int byteOffset, bool store, bool signed, BitVecExpr data, uint width)
     {
+        State state = machine.State;
         if (width == view.Element.Width)
         {
-            CheckIndex(state, view, Value.Number(offset, Word.UInt32), _method.Location);
+            // A bulk step is checked against the complete transfer after
+            // its access pattern is known, including the enclosing bounds.
+            if (machine.Transfers == null)
+            {
+                CheckIndex(state, view, Value.Number(offset, Word.UInt32), _method.Location);
+            }
         }
         else
         {
-            if (view.Element.Width != 8 || width is not (16 or 32 or 64) || signed)
+            if (machine.Transfers != null || view.Element.Width != 8 || width is not (16 or 32 or 64) || signed)
             {
                 throw NativeFailure("Expected an unscaled word access to a byte span.");
             }
@@ -189,11 +195,21 @@ internal sealed partial class MethodVerifier
         if (store)
         {
             BitVecExpr bits = _numbers.Resize(data, false, view.Element.Width);
-            Write(state, view, offset, Value.Number(bits, view.Element), _method.Location);
+            if (machine.Transfers != null)
+            {
+                // The only admissible store is the final access. The loop
+                // verifier checks its entire footprint and commits it once.
+                machine.Transfers.Add(new(view, offset, true, bits));
+            }
+            else
+            {
+                Write(state, view, offset, Value.Number(bits, view.Element), _method.Location);
+            }
             return null;
         }
 
         BitVecExpr element = Read(state, view, offset);
+        machine.Transfers?.Add(new(view, offset, false, element));
         return _numbers.Resize(signed ? _numbers.Resize(element, true, 32) : element, false, 64);
     }
 

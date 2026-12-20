@@ -35,7 +35,9 @@ internal sealed partial class MethodVerifier
                 result == null ? Z.MkTrue() :
                 result.Value.Buffer is { } spanResult ? SameView(source.Result!.Value.Buffer!, spanResult) :
                 EqualValues(result.Value, source.Result!.Value))).ToArray());
-        _prover.Prove(state, matches, code, message, _method.Location, hint);
+        // Bulk writes compare two whole-memory updates at an arbitrary
+        // element. Congruence of reads at equal offsets often suffices.
+        _prover.Prove(state, matches, code, message, _method.Location, hint, preferLinear: _hasBulkWrite);
         _prover.Untrack("$source");
         _prover.Untrack("$" + _prover.Layer);
         _prover.ClearMemoryComparisons();

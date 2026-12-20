@@ -13,7 +13,7 @@ internal sealed partial class MethodVerifier
     private sealed record NativeLayout(int Capacity, int[] Arguments, int[] LiveSlots, int SecondResult);
 
     private readonly record struct NativeControl(int Offset, bool Returns = false,
-        int? Target = null, int? Condition = null);
+        int? Target = null, int? Condition = null, int WrittenSlot = NotScalar, ulong Inputs = 0);
 
     private sealed class Machine(State state, BitVecExpr[] registers)
     {
@@ -27,6 +27,7 @@ internal sealed partial class MethodVerifier
         public Reduction? Reduced { get; set; }
         public ByteSearch? Search { get; set; }
         public List<VectorAccess>? VectorAccesses { get; set; }
+        public List<ElementTransfer>? Transfers { get; init; }
 
         public Machine Fork(int pc, BoolExpr condition) => new(State.Fork(condition), [.. Registers])
         {
@@ -77,6 +78,12 @@ internal sealed partial class MethodVerifier
                 }
 
                 first = false;
+                if (_bulkLoops.TryGetValue(pc, out int branch))
+                {
+                    CheckBulkLoop(machine, instructions, branch, execute, test);
+                    continue;
+                }
+
                 if ((uint)pc >= instructions.Length)
                 {
                     throw NativeFailure("Execution falls off the end of the function.");

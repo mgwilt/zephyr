@@ -278,6 +278,90 @@ static void check_envelope(uint32_t x, uint32_t y, uint32_t revision)
     assert(zephyr_AgentEnvelope_Patch_Acknowledged(frame, size) == (fits ? request : 0));
 }
 
+static void check_stream(void)
+{
+    // Compare the whole backing store, including guard bytes before
+    // and after the active window. Vary source and destination offsets
+    // independently so an in-place append can overlap in either direction.
+    uint8_t actual[36], expected[36], original[36];
+    for (unsigned i = 0; i < sizeof original; i++) original[i] = (uint8_t)(i * 73 + 1);
+    assert(zephyr_AgentStream_ToolOutput_Consume(NULL, 0, 0) == 0);
+    assert(zephyr_AgentStream_ToolOutput_TryAppend(NULL, 0, 0, NULL, 0) == 0);
+    zephyr_AgentStream_ToolOutput_ReserveHeader(NULL, 0, 0);
+    zephyr_AgentStream_ToolOutput_Mask(NULL, 0, 0, 0);
+
+    for (int32_t n = 0; n <= 32; n++)
+    {
+        uint8_t *window = actual + 2;
+        for (int32_t k = 0; k <= n; k++)
+        {
+            memcpy(actual, original, sizeof actual);
+            memcpy(expected, original, sizeof expected);
+            memmove(expected + 2, expected + 2 + k, (size_t)(n - k));
+            memset(expected + 2 + n - k, 0, (size_t)k);
+            assert(zephyr_AgentStream_ToolOutput_Consume(window, n, k) == n - k);
+            assert(memcmp(actual, expected, sizeof actual) == 0);
+
+            memcpy(actual, original, sizeof actual);
+            memcpy(expected, original, sizeof expected);
+            memmove(expected + 2 + k, expected + 2, (size_t)(n - k));
+            memset(expected + 2, 0, (size_t)k);
+            zephyr_AgentStream_ToolOutput_ReserveHeader(window, n, k);
+            assert(memcmp(actual, expected, sizeof actual) == 0);
+
+            for (int32_t end = k; end <= n; end++)
+            {
+                memcpy(actual, original, sizeof actual);
+                memcpy(expected, original, sizeof expected);
+                memset(expected + 2 + k, '*', (size_t)(end - k));
+                zephyr_AgentStream_ToolOutput_Mask(window, n, k, end);
+                assert(memcmp(actual, expected, sizeof actual) == 0);
+            }
+
+            for (int32_t from = 0; from <= n; from++)
+            {
+                for (int32_t count = 0; count <= n - from; count++)
+                {
+                    memcpy(actual, original, sizeof actual);
+                    memcpy(expected, original, sizeof expected);
+                    bool fits = count <= n - k;
+                    if (fits) memmove(expected + 2 + k, expected + 2 + from, (size_t)count);
+                    int32_t used = zephyr_AgentStream_ToolOutput_TryAppend(window, n, k, window + from, count);
+                    assert(used == (fits ? k + count : -1));
+                    assert(memcmp(actual, expected, sizeof actual) == 0);
+                }
+            }
+        }
+    }
+}
+
+static void check_owner_moves(uint8_t *page, size_t size)
+{
+    const uint64_t original[] = { 0, 1, UINT32_MAX, UINT64_C(1) << 32, UINT64_C(1) << 63, UINT64_MAX };
+    const int32_t length = (int32_t)(sizeof original / sizeof *original);
+    uint64_t expected[sizeof original / sizeof *original];
+    zephyr_NativeBuffers_Records_MoveOwners(NULL, 0, 0, 0, 0);
+    // Test the table against both the lower and the upper guard page.
+    uint64_t *windows[] = { (uint64_t *)page, (uint64_t *)(page + size - sizeof original) };
+    for (int32_t count = 0; count <= length; count++)
+    {
+        for (int32_t from = 0; from <= length - count; from++)
+        {
+            for (int32_t to = 0; to <= length - count; to++)
+            {
+                memcpy(expected, original, sizeof original);
+                memmove(expected + to, expected + from, (size_t)count * sizeof *expected);
+                for (size_t i = 0; i < sizeof windows / sizeof *windows; i++)
+                {
+                    memcpy(windows[i], original, sizeof original);
+                    zephyr_NativeBuffers_Records_MoveOwners(windows[i], length, from, to, count);
+                    assert(memcmp(windows[i], expected, sizeof expected) == 0);
+                }
+            }
+        }
+    }
+}
+
 static void check_guard_pages(void)
 {
     // Give both buffers their own page, separated and surrounded by
@@ -317,6 +401,16 @@ static void check_guard_pages(void)
         assert(length == 0 || memcmp(input, output, (size_t)length) == 0);
         assert(zephyr_AgentBufferReview_Transcript_Mask(output, length, length) == length);
         zephyr_Buffers_Redaction_Clear(output, length, length);
+        assert(zephyr_AgentStream_ToolOutput_TryAppend(output, length, 0, input, length) == length);
+        assert(length == 0 || memcmp(input, output, (size_t)length) == 0);
+        if (length != 0)
+        {
+            assert(zephyr_AgentStream_ToolOutput_TryAppend(output, length, 1, input, length) == -1);
+            assert(memcmp(input, output, (size_t)length) == 0);
+        }
+        zephyr_AgentStream_ToolOutput_ReserveHeader(output, length, length / 2);
+        zephyr_AgentStream_ToolOutput_Mask(output, length, length / 2, length);
+        assert(zephyr_AgentStream_ToolOutput_Consume(output, length, length / 2) == length - length / 2);
     }
 
     uint32_t *end = (uint32_t *)(base + 4 * page);
@@ -330,6 +424,7 @@ static void check_guard_pages(void)
         assert(zephyr_AgentAccounting_Ledger_Usage(end - length, length) == (int64_t)length * UINT32_MAX);
         assert(zephyr_AgentAccounting_Ledger_Net((const int32_t *)(end - length), length) == -length);
     }
+    check_owner_moves(base + 3 * page, page);
     assert(munmap(base, 5 * page) == 0);
 }
 
@@ -625,6 +720,7 @@ int main(void)
     check_dispatch();
     check_leases();
     check_replay();
+    check_stream();
     check_guard_pages();
     assert(zephyr_AgentAccounting_Charges_PerWorker(INT64_MIN, 1) == INT64_MIN);
     assert(zephyr_AgentAccounting_Charges_WindowStart(-1, 63) == INT64_MIN);

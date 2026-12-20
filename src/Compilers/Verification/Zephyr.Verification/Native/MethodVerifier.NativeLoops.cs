@@ -21,13 +21,31 @@ internal sealed partial class MethodVerifier
         }
 
         SourceLoop[][] groups = SourceGuards();
-        var backwards = edges.Where(edge => edge.Target < edge.Pc).ToArray();
-        if (backwards.Length != groups.Length)
+        _bulkLoops.Clear();
+        var backwards = new List<(int Pc, int Target)>();
+        foreach (var edge in edges)
+        {
+            if (edge.Target >= edge.Pc)
+            {
+                continue;
+            }
+
+            if (IsBulkLoop(code, edge.Target, edge.Pc, edges))
+            {
+                _bulkLoops.Add(edge.Target, edge.Pc);
+            }
+            else
+            {
+                backwards.Add(edge);
+            }
+        }
+
+        if (backwards.Count != groups.Length)
         {
             throw NativeFailure("Expected one native backward branch per source loop.");
         }
 
-        var regions = new List<LoopRegion>(backwards.Length);
+        var regions = new List<LoopRegion>(backwards.Count);
         foreach (var back in backwards)
         {
             if (back.Target == 0 ||

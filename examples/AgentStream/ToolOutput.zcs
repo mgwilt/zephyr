@@ -1,0 +1,64 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentStream;
+
+public static class ToolOutput
+{
+    // Drop bytes that the host has already delivered. Leave no stale
+    // payload in the unused tail of this view.
+    [Total, NoAlloc]
+    public static verified int Consume(Span<byte> pending, int delivered)
+        requires delivered >= 0 && delivered <= pending.Length;
+        modifies pending;
+        ensures result == pending.Length - delivered;
+        ensures PrefixEquals(pending, old(pending[delivered..]));
+        ensures AllEqual(pending[result..], (byte)0);
+    {
+        int remaining = pending.Length - delivered;
+        pending[delivered..].CopyTo(pending);
+        pending[remaining..].Clear();
+        return remaining;
+    }
+
+    // Reserve space for a frame header while preserving the entire payload.
+    // The host passes a window containing payload followed by spare capacity.
+    [Total, NoAlloc]
+    public static verified void ReserveHeader(Span<byte> frame, int size)
+        requires size >= 0 && size <= frame.Length;
+        modifies frame;
+        ensures AllEqual(frame[..size], (byte)0);
+        ensures PrefixEquals(frame[size..], old(frame[..^size]));
+    {
+        frame[..^size].CopyTo(frame[size..]);
+        frame[..size].Clear();
+    }
+
+    // Stage a complete chunk or leave the entire window unchanged.
+    // The chunk may point into the window itself.
+    [Total, NoAlloc]
+    public static verified int TryAppend(Span<byte> window, int used, ReadOnlySpan<byte> chunk)
+        requires used >= 0 && used <= window.Length;
+        modifies window[used..];
+        ensures (result == -1) == (chunk.Length > window.Length - used);
+        ensures result == -1 || result == used + chunk.Length;
+        ensures PrefixEquals(window, old(window[..used]));
+        ensures result == -1 || PrefixEquals(window[used..result], old(chunk));
+        ensures result == -1 || UnchangedFrom(window, result);
+        ensures result != -1 || UnchangedFrom(window, 0);
+    {
+        bool copied = chunk.TryCopyTo(window[used..]);
+        return copied ? used + chunk.Length : -1;
+    }
+
+    // A host-selected byte interval must disappear from the outgoing frame.
+    [Total, NoAlloc]
+    public static verified void Mask(Span<byte> frame, int start, int end)
+        requires 0 <= start && start <= end && end <= frame.Length;
+        modifies frame[start..end];
+        ensures PrefixEquals(frame, old(frame[..start]));
+        ensures AllEqual(frame[start..end], (byte)'*');
+        ensures UnchangedFrom(frame, end);
+        => frame[start..end].Fill((byte)'*');
+}

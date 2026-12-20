@@ -1,0 +1,67 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentStream.ToolOutput.Consume(System.Span<byte>, int)",
+      "signature": "public static int AgentStream.ToolOutput.Consume(System.Span<byte> pending, int delivered)",
+      "contracts": [
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(delivered >= 0 && delivered <= pending.Length)",
+        "global::Zephyr.Contract.Modifies(pending)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == pending.Length - delivered)",
+        "global::Zephyr.Contract.Ensures(PrefixEquals(pending, global::Zephyr.Contract.Old(pending[delivered..])))",
+        "global::Zephyr.Contract.Ensures(AllEqual(pending[global::Zephyr.Contract.Result<int>()..], (byte)0))"
+      ],
+      "contractHash": "465dd9d8516af608fbc715d833d09add0ef632b7aae0e788decd6d7dca75ac3b"
+    },
+    {
+      "method": "AgentStream.ToolOutput.Mask(System.Span<byte>, int, int)",
+      "signature": "public static void AgentStream.ToolOutput.Mask(System.Span<byte> frame, int start, int end)",
+      "contracts": [
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(0 <= start && start <= end && end <= frame.Length)",
+        "global::Zephyr.Contract.Modifies(frame[start..end])",
+        "global::Zephyr.Contract.Ensures(PrefixEquals(frame, global::Zephyr.Contract.Old(frame[..start])))",
+        "global::Zephyr.Contract.Ensures(AllEqual(frame[start..end], (byte)'*'))",
+        "global::Zephyr.Contract.Ensures(UnchangedFrom(frame, end))"
+      ],
+      "contractHash": "66e1263fcac728b1f5f7dd54786b3942a2c967aeaba334987ff43fb208b8a4da"
+    },
+    {
+      "method": "AgentStream.ToolOutput.ReserveHeader(System.Span<byte>, int)",
+      "signature": "public static void AgentStream.ToolOutput.ReserveHeader(System.Span<byte> frame, int size)",
+      "contracts": [
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(size >= 0 && size <= frame.Length)",
+        "global::Zephyr.Contract.Modifies(frame)",
+        "global::Zephyr.Contract.Ensures(AllEqual(frame[..size], (byte)0))",
+        "global::Zephyr.Contract.Ensures(PrefixEquals(frame[size..], global::Zephyr.Contract.Old(frame[..^size])))"
+      ],
+      "contractHash": "f9d89163cada2ab995f247bcefa1ba204394c551ac0fda5b5d89a745a56fb3c1"
+    },
+    {
+      "method": "AgentStream.ToolOutput.TryAppend(System.Span<byte>, int, System.ReadOnlySpan<byte>)",
+      "signature": "public static int AgentStream.ToolOutput.TryAppend(System.Span<byte> window, int used, System.ReadOnlySpan<byte> chunk)",
+      "contracts": [
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(used >= 0 && used <= window.Length)",
+        "global::Zephyr.Contract.Modifies(window[used..])",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<int>() == -1) == (chunk.Length > window.Length - used))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == -1 || global::Zephyr.Contract.Result<int>() == used + chunk.Length)",
+        "global::Zephyr.Contract.Ensures(PrefixEquals(window, global::Zephyr.Contract.Old(window[..used])))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == -1 || PrefixEquals(window[used..global::Zephyr.Contract.Result<int>()], global::Zephyr.Contract.Old(chunk)))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == -1 || UnchangedFrom(window, global::Zephyr.Contract.Result<int>()))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() != -1 || UnchangedFrom(window, 0))"
+      ],
+      "contractHash": "8ba731b6fadb67357319cc05c3e965ad32988cc6b08eb6153a2b8de1370c1ef1"
+    }
+  ]
+}

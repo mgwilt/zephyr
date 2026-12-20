@@ -20,7 +20,7 @@ internal sealed partial class MethodVerifier
         Arm64Instruction[] instructions;
         try
         {
-            instructions = Arm64Instruction.DecodeBody(words.AsSpan(), allowLoop: _sourceLoops.Count != 0);
+            instructions = Arm64Instruction.DecodeBody(words.AsSpan(), allowLoop: _sourceLoops.Count != 0 || _hasBulkWrite);
         }
         catch (InvalidDataException error)
         {
@@ -36,6 +36,13 @@ internal sealed partial class MethodVerifier
                 Return => new(i * 4, Returns: true),
                 Branch => new(i * 4, Target: i + op.Displacement),
                 BranchConditional => new(i * 4, Target: i + op.Displacement, Condition: op.Test),
+                Compare => new(i * 4, WrittenSlot: NoWrite, Inputs: Slot(op.Left) | Slot(op.Right)),
+                CompareImmediate => new(i * 4, WrittenSlot: NoWrite, Inputs: Slot(op.Left)),
+                Store => new(i * 4, WrittenSlot: NoWrite, Inputs: Slot(op.Left) | Slot(op.Right) | Slot(op.Destination)),
+                Load or LoadSigned or Add or Subtract or Or =>
+                    new(i * 4, WrittenSlot: op.Destination == 31 ? NoWrite : op.Destination, Inputs: Slot(op.Left) | Slot(op.Right)),
+                AddImmediate or SubtractImmediate => new(i * 4, WrittenSlot: op.Destination, Inputs: Slot(op.Left)),
+                MoveZero => new(i * 4, WrittenSlot: op.Destination == 31 ? NoWrite : op.Destination),
                 _ => new(i * 4)
             };
         }
@@ -58,7 +65,7 @@ internal sealed partial class MethodVerifier
         // UXTW uses only the low 32 bits. S selects the scale.
         BitVecExpr displacement = Z.MkBVSHL(Z.MkZeroExt(32, offset),
             Z.MkBV(instruction.ByteIndex ? 0u : instruction.Bits >> 30, 64));
-        BitVecExpr? loaded = NativeAccess(machine.State, view, Register(instruction.Left),
+        BitVecExpr? loaded = NativeAccess(machine, view, Register(instruction.Left),
             displacement, offset, (machine.Pc - 1) * 4, instruction.Operation == Store, instruction.Operation == LoadSigned,
             Register(instruction.Destination), instruction.ElementWidth);
         if (loaded != null && instruction.Destination != 31)

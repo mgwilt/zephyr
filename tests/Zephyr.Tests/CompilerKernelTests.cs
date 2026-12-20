@@ -109,6 +109,7 @@ public sealed class CompilerKernelTests
         {
             int displacement = RegisterRules.X64Displacement(slot);
             Assert.Equal(slot, RegisterRules.X64Slot(displacement));
+            Assert.Equal(slot, RegisterAnalysis.X64Slot(displacement));
             Assert.True(DecoderRules.IsStackAccess(displacement, store: false));
             Assert.Equal(slot < 32, DecoderRules.IsStackAccess(displacement, store: true));
         }
@@ -117,6 +118,25 @@ public sealed class CompilerKernelTests
         {
             Assert.False(DecoderRules.IsStackAccess(offset, store: false));
             Assert.False(DecoderRules.IsStackAccess(offset, store: true));
+        }
+    }
+
+    [Fact]
+    public void LoopAnalysisUsesTheOldValueBeforeWritingTheSameSlot()
+    {
+        for (int source = 0; source < 34; source++)
+        {
+            for (int destination = -1; destination < 34; destination++)
+            {
+                ulong input = 1UL << source;
+                ulong output = destination == -1 ? 0 : 1UL << destination;
+                var first = RegisterAnalysis.Observe(0, 0, input, destination);
+                Assert.Equal((input, output), first);
+                // A later read of the value just defined does not depend
+                // on the register contents at the start of the iteration.
+                var second = RegisterAnalysis.Observe(first.Inputs, first.Writes, output, source);
+                Assert.Equal((input, output | input), second);
+            }
         }
     }
 

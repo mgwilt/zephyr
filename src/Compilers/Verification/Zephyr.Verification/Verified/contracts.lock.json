@@ -100,6 +100,37 @@
         "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(ulong Value, int Next)>().Next == -1 || global::Zephyr.Contract.Result<(ulong Value, int Next)>().Value == ((ulong)bytes[position] | (ulong)bytes[position + 1] << 8 | (ulong)bytes[position + 2] << 16 | (ulong)bytes[position + 3] << 24 | (ulong)bytes[position + 4] << 32 | (ulong)bytes[position + 5] << 40 | (ulong)bytes[position + 6] << 48 | (ulong)bytes[position + 7] << 56))"
       ],
       "contractHash": "a8820a5055392602e7983402bfa7bc379a1af3152e7463533a5c7fae4d2e5460"
+    },
+    {
+      "method": "Zephyr.Verification.RegisterAnalysis.Observe(ulong, ulong, ulong, int)",
+      "signature": "internal static (ulong Inputs, ulong Writes) Zephyr.Verification.RegisterAnalysis.Observe(ulong inputs, ulong writes, ulong reads, int destination)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(destination >= -1 && destination < 34)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<(ulong Inputs, ulong Writes)>().Inputs & inputs) == inputs)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<(ulong Inputs, ulong Writes)>().Inputs & ~inputs) == (reads & ~inputs & ~writes))",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<(ulong Inputs, ulong Writes)>().Writes & writes) == writes)",
+        "global::Zephyr.Contract.Ensures(destination == -1 ? global::Zephyr.Contract.Result<(ulong Inputs, ulong Writes)>().Writes == writes : (global::Zephyr.Contract.Result<(ulong Inputs, ulong Writes)>().Writes & (1UL << destination)) != 0 && ((global::Zephyr.Contract.Result<(ulong Inputs, ulong Writes)>().Writes ^ writes) & ~(1UL << destination)) == 0)"
+      ],
+      "contractHash": "62b647883d1e8fa685234535fad3002463f169f4d07bc12ef54d399d98a1db65"
+    },
+    {
+      "method": "Zephyr.Verification.RegisterAnalysis.X64Slot(int)",
+      "signature": "internal static int Zephyr.Verification.RegisterAnalysis.X64Slot(int displacement)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(displacement >= -128 && displacement <= 16 && displacement != 0 && (displacement & 7) == 0)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() >= 16 && global::Zephyr.Contract.Result<int>() < 34)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<int>() >= 32) == (displacement > 0))",
+        "global::Zephyr.Contract.Ensures(displacement == (global::Zephyr.Contract.Result<int>() >= 32 ? (global::Zephyr.Contract.Result<int>() - 31) * 8 : (15 - global::Zephyr.Contract.Result<int>()) * 8))"
+      ],
+      "contractHash": "51af9dcba152cd007b85d689682e3d333ae5656c1ea22ebfa0b1a26e8494d37b"
     }
   ]
 }

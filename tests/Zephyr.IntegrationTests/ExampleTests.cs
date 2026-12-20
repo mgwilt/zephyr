@@ -21,11 +21,12 @@ public sealed class ExampleTests : CliFixture
     [InlineData("AgentProofs", 2, true)]
     [InlineData("AgentQuotas", 1, true)]
     [InlineData("AgentReplay", 3, true)]
+    [InlineData("AgentStream", 4, true)]
     [InlineData("AgentPermissions", 2, true)]
     [InlineData("AgentLemmas", 3, true)]
     [InlineData("AgentLeases/Policy", 8, true)]
     [InlineData("AgentRules", 4, true)]
-    [InlineData("NativeBuffers", 4, true)]
+    [InlineData("NativeBuffers", 5, true)]
     [InlineData("NativeTuples", 1, true)]
     [InlineData("ServiceKernels", 7, true)]
     [InlineData("Buffers", 18, false)]
@@ -74,6 +75,35 @@ public sealed class ExampleTests : CliFixture
         File.WriteAllText(patch, original);
         await Run(0, ["verify", patch, .. options, "--evidence", FilePath("proof.json"),
             "--certificate", FilePath("certificate.json")]);
+    }
+
+    [Fact]
+    public async Task ReservingSpaceMustMoveThePayloadBeforeClearingItsHeader()
+    {
+        string source = File.ReadAllText(Example("AgentStream/ToolOutput.zcs"));
+        const string copy = "frame[..^size].CopyTo(frame[size..]);";
+        const string clear = "frame[..size].Clear();";
+        string file = FilePath("ToolOutput.zcs");
+        File.WriteAllText(file, source.Replace(clear, "", StringComparison.Ordinal)
+            .Replace(copy, clear + Environment.NewLine + copy, StringComparison.Ordinal));
+        string[] options = ["--all", "--checked", "--lock", Example("AgentStream/contracts.lock.json")];
+        Execution broken = await Run(1, ["verify", file, .. options, "--il", "--format", "agent"]);
+        JsonElement issue = Assert.Single(broken.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2001", issue.GetProperty("code").GetString());
+        JsonElement witness = issue.GetProperty("counterexample");
+        Assert.Equal("2", witness.GetProperty("frame.Length").GetString());
+        Assert.Equal("1", witness.GetProperty("size").GetString());
+        Assert.Equal("0", witness.GetProperty("$index").GetString());
+        Assert.Equal("0", witness.GetProperty("$left").GetString());
+        Assert.NotEqual("0", witness.GetProperty("$right").GetString());
+        Assert.Equal(witness.GetProperty("frame[0]").GetString(), witness.GetProperty("$right").GetString());
+
+        File.WriteAllText(file, source);
+        string output = FilePath("stream.o");
+        string[] proof = [file, .. options, "--target", "linux-x64", "--evidence", FilePath("stream.proof.json"),
+            "--certificate", FilePath("stream.cert.json"), "--bindings", FilePath("Stream.g.cs")];
+        await Run(0, ["native", .. proof, "-o", output]);
+        await Run(0, ["replay", .. proof, "--binary", output]);
     }
 
     [Fact]

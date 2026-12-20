@@ -1,5 +1,6 @@
 using System;
 using Zephyr;
+using static Zephyr.Contract;
 
 namespace NativeBuffers;
 
@@ -24,4 +25,16 @@ public static class Records
         owners[row] = next;
         return previous;
     }
+
+    // Move a run of owner IDs within the same table. The rows may overlap
+    // in either direction. Only the destination can change.
+    [Total, NoAlloc]
+    public static verified void MoveOwners(Span<ulong> owners, int from, int to, int count)
+        requires from >= 0 && from <= owners.Length && to >= 0 && to <= owners.Length;
+        requires count >= 0 && count <= owners.Length - from && count <= owners.Length - to;
+        modifies owners.Slice(to, count);
+        ensures PrefixEquals(owners, old(owners[..to]));
+        ensures PrefixEquals(owners[to..], old(owners.Slice(from, count)));
+        ensures UnchangedFrom(owners, checked(to + count));
+        => owners.Slice(from, count).CopyTo(owners[to..]);
 }

@@ -30,6 +30,8 @@ internal static class Program
             throw new InvalidOperationException("Expected the generated platform guard.");
         }
 
+        CheckReconnectedStream();
+
         Span<byte> frame = stackalloc byte[18];
         frame[16] = 42;
         frame[17] = 43;
@@ -203,6 +205,12 @@ internal static class Program
         ulong[] owners = [ulong.MaxValue, 1];
         Check(NativeBuffers_Records_ReplaceOwner(owners, 0, 42) == ulong.MaxValue);
         Check(owners is [42, 1]);
+        ulong[] table = [ulong.MaxValue, 1, 2, 3];
+        NativeBuffers_Records_MoveOwners(table, 0, 1, 3);
+        Check(table is [ulong.MaxValue, ulong.MaxValue, 1, 2]);
+        NativeBuffers_Records_MoveOwners(table, 1, 0, 3);
+        Reject(() => NativeBuffers_Records_MoveOwners(table, 1, 0, int.MaxValue));
+        Check(table is [ulong.MaxValue, 1, 2, 2]);
 
         char[] labels = ['a', 'λ'];
         Check(NativeClient_Channels_Update(labels, "route/文", '文') == 'a');
@@ -221,6 +229,40 @@ internal static class Program
         {
             throw new InvalidOperationException("The native kernel returned an unexpected result.");
         }
+    }
+
+    private static void CheckReconnectedStream()
+    {
+        // The remote receipts confirm the first two messages. Remove
+        // only their bytes and stage the last message for review.
+        ReadOnlySpan<ulong> expected = [10, 11, 12];
+        ReadOnlySpan<ulong> recorded = [10, 11];
+        Check(!AgentReplay_ReceiptLog_OutOfOrder(recorded));
+        Check(AgentReplay_ReceiptLog_OutOfOrder([10, 11, 11]));
+        Check(AgentReplay_ReceiptLog_Agreed(expected, recorded) == recorded.Length);
+        Check(AgentReplay_ReceiptLog_First(recorded, 12) == -1);
+
+        byte[] buffer = "okoktoken:ABC"u8.ToArray();
+        int pending = AgentStream_ToolOutput_Consume(buffer, 4);
+        Check(pending == 9 && buffer.AsSpan().SequenceEqual("token:ABC\0\0\0\0"u8));
+        AgentStream_ToolOutput_Mask(buffer.AsSpan(0, pending), 6, 9);
+        AgentStream_ToolOutput_ReserveHeader(buffer, 2);
+        Check(buffer.AsSpan().SequenceEqual("\0\0token:***\0\0"u8));
+        Check(AgentStream_ToolOutput_TryAppend(buffer, pending + 2, "end"u8) == -1);
+        Check(buffer.AsSpan().SequenceEqual("\0\0token:***\0\0"u8));
+        Check(AgentStream_ToolOutput_TryAppend(buffer, pending + 2, "\r\n"u8) == buffer.Length);
+        Check(buffer.AsSpan().SequenceEqual("\0\0token:***\r\n"u8));
+
+        // Chunk aliases the destination. The append must use the original
+        // bytes even though the output begins inside the chunk.
+        Check(AgentStream_ToolOutput_TryAppend(buffer, 3, buffer.AsSpan(2, 5)) == 8);
+        Check(buffer.AsSpan(3, 5).SequenceEqual("token"u8));
+        byte[] before = [.. buffer];
+        Reject(() => AgentStream_ToolOutput_Consume(buffer, -1));
+        Reject(() => AgentStream_ToolOutput_ReserveHeader(buffer, buffer.Length + 1));
+        Reject(() => AgentStream_ToolOutput_Mask(buffer, 2, 1));
+        Reject(() => AgentStream_ToolOutput_TryAppend(buffer, -1, buffer));
+        Check(buffer.AsSpan().SequenceEqual(before));
     }
 
     private static void Reject(Action proposal)

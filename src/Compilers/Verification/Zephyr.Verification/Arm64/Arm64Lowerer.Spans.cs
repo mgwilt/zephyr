@@ -104,6 +104,12 @@ internal sealed partial class Arm64Lowerer
     // then address the original pointer with the absolute element index.
     private void SpanCall(SpanMember member)
     {
+        if (member.Name is "CopyTo" or "TryCopyTo" or "Fill" or "Clear")
+        {
+            BulkSpanCall(member);
+            return;
+        }
+
         int count = member.Name == "Slice" && member.Count == 2 ? PopSlot(out _) : -1;
         int index = member.Name is "get_Item" or "Slice" ? PopSlot(out _) : -1;
         StackSlot span = Take();

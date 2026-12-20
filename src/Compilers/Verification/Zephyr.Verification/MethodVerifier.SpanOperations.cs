@@ -37,6 +37,7 @@ internal sealed partial class MethodVerifier
                 "Use a separate statement, local initializer, return or if condition for a mutating span operation.");
         }
 
+        _hasBulkWrite = true;
         Location location = call.Syntax.GetLocation();
         switch (call.TargetMethod.Name)
         {

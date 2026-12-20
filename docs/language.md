@@ -441,6 +441,8 @@ The [transcript queue](../examples/Buffers/TranscriptQueue.zcs) compacts overlap
 * [CopyTo](https://learn.microsoft.com/en-us/dotnet/api/system.span-1.copyto?view=net-10.0) requires enough space. The copied prefix equals the original source, even if the destination starts inside it. The suffix keeps its previous contents.
 * [TryCopyTo](https://learn.microsoft.com/en-us/dotnet/api/system.readonlyspan-1.trycopyto?view=net-10.0) returns `false` without writing anything when the destination is short. Otherwise it has the same effect as `CopyTo`. Use it directly in an `if`, local declaration, assignment to a variable, return or standalone statement. Keep mutations out of conditional subexpressions and specifications.
 
+These operations work on [native spans](native.md#overlapping-span-operations) as well. See the [resumable output stream](../examples/AgentStream) for overlapping views, both directions of traversal and a short-buffer fallback. The [owner table](../examples/NativeBuffers/Records.zcs) moves 64-bit values within one span using element offsets.
+
 ### Binary fields
 
 Use [`System.Buffers.Binary.BinaryPrimitives`](https://learn.microsoft.com/en-us/dotnet/api/system.buffers.binary.binaryprimitives?view=net-10.0) to encode or decode signed and unsigned 16-, 32- and 64-bit integers in either byte order. The [agent patch example](../examples/AgentEnvelope) checks a length, a revision and a request ID at different offsets.

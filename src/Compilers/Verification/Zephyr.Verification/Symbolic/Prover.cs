@@ -76,7 +76,7 @@ internal sealed partial class Prover : IDisposable
     }
 
     public void Prove(State state, BoolExpr property, string code, string message, Location location,
-        string? hint = null, Location? related = null)
+        string? hint = null, Location? related = null, bool preferLinear = false)
     {
         // A universally quantified goal can be checked at an arbitrary fresh index.
         // Instantiating the hypotheses at just that index weakens the premises. This
@@ -116,7 +116,8 @@ internal sealed partial class Prover : IDisposable
             throw new VerificationFailure(code, message, location, hint, example, related);
         }
 
-        if (Check(query, code, message, location, out Dictionary<string, string>? witness, goal: goal) == Status.SATISFIABLE)
+        if (Check(query, code, message, location, out Dictionary<string, string>? witness, goal: goal,
+            preferLinear: preferLinear) == Status.SATISFIABLE)
         {
             throw new VerificationFailure(code, message, location, hint, witness, related);
         }
@@ -143,7 +144,7 @@ internal sealed partial class Prover : IDisposable
     }
 
     private Status Check(BoolExpr assertion, string kind, string message, Location location,
-        out Dictionary<string, string>? witness, bool speculative = false, IndexedGoal? goal = null)
+        out Dictionary<string, string>? witness, bool speculative = false, IndexedGoal? goal = null, bool preferLinear = false)
     {
         witness = null;
         _cancellation.ThrowIfCancellationRequested();
@@ -162,7 +163,8 @@ internal sealed partial class Prover : IDisposable
         }
 
         // Decoded machine expressions contain bit slices, flags and spill
-        // values. The direct bit-vector query is cheaper there.
+        // values. The direct bit-vector query is cheaper there, except
+        // for ordering element addresses in a variable-length transfer.
         // For an aggregate postcondition, the induction hypothesis and
         // prefix equation can be sufficient even when each observed Sum
         // or CountOf is treated as an otherwise unconstrained integer.
@@ -171,10 +173,11 @@ internal sealed partial class Prover : IDisposable
         // establish a shifted copy even when the two slices overlap.
         bool indexed = goal != null && kind == "ZPH2001" && _loopIndices.Count == 0;
         bool bounds = kind is "ZPH2005" or "ZPH2011" && _loopIndices.Count == 0 && _aggregateFacts.Count == 0;
-        if (Layer is not ("arm64" or "x64" or "linux-entry") &&
-            (indexed || bounds || !speculative && _quantifiedViews.Count == 0 &&
-                (kind == "ZPH2001" || kind is "ZPH2002" or "ZPH2003" && _aggregateFacts.Count == 0)) &&
-            ProveLinear(indexed || bounds ? simplified : assertion))
+        bool scalar = !speculative && _quantifiedViews.Count == 0 &&
+            (kind == "ZPH2001" || kind is "ZPH2002" or "ZPH2003" && _aggregateFacts.Count == 0);
+        bool managed = Layer is not ("arm64" or "x64" or "linux-entry");
+        if ((preferLinear || managed && (indexed || bounds || scalar)) &&
+            ProveLinear(preferLinear || indexed || bounds ? simplified : assertion))
         {
             _discharged.Add(simplified);
             Obligations.Add(new ProofObligation(kind, message, Map(location), "unsat", query, Layer));

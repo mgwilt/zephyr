@@ -167,8 +167,9 @@ internal sealed record ProofArchive(
                 }
             }
 
-            foreach (ProofObligation obligation in fresh.Obligations)
+            for (int i = 0; i < fresh.Obligations.Length; i++)
             {
+                ProofObligation obligation = fresh.Obligations[i];
                 token.ThrowIfCancellationRequested();
                 using Solver solver = context.MkSolver();
                 solver.Parameters = parameters;
@@ -181,7 +182,8 @@ internal sealed record ProofArchive(
                 if (actual != expected)
                 {
                     string reason = actual == Status.UNKNOWN ? solver.ReasonUnknown : actual.ToString();
-                    return Reject($"Fresh solver replay failed for {fresh.Method} at line {obligation.Location.Line} ({obligation.Kind}, {reason}).");
+                    return Reject($"Fresh solver replay failed for obligation {i + 1} of {fresh.Method} at line " +
+                        $"{obligation.Location.Line} ({obligation.Layer}, {obligation.Kind}, {reason}). {obligation.Description}");
                 }
             }
         }
