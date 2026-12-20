@@ -76,6 +76,49 @@ public sealed class SelfVerificationTests : CliFixture
     }
 
     [Fact]
+    public async Task ComparesAnUnalignedOperandStoreWithFourIndividualWrites()
+    {
+        // Like PatchX64, but leave the order of the four bytes unspecified.
+        // Comparison must catch a byte swap even when both bodies verify.
+        const string source = """
+            using System;
+            using System.Buffers.Binary;
+            using Zephyr;
+            static class Encoder
+            {
+                [Total, NoAlloc]
+                internal static verified void Write(Span<byte> code, int site, int value)
+                    requires site >= 0 && site <= code.Length - 4;
+                    modifies code.Slice(site, 4);
+                {
+                    BinaryPrimitives.WriteInt32LittleEndian(code[site..], value);
+                }
+            }
+            """;
+        string original = FilePath("Original.zcs");
+        string candidate = FilePath("Candidate.zcs");
+        File.WriteAllText(original, source.Replace("BinaryPrimitives.WriteInt32LittleEndian(code[site..], value);", """
+                code[site] = unchecked((byte)value);
+                code[site + 1] = unchecked((byte)(value >> 8));
+                code[site + 2] = unchecked((byte)(value >> 16));
+                code[site + 3] = unchecked((byte)(value >> 24));
+            """, StringComparison.Ordinal));
+        File.WriteAllText(candidate, source);
+        await Run(0, "compare", original, candidate, "--all");
+
+        File.WriteAllText(candidate, source.Replace("LittleEndian", "BigEndian", StringComparison.Ordinal));
+        await Run(0, "verify", candidate, "--all", "--il");
+        Execution swapped = await Run(1, "compare", original, candidate, "--all", "--json");
+        JsonElement error = Assert.Single(swapped.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH4002", error.GetProperty("code").GetString());
+        JsonElement witness = error.GetProperty("counterexample");
+        Assert.Equal("code", witness.GetProperty("$buffer").GetString());
+        int site = int.Parse(witness.GetProperty("site").GetString()!);
+        Assert.InRange(int.Parse(witness.GetProperty("$index").GetString()!), site, site + 3);
+        Assert.NotEqual(witness.GetProperty("$sourceElement").GetString(), witness.GetProperty("$cilElement").GetString());
+    }
+
+    [Fact]
     public void WatchReplacementReturnsTheFirstUnassignedOrTrueLiteral()
     {
         int[] values = [0, -1, 1, 0];

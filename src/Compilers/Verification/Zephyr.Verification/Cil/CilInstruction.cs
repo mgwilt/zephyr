@@ -1,5 +1,4 @@
 using System;
-using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Reflection.Metadata;
@@ -109,7 +108,7 @@ internal readonly record struct CilInstruction(int Offset, ILOpCode Code, long O
                     Ldc_i4_s => (sbyte)ReadByte(),
                     Ldc_i4 => ReadInt32(),
                     _ when HasToken(code) => ReadInt32(),
-                    Ldc_i8 => (long)(uint)ReadInt32() | ((long)ReadInt32() << 32),
+                    Ldc_i8 => ReadInt64(),
                     >= Ldarg_0 and <= Stloc_3 or >= Ldc_i4_m1 and <= Ldc_i4_8 or
                     Ldnull or Ldlen or >= Ldelem_i1 and <= Ldelem_i8 or >= Stelem_i1 and <= Stelem_i8 or
                     >= Ldind_i1 and <= Ldind_i8 or >= Stind_i1 and <= Stind_i8 or
@@ -161,14 +160,26 @@ internal readonly record struct CilInstruction(int Offset, ILOpCode Code, long O
 
         int ReadInt32()
         {
-            if (body.Bytes.Length - position < 4)
+            (uint value, int next) = OperandReader.Read32(body.Bytes.AsSpan(), position);
+            if (next == -1)
             {
                 throw new BadImageFormatException("Truncated CIL operand.");
             }
 
-            int value = BinaryPrimitives.ReadInt32LittleEndian(body.Bytes.AsSpan(position, 4));
-            position += 4;
-            return value;
+            position = next;
+            return unchecked((int)value);
+        }
+
+        long ReadInt64()
+        {
+            (ulong value, int next) = OperandReader.Read64(body.Bytes.AsSpan(), position);
+            if (next == -1)
+            {
+                throw new BadImageFormatException("Truncated CIL operand.");
+            }
+
+            position = next;
+            return unchecked((long)value);
         }
     }
 }

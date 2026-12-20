@@ -204,18 +204,13 @@ internal sealed partial class MethodVerifier
     {
         if (store)
         {
-            BufferView word = view with { Offset = view.Relative(offset), Length = Z.MkBV(width / 8, 32) };
-            RequireWritable(state, word, _method.Location);
-            BitVecExpr address = Z.MkBVConst(FreshName("store"), 64);
-            BitVecExpr index = Z.MkBVSub(address, word.Address);
-            BitVecExpr value = Z.MkExtract(7, 0, data);
-            for (uint i = 1; i < width / 8; i++)
+            var bytes = new BitVecExpr[width / 8];
+            for (uint i = 0; i < width / 8; i++)
             {
-                BitVecExpr cell = Z.MkExtract(i * 8 + 7, i * 8, data);
-                value = (BitVecExpr)Z.MkITE(Z.MkEq(index, Z.MkBV(i, 64)), cell, value);
+                bytes[i] = Z.MkExtract(i * 8 + 7, i * 8, data);
             }
 
-            ReplaceRegion(state, word, Z.MkLambda([address], value));
+            WriteBytes(state, view with { Offset = view.Relative(offset) }, bytes, _method.Location);
             return null;
         }
 

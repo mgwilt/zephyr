@@ -1,5 +1,4 @@
 using System;
-using System.Buffers.Binary;
 using System.Collections.Immutable;
 
 namespace Zephyr.Native.Arm64;
@@ -8,12 +7,8 @@ internal sealed record Arm64Function(string Symbol, string Prototype, ImmutableA
 {
     internal byte[] GetBytes()
     {
-        byte[] data = new byte[Words.Length * sizeof(uint)];
-        for (int i = 0; i < Words.Length; i++)
-        {
-            BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(i * sizeof(uint)), Words[i]);
-        }
-
+        byte[] data = new byte[checked(Words.Length * sizeof(uint))];
+        InstructionWriter.WriteArm64(Words.AsSpan(), data);
         return data;
     }
 }

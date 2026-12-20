@@ -1,5 +1,4 @@
 using System;
-using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using static Zephyr.Verification.X64Operation;
@@ -67,21 +66,33 @@ internal readonly partial record struct X64Instruction(
             return _code[Position++];
         }
 
-        private uint ReadWord()
+        private uint ReadUInt32()
         {
-            if (_code.Length - Position < 4)
+            (uint value, int next) = OperandReader.Read32(_code, Position);
+            if (next == -1)
             {
                 throw new InvalidDataException("Truncated x64 immediate.");
             }
 
-            uint value = BinaryPrimitives.ReadUInt32LittleEndian(_code[Position..]);
-            Position += 4;
+            Position = next;
+            return value;
+        }
+
+        private ulong ReadUInt64()
+        {
+            (ulong value, int next) = OperandReader.Read64(_code, Position);
+            if (next == -1)
+            {
+                throw new InvalidDataException("Truncated x64 immediate.");
+            }
+
+            Position = next;
             return value;
         }
 
         private int Target()
         {
-            int distance = unchecked((int)ReadWord());
+            int distance = unchecked((int)ReadUInt32());
             int target = DecoderRules.RelativeTarget(Position, distance, _code.Length);
             if (target == -1)
             {
@@ -162,12 +173,17 @@ internal readonly partial record struct X64Instruction(
             if (op is >= 0xb8 and <= 0xbf && highReg == 0)
             {
                 int register = Register((op & 7) | highBase);
-                ulong immediate = ReadWord();
+                if (width == 64)
+                {
+                    return new(Immediate, start, width, register, Constant: ReadUInt64());
+                }
+
+                uint immediate = ReadUInt32();
                 // MOV eax, four equal bytes / MOVD xmm0, eax / PSHUFD
                 // xmm0, xmm0, 0. Treat the sequence as indivisible so no
                 // branch can skip the initializer or select different lanes.
                 ReadOnlySpan<byte> splat = [0x66, 0x0f, 0x6e, 0xc0, 0x66, 0x0f, 0x70, 0xc0, 0x00];
-                if (register == 0 && width == 32 && _code[Position..].StartsWith(splat))
+                if (register == 0 && _code[Position..].StartsWith(splat))
                 {
                     if (immediate != (immediate & 255) * 0x01010101)
                     {
@@ -176,11 +192,6 @@ internal readonly partial record struct X64Instruction(
 
                     Position += splat.Length;
                     return new(Broadcast, start, Constant: immediate);
-                }
-
-                if (width == 64)
-                {
-                    immediate |= (ulong)ReadWord() << 32;
                 }
 
                 return new(Immediate, start, width, register, Constant: immediate);

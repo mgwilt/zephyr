@@ -70,6 +70,36 @@
         "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == -1 || (global::Zephyr.Contract.Result<int>() >= position && global::Zephyr.Contract.Result<int>() <= length && global::Zephyr.Contract.Result<int>() == position + 4L * count))"
       ],
       "contractHash": "e1224989cc3d8628e8c238ee5ce5103f7f991e4228fafb1a9039d7015dfa9a41"
+    },
+    {
+      "method": "Zephyr.Verification.OperandReader.Read32(System.ReadOnlySpan<byte>, int)",
+      "signature": "internal static (uint Value, int Next) Zephyr.Verification.OperandReader.Read32(System.ReadOnlySpan<byte> bytes, int position)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<(uint Value, int Next)>().Next == -1) == (position < 0 || position > bytes.Length - 4))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(uint Value, int Next)>().Next != -1 || global::Zephyr.Contract.Result<(uint Value, int Next)>().Value == 0)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(uint Value, int Next)>().Next == -1 || (global::Zephyr.Contract.Result<(uint Value, int Next)>().Next == position + 4 && global::Zephyr.Contract.Result<(uint Value, int Next)>().Next <= bytes.Length))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(uint Value, int Next)>().Next == -1 || global::Zephyr.Contract.Result<(uint Value, int Next)>().Value == ((uint)bytes[position] | (uint)bytes[position + 1] << 8 | (uint)bytes[position + 2] << 16 | (uint)bytes[position + 3] << 24))"
+      ],
+      "contractHash": "7aed4158fd9624a70eb53b6e4e8b1cc22ed82f2242a116adb4c3676bce3ad7a4"
+    },
+    {
+      "method": "Zephyr.Verification.OperandReader.Read64(System.ReadOnlySpan<byte>, int)",
+      "signature": "internal static (ulong Value, int Next) Zephyr.Verification.OperandReader.Read64(System.ReadOnlySpan<byte> bytes, int position)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<(ulong Value, int Next)>().Next == -1) == (position < 0 || position > bytes.Length - 8))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(ulong Value, int Next)>().Next != -1 || global::Zephyr.Contract.Result<(ulong Value, int Next)>().Value == 0)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(ulong Value, int Next)>().Next == -1 || (global::Zephyr.Contract.Result<(ulong Value, int Next)>().Next == position + 8 && global::Zephyr.Contract.Result<(ulong Value, int Next)>().Next <= bytes.Length))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(ulong Value, int Next)>().Next == -1 || global::Zephyr.Contract.Result<(ulong Value, int Next)>().Value == ((ulong)bytes[position] | (ulong)bytes[position + 1] << 8 | (ulong)bytes[position + 2] << 16 | (ulong)bytes[position + 3] << 24 | (ulong)bytes[position + 4] << 32 | (ulong)bytes[position + 5] << 40 | (ulong)bytes[position + 6] << 48 | (ulong)bytes[position + 7] << 56))"
+      ],
+      "contractHash": "a8820a5055392602e7983402bfa7bc379a1af3152e7463533a5c7fae4d2e5460"
     }
   ]
 }

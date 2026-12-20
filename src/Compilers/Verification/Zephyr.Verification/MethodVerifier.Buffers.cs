@@ -335,6 +335,33 @@ internal sealed partial class MethodVerifier
             Z.MkEq(address, at), value.Bits, Z.MkSelect(state.Memory[view.Element], address)));
     }
 
+    // A fixed-width transfer has one permission check and one store update.
+    // Use the same absolute byte positions as scalar writes. This lets the
+    // solver compare an optimized word store with its hand-written expansion
+    // without solving for the address of the containing allocation.
+    private void WriteBytes(State state, BufferView view, ReadOnlySpan<BitVecExpr> bytes,
+        Location location, BoolExpr? enabled = null)
+    {
+        BitVecExpr length = Z.MkBV(bytes.Length, 32);
+        BufferView region = view with
+        {
+            Length = enabled == null ? length : (BitVecExpr)Z.MkITE(enabled, length, Z.MkBV(0, 32))
+        };
+        RequireWritable(state, region, location);
+        MarkInitialized(state, region);
+        BitVecExpr address = Z.MkBVConst(FreshName("write"), 64);
+        Expr previous = Z.MkSelect(state.Memory[view.Element], address);
+        Expr value = previous;
+        for (int i = 0; i < bytes.Length; i++)
+        {
+            BitVecExpr at = Address(view, Z.MkBV(i, 32));
+            value = Z.MkITE(Z.MkEq(address, at), bytes[i], value);
+        }
+
+        state.Memory[view.Element] = Z.MkLambda([address],
+            enabled == null ? value : Z.MkITE(enabled, value, previous));
+    }
+
     private void CheckAllocation(IOperation operation)
     {
         if (_method.NoAlloc)

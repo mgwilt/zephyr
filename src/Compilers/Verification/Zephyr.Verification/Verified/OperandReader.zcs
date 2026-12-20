@@ -1,0 +1,50 @@
+using System;
+using System.Buffers.Binary;
+using Zephyr;
+
+namespace Zephyr.Verification;
+
+internal static class OperandReader
+{
+    // Both the CIL and x64 readers consume unaligned little-endian operands.
+    // The failure sentinel cannot be mistaken for an offset in the stream.
+    [Total, Pure, NoAlloc]
+    internal static verified (uint Value, int Next) Read32(ReadOnlySpan<byte> bytes, int position)
+        ensures (result.Next == -1) == (position < 0 || position > bytes.Length - 4);
+        ensures result.Next != -1 || result.Value == 0;
+        ensures result.Next == -1 || (result.Next == position + 4 && result.Next <= bytes.Length);
+        ensures result.Next == -1 || result.Value == ((uint)bytes[position] |
+            (uint)bytes[position + 1] << 8 | (uint)bytes[position + 2] << 16 | (uint)bytes[position + 3] << 24);
+    {
+        if (position < 0 || position > bytes.Length)
+        {
+            return (0, -1);
+        }
+
+        if (!BinaryPrimitives.TryReadUInt32LittleEndian(bytes[position..], out var value))
+        {
+            return (0, -1);
+        }
+
+        return (value, checked(position + 4));
+    }
+
+    [Total, Pure, NoAlloc]
+    internal static verified (ulong Value, int Next) Read64(ReadOnlySpan<byte> bytes, int position)
+        ensures (result.Next == -1) == (position < 0 || position > bytes.Length - 8);
+        ensures result.Next != -1 || result.Value == 0;
+        ensures result.Next == -1 || (result.Next == position + 8 && result.Next <= bytes.Length);
+        ensures result.Next == -1 || result.Value == ((ulong)bytes[position] |
+            (ulong)bytes[position + 1] << 8 | (ulong)bytes[position + 2] << 16 | (ulong)bytes[position + 3] << 24 |
+            (ulong)bytes[position + 4] << 32 | (ulong)bytes[position + 5] << 40 | (ulong)bytes[position + 6] << 48 |
+            (ulong)bytes[position + 7] << 56);
+    {
+        if (position < 0 || position > bytes.Length - 8)
+        {
+            return (0, -1);
+        }
+
+        ulong value = BinaryPrimitives.ReadUInt64LittleEndian(bytes[position..]);
+        return (value, checked(position + 8));
+    }
+}

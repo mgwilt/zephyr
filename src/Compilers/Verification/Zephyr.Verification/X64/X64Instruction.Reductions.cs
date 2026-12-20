@@ -83,7 +83,7 @@ internal readonly partial record struct X64Instruction
             }
 
             Expect([0xb8]);
-            uint mask = ReadWord();
+            uint mask = ReadUInt32();
             if (mask != (mask & 255) * 0x01010101)
             {
                 throw Invalid(start);

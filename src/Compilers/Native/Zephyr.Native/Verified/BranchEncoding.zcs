@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using Zephyr;
 
 namespace Zephyr.Native;
@@ -49,9 +50,6 @@ internal static class BranchEncoding
             (code[site] | (code[site + 1] << 8) | (code[site + 2] << 16) | (code[site + 3] << 24)) == target;
     {
         int displacement = checked(target - (site + 4));
-        code[site] = unchecked((byte)displacement);
-        code[site + 1] = unchecked((byte)(displacement >> 8));
-        code[site + 2] = unchecked((byte)(displacement >> 16));
-        code[site + 3] = unchecked((byte)(displacement >> 24));
+        BinaryPrimitives.WriteInt32LittleEndian(code[site..], displacement);
     }
 }

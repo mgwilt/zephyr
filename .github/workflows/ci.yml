@@ -24,14 +24,14 @@ jobs:
           dotnet-version: 10.0.x
           cache: true
           cache-dependency-path: '**/packages.lock.json'
-      # Build the reference tools from the last revision before the
-      # compiler started using its own verified kernels.
+      # This revision models BinaryPrimitives and still uses the earlier
+      # readers and emitter. It can check their replacements independently.
       - name: Check out reference compiler
         if: matrix.os == 'ubuntu-latest'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: mgwilt/zephyr
-          ref: 83867c8277133c58941b1371ad1362532d9721a4
+          ref: 013f665070307ba977f72434cb17b60fe35f5c6b
           path: artifacts/reference
           persist-credentials: false
       - name: Build reference tools

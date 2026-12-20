@@ -80,26 +80,20 @@ internal sealed partial class MethodVerifier
             _prover.Untrack("$length");
         }
 
-        // A failed Try operation touches no cells. Use this precise footprint
-        // for the frame, live loans and definite initialization checks.
-        BitVecExpr count = primitive.Conditional ? (BitVecExpr)Z.MkITE(fits, size, Z.MkBV(0, 32)) : size;
-        BufferView prefix = span with { Length = count };
         if (primitive.Writes)
         {
-            RequireWritable(state, prefix, location);
-            MarkInitialized(state, prefix);
-            BitVecExpr address = Z.MkBVConst(FreshName("binary"), 64);
-            BitVecExpr offset = Z.MkBVSub(address, span.Address);
-            BitVecExpr bytes = ByteAt(second.Bits, Position(0));
-            for (int i = 1; i < primitive.Size; i++)
+            var bytes = new BitVecExpr[primitive.Size];
+            for (int i = 0; i < bytes.Length; i++)
             {
-                bytes = (BitVecExpr)Z.MkITE(Z.MkEq(offset, Z.MkBV(i, 64)), ByteAt(second.Bits, Position(i)), bytes);
+                bytes[i] = ByteAt(second.Bits, Position(i));
             }
 
-            ReplaceRegion(state, prefix, Z.MkLambda([address], bytes));
+            WriteBytes(state, span, bytes, location, primitive.Conditional ? fits : null);
             return primitive.Conditional ? Value.Boolean(fits) : default;
         }
 
+        BitVecExpr count = primitive.Conditional ? (BitVecExpr)Z.MkITE(fits, size, Z.MkBV(0, 32)) : size;
+        BufferView prefix = span with { Length = count };
         if (!specification)
         {
             CheckLoanAccess(state, prefix, location, write: false);

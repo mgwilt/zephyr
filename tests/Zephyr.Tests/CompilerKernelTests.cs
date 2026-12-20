@@ -56,6 +56,35 @@ public sealed class CompilerKernelTests
     }
 
     [Fact]
+    public void EveryEmittedArm64WordIsLittleEndian()
+    {
+        uint[] words = [0, 0x80010203, 0x14000001, 0xD65F03C0, uint.MaxValue];
+        byte[] bytes = new byte[words.Length * sizeof(uint)];
+        InstructionWriter.WriteArm64([], []);
+        InstructionWriter.WriteArm64(words, bytes);
+        Assert.Equal(Convert.FromHexString("000000000302018001000014C0035FD6FFFFFFFF"), bytes);
+        for (int i = 0; i < words.Length; i++)
+        {
+            Assert.Equal((words[i], (i + 1) * 4), OperandReader.Read32(bytes, i * 4));
+        }
+    }
+
+    [Fact]
+    public void OperandReadersAdvanceExactlyOnceOrRejectTheEntireField()
+    {
+        byte[] data = Convert.FromHexString("00112233445566778899AABBCCDDEEFF");
+        foreach (int position in new[] { int.MinValue, -1, 0, 1, 4, 7, 8, 9, 11, 12, 13, 16, 17, int.MaxValue })
+        {
+            (uint, int) word = position < 0 || position > data.Length - 4
+                ? (0, -1) : (BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(position)), position + 4);
+            (ulong, int) pair = position < 0 || position > data.Length - 8
+                ? (0, -1) : (BinaryPrimitives.ReadUInt64LittleEndian(data.AsSpan(position)), position + 8);
+            Assert.Equal(word, OperandReader.Read32(data, position));
+            Assert.Equal(pair, OperandReader.Read64(data, position));
+        }
+    }
+
+    [Fact]
     public void X64BranchPatchOnlyChangesItsOwnFourBytes()
     {
         byte[] code = new byte[300];

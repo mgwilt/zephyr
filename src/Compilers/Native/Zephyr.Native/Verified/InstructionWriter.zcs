@@ -1,0 +1,30 @@
+using System;
+using System.Buffers.Binary;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Zephyr.Native;
+
+internal static class InstructionWriter
+{
+    // The destination is the fresh byte array allocated for this function.
+    [Total, NoAlloc]
+    internal static verified void WriteArm64(ReadOnlySpan<uint> words, byte[] bytes)
+        requires bytes != null;
+        requires words.Length <= int.MaxValue / 4;
+        requires bytes.Length == 4 * words.Length;
+        modifies bytes;
+        ensures ForAll(words, (i, word) =>
+            bytes[i * 4] == unchecked((byte)word) &&
+            bytes[i * 4 + 1] == unchecked((byte)(word >> 8)) &&
+            bytes[i * 4 + 2] == unchecked((byte)(word >> 16)) &&
+            bytes[i * 4 + 3] == unchecked((byte)(word >> 24)));
+    {
+        Span<byte> output = bytes;
+        for (int i = 0; i < words.Length; i++)
+        {
+            invariant ForAll(words[..i], (j, word) => BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(4 * j)) == word);
+            BinaryPrimitives.WriteUInt32LittleEndian(output.Slice(checked(i * 4)), words[i]);
+        }
+    }
+}

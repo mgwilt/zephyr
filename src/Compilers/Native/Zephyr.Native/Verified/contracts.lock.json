@@ -45,6 +45,21 @@
       "contractHash": "82222d0e63a30e43f65bf24d5e7e4e7815d48b03d6a9dcf4f85fa1b762f6bcb9"
     },
     {
+      "method": "Zephyr.Native.InstructionWriter.WriteArm64(System.ReadOnlySpan<uint>, byte[])",
+      "signature": "internal static void Zephyr.Native.InstructionWriter.WriteArm64(System.ReadOnlySpan<uint> words, byte[] bytes)",
+      "contracts": [
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(bytes != null)",
+        "global::Zephyr.Contract.Requires(words.Length <= int.MaxValue / 4)",
+        "global::Zephyr.Contract.Requires(bytes.Length == 4 * words.Length)",
+        "global::Zephyr.Contract.Modifies(bytes)",
+        "global::Zephyr.Contract.Ensures(ForAll(words, (i, word) => bytes[i * 4] == unchecked((byte)word) && bytes[i * 4 + 1] == unchecked((byte)(word >> 8)) && bytes[i * 4 + 2] == unchecked((byte)(word >> 16)) && bytes[i * 4 + 3] == unchecked((byte)(word >> 24))))"
+      ],
+      "contractHash": "9cc760e3cecee1cb13b98a4b65ee48255ae2d40271f06c911c402c83e7df69bb"
+    },
+    {
       "method": "Zephyr.Native.RegisterRules.LiveBefore(ulong, ulong, ulong)",
       "signature": "internal static ulong Zephyr.Native.RegisterRules.LiveBefore(ulong liveAfter, ulong reads, ulong writes)",
       "contracts": [
