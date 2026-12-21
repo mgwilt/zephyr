@@ -94,20 +94,36 @@ public sealed class WatchTests : CliFixture
             byte[] first = File.ReadAllBytes(binary);
             string companion = File.ReadAllText(binary + ".zephyr.json");
 
-            Replace(source, Code.Replace("=> n - 1", "=> n"));
-            JsonElement rejected = await receive();
+            async Task<JsonElement> EditAsync(string replacement)
+            {
+                Replace(source, replacement);
+                JsonElement report = await receive();
+                // Windows can briefly lock the replacement during the rename.
+                // Watch reports the input error before checking the saved edit.
+                JsonElement diagnostics = report.GetProperty("diagnostics");
+                if (diagnostics.GetArrayLength() == 1 && diagnostics[0].GetProperty("code").GetString() == "ZPH1000")
+                {
+                    Assert.False(report.GetProperty("success").GetBoolean());
+                    Assert.False(report.TryGetProperty("artifact", out _));
+                    Assert.False(report.TryGetProperty("export", out _));
+                    return await receive();
+                }
+
+                return report;
+            }
+
+            JsonElement rejected = await EditAsync(Code.Replace("=> n - 1", "=> n"));
             Assert.False(rejected.GetProperty("success").GetBoolean());
             Assert.Contains(rejected.GetProperty("diagnostics").EnumerateArray(), d => d.GetProperty("code").GetString() == "ZPH2001");
             Assert.Equal(first, File.ReadAllBytes(binary));
             Assert.Equal(companion, File.ReadAllText(binary + ".zephyr.json"));
 
-            Replace(source, Code.Replace("requires n > 0;", ""));
-            JsonElement drift = await receive();
+            JsonElement drift = await EditAsync(Code.Replace("requires n > 0;", ""));
             Assert.Contains(drift.GetProperty("diagnostics").EnumerateArray(), d => d.GetProperty("code").GetString() == "ZPH3001");
             Assert.Equal(first, File.ReadAllBytes(binary));
+            Assert.Equal(companion, File.ReadAllText(binary + ".zephyr.json"));
 
-            Replace(source, Code.Replace("=> n - 1", "=> checked(n - 1)"));
-            JsonElement repaired = await receive();
+            JsonElement repaired = await EditAsync(Code.Replace("=> n - 1", "=> checked(n - 1)"));
             Assert.True(repaired.GetProperty("success").GetBoolean());
             Assert.Equal(1, repaired.GetProperty("statistics").GetProperty("reused").GetInt32());
             Assert.False(first.SequenceEqual(File.ReadAllBytes(binary)));
