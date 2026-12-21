@@ -7,7 +7,7 @@ namespace Zephyr.IntegrationTests;
 public sealed class NativeCliTests : CliFixture
 {
     [Fact]
-    public async Task CertifiesThePackedQueueAcrossTheLoopAndLaterSwap()
+    public async Task CertifiesThePackedQueueAcrossTheLoopAndPreview()
     {
         // The local declared after the loop has a lower CIL slot than
         // the loop counter. Only the counter is live at the guard.

@@ -5,8 +5,8 @@ namespace Native;
 
 public static class WorkQueue
 {
-    // Swap the selected job with the head in a private copy.
-    // The caller may preview any position without changing the queue.
+    // Preview the order if the selected job traded places with the head.
+    // Keep the caller's queue unchanged.
     [Total, NoAlloc, Pure]
     public static verified int Preview(ReadOnlySpan<int> jobs, int promote, int at)
         requires jobs.Length == 8;
@@ -20,8 +20,11 @@ public static class WorkQueue
         }
 
         int prior = batch[0];
-        batch[0] = batch[promote];
-        batch[promote] = prior;
-        return batch[at];
+        if (at == 0)
+        {
+            return batch[promote];
+        }
+
+        return at == promote ? prior : batch[at];
     }
 }

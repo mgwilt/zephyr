@@ -681,6 +681,6 @@ Use a local declaration such as `Span<byte> scratch = stackalloc byte[size];` ou
 
 An uninitialized span starts with **no readable cells**. An initializer, indexed store, `Clear`, `Fill` or successful copy establishes initialized cells. Slices share that information. A counted loop that assigns `scratch[i]` in its single statement can establish an initialized prefix or suffix by induction, depending on traversal direction. A compound assignment or increment needs the old value. Calls to other verified methods require the entire view passed to them to be initialized. Pass only a filled slice when a scratch suffix remains unused.
 
-For a [native export](native.md#fixed-local-buffers), use a small, positive constant count. [TrySchedule](../examples/AgentBatch/Policy/Dispatch.zcs) evaluates four reads into a local span before it touches an overlapping output. [Preview](../examples/Native/WorkQueue.zcs) initializes eight integers in a loop and swaps two entries in the private copy.
+For a [native export](native.md#fixed-local-buffers), use a small, positive constant count. [TrySchedule](../examples/AgentBatch/Policy/Dispatch.zcs) evaluates four reads into a local span before it touches an overlapping output. [Preview](../examples/Native/WorkQueue.zcs) initializes eight integers in a loop and reads the entry that would occupy a requested position after a swap.
 
 The [missing status byte](../examples/Counterexamples/UninitializedRecord.zcs) fails with `ZPH2015`. Its witness gives the uninitialized index relative to the view being read or copied.

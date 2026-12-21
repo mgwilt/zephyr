@@ -133,7 +133,7 @@ Each exported function has up to eight argument slots. The lowerer can name 126 
 
 ### Fixed local buffers
 
-Use `Span<T> batch = stackalloc T[count];` with a positive constant count, or initialize every element in the declaration. In [TrySchedule](../examples/AgentBatch) four input bytes are captured before publishing a permutation to a possibly overlapping output. In [Preview](../examples/Native/WorkQueue.zcs) a loop copies eight signed job IDs into four words. The method swaps the first job with any selected job and returns one element without modifying caller storage.
+Use `Span<T> batch = stackalloc T[count];` with a positive constant count, or initialize every element in the declaration. In [TrySchedule](../examples/AgentBatch) four input bytes are captured before publishing a permutation to a possibly overlapping output. In [Preview](../examples/Native/WorkQueue.zcs) a loop copies eight signed job IDs into four words. The method returns the job that would occupy a given position after exchanging the first and selected jobs. It leaves caller storage untouched.
 
 The [lowerer](../src/Compilers/Verification/Zephyr.Verification/Arm64/Arm64Lowerer.Buffers.cs) packs integral elements into 64-bit slots. An allocation starts on a word boundary. The total limit is 17 words, at most 136 bytes. Arguments, locals and temporary values compete for available registers, so a smaller program can still exceed the budget. Dynamic sizes and unsupported layouts fail with `ZPH5001`. The backend emits no pointer to the local storage. A local span can be sliced, passed to a supported inline helper, copied, filled, cleared, searched or compared. Byte views also support binary fields. Copies between overlapping windows preserve the original input.
 
