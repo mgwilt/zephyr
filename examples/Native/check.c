@@ -594,6 +594,67 @@ static void check_plans(uint8_t *page, size_t size)
     }
 }
 
+static void check_preview(void)
+{
+    const int32_t original[] = { INT32_MIN, INT32_MAX, -1, 0, 1, -41, 17, 123456789 };
+    int32_t jobs[8];
+    memcpy(jobs, original, sizeof jobs);
+    for (int promote = 0; promote < 8; promote++)
+    {
+        int32_t expected[8];
+        memcpy(expected, original, sizeof expected);
+        expected[0] = original[promote];
+        expected[promote] = original[0];
+        for (int at = 0; at < 8; at++)
+        {
+            assert(zephyr_Native_WorkQueue_Preview(jobs, 8, promote, at) == expected[at]);
+            assert(memcmp(jobs, original, sizeof jobs) == 0);
+        }
+    }
+}
+
+static void check_batch(uint8_t *page, size_t size)
+{
+    // Every order byte, every overlap distance in both directions, plus
+    // adjacent windows. Run once at each edge of an accessible page.
+    for (int side = 0; side < 2; side++)
+    {
+        uint8_t *data = side == 0 ? page : page + size - 8;
+        for (int from = 0; from <= 4; from++)
+        {
+            for (int to = 0; to <= 4; to++)
+            {
+                int accepted = 0;
+                for (int code = 0; code <= UINT8_MAX; code++)
+                {
+                    const uint8_t original[] = { 0, 253, 5, 99, 0, 11, 255, 11 };
+                    uint8_t expected[sizeof original];
+                    memcpy(data, original, sizeof original);
+                    memcpy(expected, original, sizeof original);
+                    int counts[4] = { 0 };
+                    for (int i = 0; i < 4; i++)
+                    {
+                        counts[(code >> (2 * i)) & 3]++;
+                    }
+                    int valid = counts[0] == 1 && counts[1] == 1 && counts[2] == 1 && counts[3] == 1;
+                    if (valid)
+                    {
+                        for (int i = 0; i < 4; i++)
+                        {
+                            expected[to + i] = original[from + ((code >> (2 * i)) & 3)];
+                        }
+                        accepted++;
+                    }
+                    assert(zephyr_AgentBatch_Dispatch_TrySchedule(data + from, 4, (uint8_t)code,
+                                                                 data + to, 8 - to) == valid);
+                    assert(memcmp(data, expected, sizeof expected) == 0);
+                }
+                assert(accepted == 24);
+            }
+        }
+    }
+}
+
 static void check_outbox(uint8_t *page, size_t size)
 {
     assert(zephyr_AgentOutbox_Pending_Latest(NULL, 0, 0) == -1);
@@ -645,6 +706,7 @@ static void check_guard_pages(void)
     assert(mprotect(base + page, page, PROT_READ | PROT_WRITE) == 0);
     assert(mprotect(base + 3 * page, page, PROT_READ | PROT_WRITE) == 0);
     check_commands(base + 4 * page);
+    check_batch(base + 3 * page, page);
     check_inbox(base + 3 * page, page);
     check_outbox(base + 3 * page, page);
     check_plans(base + 3 * page, page);
@@ -1041,6 +1103,7 @@ int main(void)
     check_replay();
     check_stream();
     check_guard_pages();
+    check_preview();
     assert(zephyr_AgentAccounting_Charges_PerWorker(INT64_MIN, 1) == INT64_MIN);
     assert(zephyr_AgentAccounting_Charges_WindowStart(-1, 63) == INT64_MIN);
     assert(zephyr_NativeBuffers_Scanner_FirstMarker(NULL, 0, 0) == -1);

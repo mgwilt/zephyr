@@ -17,8 +17,8 @@ internal sealed partial class MethodVerifier
         // A single-element write or a loop cut can also create a lambda.
         // Keep the same element coordinates as the induction hypothesis
         // unless the body actually performed a bulk operation.
-        bool bulk = _hasBulkWrite && ((input.Snapshot ?? state.Memory[input.Element]) is Lambda ||
-            other != null && (other.Snapshot ?? state.Memory[other.Element]) is Lambda);
+        bool bulk = _hasBulkWrite && (state.Storage(input) is Lambda ||
+            other != null && state.Storage(other) is Lambda);
 
         // A failed length check reads nothing. An implementation can
         // inspect the whole matching window even if its first byte differs.
@@ -102,7 +102,7 @@ internal sealed partial class MethodVerifier
         // slice bases to cancel the displacement in CopyTo. Both forms are
         // equivalent at every index that can affect the result.
         Expr At(BufferView view, BitVecExpr i) => bulk
-            ? Z.MkSelect(view.Snapshot ?? state.Memory[view.Element], Z.MkBVAdd(view.Address, Z.MkZeroExt(32, i)))
+            ? Z.MkSelect(state.Storage(view), Z.MkBVAdd(view.Address, Z.MkZeroExt(32, i)))
             : Read(state, view, i);
     }
 }

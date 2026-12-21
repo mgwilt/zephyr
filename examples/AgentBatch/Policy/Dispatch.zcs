@@ -1,0 +1,42 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentBatch;
+
+public static partial class Dispatch
+{
+    // A proposal selects four approved slots, two bits each, low slot first.
+    // Every slot must occur once, even if two slots carry the same tool ID.
+    [Total, NoAlloc, CheckedEntryPoint]
+    private static verified bool TrySchedule(ReadOnlySpan<byte> approved, byte order, Span<byte> output)
+        requires approved.Length == 4 && output.Length >= 4;
+        modifies output[..4];
+        ensures result == (((1 << (order & 3)) | (1 << ((order >> 2) & 3)) |
+                            (1 << ((order >> 4) & 3)) | (1 << (order >> 6))) == 15);
+        ensures !result || output[0] == old(approved[order & 3]);
+        ensures !result || output[1] == old(approved[(order >> 2) & 3]);
+        ensures !result || output[2] == old(approved[(order >> 4) & 3]);
+        ensures !result || output[3] == old(approved[order >> 6]);
+        ensures UnchangedFrom(output, result ? 4 : 0);
+    {
+        int first = order & 3;
+        int second = (order >> 2) & 3;
+        int third = (order >> 4) & 3;
+        int fourth = order >> 6;
+        if ((first == second) | (first == third) | (first == fourth) |
+            (second == third) | (second == fourth) | (third == fourth))
+        {
+            return false;
+        }
+
+        // Finish all reads first. The caller can schedule in place or
+        // publish to a partially overlapping window in the same queue.
+        Span<byte> staged = stackalloc byte[]
+        {
+            approved[first], approved[second], approved[third], approved[fourth]
+        };
+        staged.CopyTo(output);
+        return true;
+    }
+}

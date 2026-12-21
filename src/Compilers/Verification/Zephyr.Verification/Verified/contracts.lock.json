@@ -2,6 +2,52 @@
   "schema": "zephyr.contracts/v1",
   "methods": [
     {
+      "method": "Zephyr.Verification.BufferLayout.Field(int, int)",
+      "signature": "internal static (int Word, int Shift, ulong Mask) Zephyr.Verification.BufferLayout.Field(int index, int width)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(width == 8 || width == 16 || width == 32 || width == 64)",
+        "global::Zephyr.Contract.Requires(index >= 0 && index < 136 && (index + 1) * width <= 1088)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int Word, int Shift, ulong Mask)>().Word >= 0 && global::Zephyr.Contract.Result<(int Word, int Shift, ulong Mask)>().Word < 17)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int Word, int Shift, ulong Mask)>().Shift >= 0 && global::Zephyr.Contract.Result<(int Word, int Shift, ulong Mask)>().Shift + width <= 64)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(int Word, int Shift, ulong Mask)>().Word * 64 + global::Zephyr.Contract.Result<(int Word, int Shift, ulong Mask)>().Shift == index * width)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<(int Word, int Shift, ulong Mask)>().Mask >> global::Zephyr.Contract.Result<(int Word, int Shift, ulong Mask)>().Shift) == (ulong.MaxValue >> (64 - width)))",
+        "global::Zephyr.Contract.Ensures(((global::Zephyr.Contract.Result<(int Word, int Shift, ulong Mask)>().Mask >> global::Zephyr.Contract.Result<(int Word, int Shift, ulong Mask)>().Shift) << global::Zephyr.Contract.Result<(int Word, int Shift, ulong Mask)>().Shift) == global::Zephyr.Contract.Result<(int Word, int Shift, ulong Mask)>().Mask)"
+      ],
+      "contractHash": "5d481868790c1f3988536fd911581b9266bacaf1f3ef9fad0da2e9be7c0927e2"
+    },
+    {
+      "method": "Zephyr.Verification.BufferLayout.ShiftScale(int)",
+      "signature": "internal static uint Zephyr.Verification.BufferLayout.ShiftScale(int width)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(width == 8 || width == 16 || width == 32 || width == 64)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<uint>() >= 3 && global::Zephyr.Contract.Result<uint>() <= 6)",
+        "global::Zephyr.Contract.Ensures((1 << (int)global::Zephyr.Contract.Result<uint>()) == width)"
+      ],
+      "contractHash": "a3ce92e143dc4db25487f36fa45d6ff76961fc3c90b574763145a58d77ae1438"
+    },
+    {
+      "method": "Zephyr.Verification.BufferLayout.WordCount(int)",
+      "signature": "internal static int Zephyr.Verification.BufferLayout.WordCount(int bytes)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(bytes > 0 && bytes <= 136)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() >= 1 && global::Zephyr.Contract.Result<int>() <= 17)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<int>() - 1) * 8 < bytes && bytes <= global::Zephyr.Contract.Result<int>() * 8)"
+      ],
+      "contractHash": "bb9029456768de440a3d861b51917e397e24e8aef2e41de7ad7080fa76476d55"
+    },
+    {
       "method": "Zephyr.Verification.ControlFlow.Advances(int[], int, int, System.ReadOnlySpan<int>)",
       "signature": "internal static bool Zephyr.Verification.ControlFlow.Advances(int[] rank, int source, int fallthrough, System.ReadOnlySpan<int> targets)",
       "contracts": [

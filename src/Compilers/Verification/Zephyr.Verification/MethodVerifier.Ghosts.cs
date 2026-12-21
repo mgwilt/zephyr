@@ -98,7 +98,7 @@ internal sealed partial class MethodVerifier
             // and moves. It never grants an additional alias to executable code.
             value = Value.View(buffer with
             {
-                Snapshot = buffer.Snapshot ?? state.Memory[buffer.Element],
+                Snapshot = state.Storage(buffer),
                 Borrower = null
             });
         }

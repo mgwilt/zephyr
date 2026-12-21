@@ -74,7 +74,7 @@ internal sealed partial class MethodVerifier
             for (int j = 0; j < i; j++)
             {
                 if (arguments[j].Buffer is { } second && first.Element == second.Element &&
-                    !(first.Snapshot ?? state.Memory[first.Element]).Equals(second.Snapshot ?? state.Memory[second.Element]))
+                    !state.Storage(first).Equals(state.Storage(second)))
                 {
                     _prover.Prove(state, Disjoint(first, second), "ZPH1014",
                         "Overlapping lemma arguments may describe different snapshots.", location,

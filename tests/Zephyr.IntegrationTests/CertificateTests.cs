@@ -16,6 +16,52 @@ namespace Zephyr.IntegrationTests;
 public sealed class CertificateTests : CliFixture
 {
     [Fact]
+    public async Task CertifiesBothMemoryOutcomesOfAnInlinedWriter()
+    {
+        string source = FilePath("Batch.zcs");
+        File.WriteAllText(source, """
+            using System;
+            using Zephyr;
+            static class Batch
+            {
+                [Total, NoAlloc]
+                static verified void Assign(Span<int> slot, int value)
+                    requires slot.Length > 0;
+                    modifies slot[..1];
+                    ensures slot[0] == (value < 0 ? 0 : value);
+                {
+                    if (value < 0)
+                    {
+                        slot[0] = 0;
+                        return;
+                    }
+                    slot[0] = value;
+                }
+
+                [Total, NoAlloc]
+                static verified int Publish(Span<int> output, int value)
+                    requires output.Length >= 2;
+                    modifies output[..2];
+                    ensures result == (value < 0 ? 0 : value);
+                    ensures output[0] == 7 && output[1] == result;
+                {
+                    Span<int> pair = stackalloc int[] { 7, 8 };
+                    Assign(pair[1..], value);
+                    pair.CopyTo(output);
+                    return pair[1];
+                }
+            }
+            """);
+        string binary = FilePath("batch.o");
+        string archive = FilePath("batch.proof.json");
+        string certificate = FilePath("batch.rup.json");
+        string[] options = [source, "--all", "--target", "linux-x64", "--evidence", archive, "--certificate", certificate];
+        await Run(0, ["native", .. options, "-o", binary]);
+        await Run(0, ["replay", .. options, "--binary", binary]);
+        Assert.True(Standalone(0, archive, certificate, "--binary", binary).GetProperty("derivedClauses").GetInt32() > 0);
+    }
+
+    [Fact]
     public async Task ReplaysBothRunsAndTheCallersUseOfADependency()
     {
         string policy = Example("AgentTelemetry/Policy");

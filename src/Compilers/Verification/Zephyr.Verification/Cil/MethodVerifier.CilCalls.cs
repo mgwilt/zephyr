@@ -30,7 +30,7 @@ internal sealed partial class MethodVerifier
                 // matter for array equality, independently of the backing store.
                 BitVecExpr zero = Z.MkBV(0, 32);
                 inputs.Add(Z.MkITE(Z.MkEq(buffer.Length, zero), zero,
-                    _prover.StoreIdentity(buffer.Snapshot ?? initial.Memory[buffer.Element])));
+                    _prover.StoreIdentity(initial.Storage(buffer))));
             }
             else if (argument.Tuple is { } tuple)
             {

@@ -102,16 +102,16 @@ internal sealed partial class MethodVerifier
     // the next guard. A complete outer step may resume from an inner head.
     // Only source transitions from this exact origin may cover the path.
     private BoolExpr MatchTransition(State state, LoopMapping[] choices,
-        Func<LoopMapping, State, BoolExpr> corresponds, out string phase)
+        Func<LoopMapping, State, bool, BoolExpr> corresponds, out string phase)
     {
-        var alternatives = new List<BoolExpr>();
+        var alternatives = new List<(LoopMapping Loop, State Source)>();
         phase = "at loop entry";
         foreach (LoopMapping choice in choices)
         {
             SourceLoop source = choice.Source;
             if (source.Entry.Origin == state.Origin)
             {
-                alternatives.Add(corresponds(choice, source.Entry));
+                alternatives.Add((choice, source.Entry));
             }
 
             foreach (State step in source.Steps)
@@ -119,11 +119,12 @@ internal sealed partial class MethodVerifier
                 if (step.Origin == state.Origin)
                 {
                     phase = "after an iteration";
-                    alternatives.Add(corresponds(choice, step));
+                    alternatives.Add((choice, step));
                 }
             }
         }
 
-        return alternatives.Count == 0 ? Z.MkFalse() : Z.MkOr(alternatives.ToArray());
+        return alternatives.Count == 0 ? Z.MkFalse() : Z.MkOr(alternatives.Select(transition =>
+            corresponds(transition.Loop, transition.Source, alternatives.Count == 1)).ToArray());
     }
 }

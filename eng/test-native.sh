@@ -14,7 +14,7 @@ inputs=(examples/Native examples/AgentPolicies/ToolPolicy.zcs examples/AgentPoli
         examples/ServiceKernels/Ranges.cs examples/ServiceKernels/Inventory.zcs examples/ControlFlow/Ramp.zcs
         examples/Buffers/Copy.zcs examples/Buffers/Redaction.zcs examples/AgentBufferReview/Reference.zcs
         examples/NativeBuffers examples/AgentRules examples/AgentAccounting examples/AgentCommands/Policy
-        examples/AgentEnvelope/Policy
+        examples/AgentBatch/Policy examples/AgentEnvelope/Policy
         examples/AgentEvents examples/AgentFrames/Policy examples/AgentHandoff examples/AgentInbox/Policy
         examples/AgentOutbox/Policy examples/AgentPlan/Search examples/AgentReplay examples/AgentStream examples/AgentTelemetry/Policy
         examples/AgentProofs examples/AgentPermissions examples/AgentQuotas examples/AgentLeases/Policy

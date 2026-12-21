@@ -225,6 +225,12 @@ Roslyn can lower a [fixed span literal](language.md#fixed-span-literals) to seve
 
 At a loop cut a named span and its live storage survive. The hidden inline array cannot be accessed directly across the cut. The [tests](../tests/Zephyr.Tests/CilInlineArrayTests.cs) change lengths, indices, type arguments and helper code. Changes to those dependencies invalidate proof reuse even when the calling instructions remain unchanged.
 
+### Mutable stack storage
+
+The source and CIL interpreters give each allocation its own store and initialization bitmap. Slices share the same allocation. A read must select an initialized cell. A failed conditional copy or write establishes no new readable cells. At a loop guard Zephyr checks the extent and the value and availability of an arbitrary initialized cell, including cells hidden by a surviving slice. At an ordinary return only observable memory and results need to agree.
+
+A CIL local declared after a loop can have a lower slot number than the counter. The [loop mapper](../src/Compilers/Verification/Zephyr.Verification/Cil/MethodVerifier.CilLoops.cs) prefers slots that some path can read from the guard before its next assignment. This ordering proposes a correspondence. The verifier checks every incoming transition, including paths that skip a store. For [native local buffers](native.md#fixed-local-buffers) the decoder also checks initialized fields in the actual machine state.
+
 ## Scheduling
 
 [Method checks](../src/Compilers/Verification/Zephyr.Verification/ZephyrVerifier.Methods.cs) can run concurrently. Discovery, contract binding and cache lookup finish first. Each worker owns its symbolic state and a separate [Z3 context](https://github.com/Z3Prover/z3/blob/z3-4.12.2/src/api/z3_api.h#L1487-L1494). Workers read immutable compiler inputs and the shared [PE reader](https://learn.microsoft.com/en-us/dotnet/api/system.reflection.portableexecutable.pereader?view=net-10.0) until they join. Only then does the coordinator merge results in declaration order, build native exports and check dependencies. A locally successful caller still fails if a callee failed. Cancellation discards incomplete work. The [parallel integration tests](../tests/Zephyr.IntegrationTests/ParallelVerificationTests.cs) compare output bytes, replay and diagnostic ordering across worker counts. `--jobs` changes scheduling only and can differ during replay.

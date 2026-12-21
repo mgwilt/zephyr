@@ -121,10 +121,9 @@ internal sealed partial class MethodVerifier
 
     private CilSlot LiteralSpan(State state, CilType type, CilData data, BitVecExpr length)
     {
-        BufferView view = StackBuffer(state, CilWord(type.Element), length, _method.Location);
-        State initializer = LiteralState(state, view.Element);
-        WriteInitializerData(initializer, view, data);
-        return new CilSlot(null, type, SealLiteral(state, view, initializer));
+        BufferView view = StackBuffer(state, CilWord(type.Element), length, _method.Location, literal: true);
+        WriteInitializerData(state, view, data);
+        return new CilSlot(null, type, SealLiteral(state, view));
     }
 
     private void CreateStackSpan(FrameState frame, CilType type, Func<CilSlot> pop)

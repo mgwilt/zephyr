@@ -8,7 +8,7 @@ namespace Zephyr.Verification;
 
 internal readonly record struct CilInstruction(int Offset, ILOpCode Code, long Operand, int Next, int[]? Targets)
 {
-    private int Fallthrough => Code is Br or Ret or Throw ? -1 : Next;
+    public int Fallthrough => Code is Br or Ret or Throw ? -1 : Next;
 
     public int LocalSlot => Code switch
     {

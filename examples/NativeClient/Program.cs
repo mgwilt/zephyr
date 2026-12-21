@@ -35,6 +35,7 @@ internal static class Program
         }
 
         CheckReconnectedStream();
+        CheckBatch();
         CheckInbox();
         CheckOutbox();
         CheckPlans();
@@ -264,6 +265,31 @@ internal static class Program
         {
             throw new InvalidOperationException("The native kernel returned an unexpected result.");
         }
+    }
+
+    private static void CheckBatch()
+    {
+        int[] jobs = [int.MinValue, -2, -3, 4, 5, 6, 7, int.MaxValue];
+        Check(Native_WorkQueue_Preview(jobs, 7, 0) == int.MaxValue);
+        Check(Native_WorkQueue_Preview(jobs, 7, 7) == int.MinValue);
+        Check(Native_WorkQueue_Preview(jobs, 7, 1) == -2);
+        Reject(() => Native_WorkQueue_Preview(jobs, 8, 0));
+        Reject(() => Native_WorkQueue_Preview(jobs, 0, -1));
+        Reject(() => Native_WorkQueue_Preview(jobs.AsSpan(1), 0, 1));
+        Check(jobs[0] == int.MinValue && jobs[^1] == int.MaxValue);
+
+        byte[] queue = [4, 5, 6, 7, 8, 9];
+        // 0x1B selects positions 3, 2, 1, 0. The first store would
+        // destroy the third input if we read directly from the queue.
+        Check(AgentBatch_Dispatch_TrySchedule(queue.AsSpan(0, 4), 0x1B, queue.AsSpan(1)));
+        Check(queue.AsSpan().SequenceEqual(new byte[] { 4, 7, 6, 5, 4, 9 }));
+        Check(AgentBatch_Dispatch_TrySchedule(queue.AsSpan(1, 4), 0x1B, queue.AsSpan(1)));
+        Check(queue.AsSpan().SequenceEqual(new byte[] { 4, 4, 5, 6, 7, 9 }));
+        Check(!AgentBatch_Dispatch_TrySchedule(queue.AsSpan(0, 4), 0xA4, queue));
+        Reject(() => AgentBatch_Dispatch_TrySchedule(queue, 0xE4, queue));
+        Reject(() => AgentBatch_Dispatch_TrySchedule(queue.AsSpan(0, 3), 0xE4, queue));
+        Reject(() => AgentBatch_Dispatch_TrySchedule(queue.AsSpan(0, 4), 0xE4, queue.AsSpan(3)));
+        Check(queue.AsSpan().SequenceEqual(new byte[] { 4, 4, 5, 6, 7, 9 }));
     }
 
     private static void CheckOutbox()

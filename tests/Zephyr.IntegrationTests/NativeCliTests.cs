@@ -7,6 +7,20 @@ namespace Zephyr.IntegrationTests;
 public sealed class NativeCliTests : CliFixture
 {
     [Fact]
+    public async Task CertifiesThePackedQueueAcrossTheLoopAndLaterSwap()
+    {
+        // The local declared after the loop has a lower CIL slot than
+        // the loop counter. Only the counter is live at the guard.
+        string binary = FilePath("queue.o");
+        string[] options = [Example("Native/WorkQueue.zcs"), "--target", "linux-x64", "--checked", "--all",
+            "--bindings", FilePath("Queue.g.cs"), "--evidence", FilePath("queue.json"),
+            "--certificate", FilePath("queue.cert.json")];
+        await Run(0, ["native", .. options, "-o", binary]);
+        Assert.Contains("int32_t zephyr_Native_WorkQueue_Preview(", File.ReadAllText(FilePath("queue.h")));
+        await Run(0, ["replay", .. options, "--binary", binary]);
+    }
+
+    [Fact]
     public async Task CertifiesUnalignedFieldsAndTheLoopOverTheReviewedPatch()
     {
         string binary = FilePath("patch.o");
@@ -162,9 +176,11 @@ public sealed class NativeCliTests : CliFixture
         string archive = FilePath("native.json");
         Execution run = await Run(0, "native", source, "--target", target, "-o", binary, "--evidence", archive, "--json");
         Assert.Equal(target == "linux-x64" ? "csharp+cil+x64" : "csharp+cil+arm64", run.Json.GetProperty("target").GetString());
-        Assert.Equal(6, run.Json.GetProperty("nativeSymbols").GetArrayLength());
-        Assert.Contains("zephyr_Native_Admission_Reserve", File.ReadAllText(FilePath("policy.h")));
-        Assert.Contains("zephyr_Native_Admission_RetryDelayMs", File.ReadAllText(FilePath("policy.h")));
+        Assert.Equal(7, run.Json.GetProperty("nativeSymbols").GetArrayLength());
+        string header = File.ReadAllText(FilePath("policy.h"));
+        Assert.Contains("zephyr_Native_Admission_Reserve", header);
+        Assert.Contains("zephyr_Native_Admission_RetryDelayMs", header);
+        Assert.Contains("zephyr_Native_WorkQueue_Preview", header);
         await Run(0, "verify", source, "--target", target, "--binary", binary);
         await Run(0, "replay", source, "--target", target, "--binary", binary, "--evidence", archive);
         JsonElement symbol = run.Json.GetProperty("nativeSymbols")[0];

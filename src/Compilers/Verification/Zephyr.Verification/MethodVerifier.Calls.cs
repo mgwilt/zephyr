@@ -221,7 +221,7 @@ internal sealed partial class MethodVerifier
         {
             RequireWritable(state, region, location);
             ArrayExpr updated = _options.CheckIntermediateLanguage
-                ? (ArrayExpr)CallOutput(callee, arguments, initial, output++, initial.Memory[region.Element].Sort)
+                ? (ArrayExpr)CallOutput(callee, arguments, initial, output++, initial.Storage(region).Sort)
                 : FreshMemory(region.Element);
             ReplaceRegion(state, region, updated);
         }
@@ -298,7 +298,7 @@ internal sealed partial class MethodVerifier
                 State original = frame.Entry.Fork(state.Path);
                 Value old = Eval(call.Arguments[0].Value, original, frame with { InOld = true });
                 return old.Buffer is { } view
-                    ? Value.View(view with { Snapshot = view.Snapshot ?? original.Memory[view.Element] })
+                    ? Value.View(view with { Snapshot = original.Storage(view) })
                     : old;
             case "ForAll" or "ForAllPairs" or "Exists":
                 return Quantifier(call, state, frame);
@@ -330,7 +330,7 @@ internal sealed partial class MethodVerifier
         }
 
         RequireInitialized(state, input, call.Syntax.GetLocation());
-        return _prover.Aggregate(input, input.Snapshot ?? state.Memory[input.Element],
+        return _prover.Aggregate(input, state.Storage(input),
             args.Length == 1 ? null : args[1].Bits);
     }
 
@@ -358,13 +358,13 @@ internal sealed partial class MethodVerifier
                 RequireInitialized(state, first, call.Syntax.GetLocation());
                 return Value.Boolean(AllEqual(state, first, args[1].Bits));
             case "UnchangedFrom" when frame.AllowOld && !frame.InOld && frame.Entry.Memory.ContainsKey(first.Element) &&
-                (first.StackSlot == null || first.StackSlot.Value < frame.Entry.StackInitialization.Count):
+                (first.StackSlot == null || first.StackSlot.Value < frame.Entry.StackBuffers.Count):
                 RequireInitialized(state, first, call.Syntax.GetLocation());
                 RequireInitialized(frame.Entry, first, call.Syntax.GetLocation());
                 BitVecExpr start = args[1].Bits;
                 BoolExpr unchanged = EveryIndex(start, first.Length, i => Z.MkEq(Read(state, first, i), Read(frame.Entry, first, i)));
                 _prover.TrackPredicate(unchanged, state,
-                    [first, first with { Snapshot = first.Snapshot ?? frame.Entry.Memory[first.Element] }]);
+                    [first, first with { Snapshot = frame.Entry.Storage(first) }]);
                 return Value.Boolean(Z.MkAnd(Z.MkBVULE(start, first.Length), unchanged));
             default:
                 throw VerificationFailure.Unsupported(call);

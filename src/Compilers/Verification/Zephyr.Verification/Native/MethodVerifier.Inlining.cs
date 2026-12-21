@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -122,13 +123,28 @@ internal sealed partial class MethodVerifier
         {
             foreach (Word element in caller.Memory.Keys.ToArray())
             {
-                ArrayExpr memory = returns[0].State.Memory[element];
+                caller.Memory[element] = Merge(state => state.Memory[element]);
+            }
+
+            // Only the caller's allocations can remain observable. Stack
+            // arguments must already be initialized at the call boundary.
+            for (int slot = 0; slot < caller.StackBuffers.Count; slot++)
+            {
+                caller.StackBuffers[slot] = caller.StackBuffers[slot] with
+                {
+                    Cells = Merge(state => state.StackBuffers[slot].Cells)
+                };
+            }
+
+            ArrayExpr Merge(Func<State, ArrayExpr> storage)
+            {
+                ArrayExpr memory = storage(returns[0].State);
                 for (int i = 1; i < returns.Count; i++)
                 {
-                    memory = (ArrayExpr)Z.MkITE(conditions[i - 1], returns[i].State.Memory[element], memory);
+                    memory = (ArrayExpr)Z.MkITE(conditions[i - 1], storage(returns[i].State), memory);
                 }
 
-                caller.Memory[element] = memory;
+                return memory;
             }
         }
 

@@ -50,6 +50,7 @@ jobs:
       - name: Review compiler and agent policy patches
         if: matrix.os == 'ubuntu-latest'
         run: |
+          ./examples/AgentBatch/review.sh
           ./examples/AgentCompiler/review.sh
           ./examples/AgentCommands/review.sh
           ./examples/AgentDispatch/review.sh

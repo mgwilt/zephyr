@@ -287,8 +287,41 @@ internal sealed partial class CilImage
         return _calls.TryGetValue(handle, out MethodContract? target) ? target : null;
     }
 
-    public bool UsesSlices(IEnumerable<CilInstruction> instructions) =>
-        instructions.Any(i => i.Code == ILOpCode.Call && ResolveSpan((int)i.Operand) is { Name: "Slice" });
+    // A whole stack allocation has an implicit zero offset and a fixed
+    // length. It needs no descriptor even if another local holds a slice.
+    // Only elide a slot when every definition comes directly from the
+    // allocation constructor and no branch can enter at the store.
+    public HashSet<int> NativeDescriptors(CilBody body, Dictionary<int, CilInstruction> instructions,
+        bool slicedArguments = false)
+    {
+        if (!slicedArguments && !instructions.Values.Any(i =>
+            i.Code == ILOpCode.Call && ResolveSpan((int)i.Operand) is { Name: "Slice" }))
+        {
+            return [];
+        }
+
+        HashSet<int> slots = Enumerable.Range(0, body.Locals.Length).Where(i => body.Locals[i].IsSpan).ToHashSet();
+        if (!instructions.Values.Any(i => i.Code == ILOpCode.Localloc))
+        {
+            return slots;
+        }
+
+        HashSet<int> whole = instructions.Values.Where(i => i.Code == ILOpCode.Newobj &&
+            ResolveSpan((int)i.Operand) is { Name: ".ctor", Count: 2, Owner.Kind: CilKind.Span })
+            .Select(i => i.Next).ToHashSet();
+        whole.ExceptWith(instructions.Values.SelectMany(i => i.Targets ?? []));
+        foreach (var stores in instructions.Values.Where(i => i.Code is
+            >= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3 or ILOpCode.Stloc or ILOpCode.Stloc_s)
+            .GroupBy(i => i.LocalSlot))
+        {
+            if (stores.All(i => whole.Contains(i.Offset)))
+            {
+                slots.Remove(stores.Key);
+            }
+        }
+
+        return slots;
+    }
 
     public SpanMember? ResolveSpan(int token)
     {

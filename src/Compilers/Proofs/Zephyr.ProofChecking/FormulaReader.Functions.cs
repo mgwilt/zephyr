@@ -15,8 +15,9 @@ internal sealed partial class FormulaReader
     }
 
     private sealed record Store(Term Index, Term Data, Store? Previous);
+    private sealed record ArrayChoice(int Condition, ArrayValue Yes, ArrayValue No);
     private sealed record ArrayValue(int Index, int Element, Function? Source, Term[] Arguments,
-        Term Default = default, Store? Stores = null, Body? Lambda = null);
+        Term Default = default, Store? Stores = null, Body? Lambda = null, ArrayChoice? Choice = null);
 
     private readonly Dictionary<string, Function> _functions = new(StringComparer.Ordinal);
 
@@ -129,11 +130,33 @@ internal sealed partial class FormulaReader
         return Lookup(function, [.. arguments]);
     }
 
-    private Term ReadElement(ArrayValue array, Term index)
+    private Term ReadElement(ArrayValue array, Term index, Dictionary<ArrayValue, Term>? observed = null)
     {
         Require(array.Index == index.Sort, "Invalid array index sort.");
-        Term value = array.Lambda != null ? Evaluate(array.Lambda, index) :
-            array.Source == null ? array.Default : Lookup(array.Source, [.. array.Arguments, index]);
+        if (observed != null && observed.TryGetValue(array, out Term prior))
+        {
+            return prior;
+        }
+
+        Term value;
+        if (array.Choice is { } choice)
+        {
+            // Read both alternatives at this one index, then apply any
+            // later stores. A let can reuse either branch arbitrarily many
+            // times. Share observations within this select only.
+            EnterFrame();
+            observed ??= new(ReferenceEqualityComparer.Instance);
+            Term yes = ReadElement(choice.Yes, index, observed);
+            Term no = ReadElement(choice.No, index, observed);
+            value = new Term(_vectors.Select(choice.Condition, yes.Bits, no.Bits), yes.IsBoolean);
+            _frames--;
+        }
+        else
+        {
+            value = array.Lambda != null ? Evaluate(array.Lambda, index) :
+                array.Source == null ? array.Default : Lookup(array.Source, [.. array.Arguments, index]);
+        }
+
         var writes = new Stack<Store>();
         for (Store? store = array.Stores; store != null; store = store.Previous)
         {
@@ -147,6 +170,7 @@ internal sealed partial class FormulaReader
             value = new Term(_vectors.Select(match, write.Data.Bits, value.Bits), value.IsBoolean);
         }
 
+        observed?.Add(array, value);
         return value;
     }
 

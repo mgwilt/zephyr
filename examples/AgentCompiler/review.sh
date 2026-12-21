@@ -119,6 +119,11 @@ sed 's/available >= 8/available >= 7/' "$source_dir/TableEncoding.zcs" > "$work/
 expect_failure ZPH2001 table-overread "$work/decoder"
 cp "$source_dir/TableEncoding.zcs" "$work/decoder/"
 
+# Lose the high bit of the shift and an upper field aliases a lower one.
+sed 's/int shift = bit \& 63;/int shift = bit \& 31;/' "$source_dir/BufferLayout.zcs" > "$work/decoder/BufferLayout.zcs"
+expect_failure ZPH2001 field-shift "$work/decoder"
+cp "$source_dir/BufferLayout.zcs" "$work/decoder/"
+
 # Relaxing the comparison permits a branch to its own instruction.
 sed 's/rank\[target\] <= current/rank[target] < current/' "$source_dir/ControlFlow.zcs" > "$work/decoder/ControlFlow.zcs"
 expect_failure ZPH2009 branch-order "$work/decoder"

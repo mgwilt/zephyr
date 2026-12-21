@@ -26,6 +26,13 @@ public sealed class CertificateSemanticsTests
     [InlineData("(and (distinct x y) (distinct (select (g x) y) (select (g y) x)))", true)]
     [InlineData("(and (= x y) (distinct (select (store (store a x #x03) y #x09) x) #x09))", false)]
     [InlineData("(and (distinct x y) (distinct (select (store a y #x10) x) (select a x)))", false)]
+    [InlineData("(and (= x y) (distinct (select (ite (= x y) a b) x) (select a y)))", false)]
+    [InlineData("(and (distinct x y) (distinct (select (ite (= x y) a b) x) (select a x)))", true)]
+    [InlineData("(let ((s (ite (= x y) (store a x #xaa) (store b y #xbb)))) (distinct (select s y) (ite (= x y) #xaa #xbb)))", false)]
+    [InlineData("(distinct (select (store (ite (= x y) a b) y x) y) x)", false)]
+    [InlineData("(let ((s (ite (= x y) (g x) (g y)))) (distinct (select s x) (select (g y) x)))", false)]
+    [InlineData("(let ((s (ite false (lambda ((i (_ BitVec 8))) x) (lambda ((i (_ BitVec 8))) i)))) (distinct (select s y) y))", false)]
+    [InlineData("(select (ite false ((as const (Array Bool Bool)) true) ((as const (Array Bool Bool)) false)) false)", false)]
     [InlineData("(and (distinct x y) (= (bvadd x x) (bvadd x y)))", false)]
     [InlineData("(and (= (bvadd x y) (bvsub x y)) (= y #x80))", true)]
     [InlineData("(and (distinct x y) (= (bvsub x #xaa) (bvsub y #xaa)))", false)]
@@ -63,6 +70,11 @@ public sealed class CertificateSemanticsTests
 
     [Theory]
     [InlineData("(= (select a true) x)")]
+    [InlineData("(= (select (ite #b1 a b) x) y)")]
+    [InlineData("(= (select (ite false a x) y) x)")]
+    [InlineData("(= (select (ite true a ((as const (Array Bool (_ BitVec 8))) x)) x) x)")]
+    [InlineData("(= (select (ite true a ((as const (Array (_ BitVec 8) Bool)) false)) x) x)")]
+    [InlineData("(= (ite (= x y) a b) a)")]
     [InlineData("(= (store a x y) b)")]
     [InlineData("(= (f x) x)")]
     [InlineData("(= (f x x) x)")]
@@ -110,6 +122,19 @@ public sealed class CertificateSemanticsTests
                 }
             }
         }
+    }
+
+    [Fact]
+    public void SharedArrayBranchesAreReadOncePerIndex()
+    {
+        // A direct expansion would visit 2^60 branches at each index.
+        const int Depth = 60;
+        string chain = string.Concat(Enumerable.Range(0, Depth).Select(i =>
+            $"(let ((s{i + 1} (ite (= x y) s{i} s{i}))) "));
+        string input = Arrays + "(assert (let ((s0 (store a x #xab))) " + chain;
+        string end = new(')', Depth + 2);
+        Check(input + "(distinct (select s60 x) #xab)" + end, false);
+        Check(input + "(distinct (select s60 x) (select s60 y))" + end, true);
     }
 
     private static bool Reference(string query)

@@ -7,19 +7,22 @@ namespace Zephyr.Verification;
 
 internal sealed partial class Arm64Lowerer
 {
-    // All stores to a slot must designate the same parameter or table. In a method
+    // All stores to a slot must designate the same backing storage. In a method
     // without slicing this is the complete descriptor, including foreach
     // captures. Otherwise retain an element offset and length in two registers.
     private readonly Dictionary<int, StackSlot> _spanLocals = [];
     private readonly Dictionary<int, StackSlot> _spanAddresses = [];
+    private readonly Dictionary<int, StackSlot> _initializerSpans = [];
 
-    private readonly record struct NativeSpan(int Pointer, int Offset, int Length, LiteralTable? Table = null)
+    private readonly record struct NativeSpan(int Pointer, int Offset, int Length, LiteralTable? Table = null,
+        RegisterBuffer? Buffer = null)
     {
         public bool WholeTable => Table != null && Offset == Zero;
+        public int Capacity => Table?.Count ?? Buffer?.Count ?? int.MaxValue;
     }
 
     // Slices already have an offset and length on the evaluation stack.
-    // Only an unsliced table needs a new register for its length.
+    // Unsliced tables and register buffers need a new register for their length.
     private NativeSpan PopSpan(CilType type, int lengthRegister)
     {
         StackSlot span = Take();
@@ -28,31 +31,48 @@ internal sealed partial class Arm64Lowerer
             throw Unsupported("Expected a span with the same element type.");
         }
 
-        if (span.Table is { } table)
+        if ((span.Table?.Count ?? span.Buffer?.Count) is int count)
         {
-            if (type.Kind != CilKind.ReadOnlySpan || lengthRegister >= Scratch)
+            if (span.Table != null && type.Kind != CilKind.ReadOnlySpan || lengthRegister >= Scratch)
             {
-                throw Unsupported("A constant table needs a read-only view and a free length register.");
+                throw Unsupported("Expected a compatible local view and a free length register.");
             }
 
             if (span.Descriptor)
             {
-                return new(-1, NextSlot, NextSlot + 1, table);
+                return new(-1, NextSlot, NextSlot + 1, span.Table, span.Buffer);
             }
 
-            _code.Constant(false, lengthRegister, (uint)table.Count);
-            return new(-1, Zero, lengthRegister, table);
+            _code.Constant(false, lengthRegister, (uint)count);
+            return new(-1, Zero, lengthRegister, span.Table, span.Buffer);
         }
 
         int pointer = _registers[span.Parameter];
         return span.Descriptor ? new(pointer, NextSlot, NextSlot + 1) : new(pointer, Zero, pointer + 1);
     }
 
+    private void LoadSpanElement(NativeSpan span, int width, bool signed, int position, int destination, int packed)
+    {
+        if (span.Buffer is { } buffer)
+        {
+            LoadBuffer(buffer, position, destination, packed, signed);
+        }
+        else if (span.Table is { } table)
+        {
+            SelectTableWord(table, width, position, packed);
+            ExtractTableElement(table, width, signed, position, destination, packed);
+        }
+        else
+        {
+            _code.Access(false, width, signed, destination, span.Pointer, position);
+        }
+    }
+
     private void PushSpanParameter(int parameter)
     {
         int descriptor = _descriptors[parameter];
         int top = Push(new StackSlot(false, parameter, Kind: _parameters[parameter].Kind,
-            Descriptor: descriptor >= 0, Table: _tables[parameter]));
+            Descriptor: descriptor >= 0, Table: _tables[parameter], Buffer: _buffers[parameter]));
         if (descriptor >= 0)
         {
             _code.Move(false, top, descriptor);
@@ -97,23 +117,43 @@ internal sealed partial class Arm64Lowerer
             return null;
         }
 
+        if (span.Buffer is { } buffer)
+        {
+            return buffer.Type with { Kind = span.Kind };
+        }
+
         return span.Table?.Type ?? (span.Parameter < 0 ? null : _parameters[span.Parameter] with { Kind = span.Kind });
     }
 
     private void SpanLocal(int slot, bool store, bool address)
     {
+        // Roslyn can reuse a temporary first for the data field of a
+        // cpblk initializer, then for an unrelated caller span. The CIL
+        // verifier permits only get_Item(0) on this initializer address.
+        if (address && _initializerSpans.TryGetValue(slot, out StackSlot initializer))
+        {
+            Push(initializer);
+            return;
+        }
+
         if (store)
         {
             StackSlot source = Take();
-            StackSlot binding = source with { Descriptor = _slices, LocalAddress = -1 };
-            if (SpanType(source) != _locals[slot] ||
+            if (source.Table != null && _stack.Exists(s => s.Kind == CilKind.LocalPointer))
+            {
+                _initializerSpans[slot] = source;
+                return;
+            }
+
+            StackSlot binding = source with { Descriptor = _spanDescriptors.Contains(slot), LocalAddress = -1 };
+            if (SpanType(source) != _locals[slot] || source.Descriptor && !binding.Descriptor ||
                 _spanLocals.TryGetValue(slot, out StackSlot prior) && prior != binding)
             {
-                throw Unsupported("A span local must keep one backing parameter or constant table of the same type.");
+                throw Unsupported("A span local must keep one backing store of the same type.");
             }
 
             _spanLocals[slot] = binding;
-            if (_slices)
+            if (binding.Descriptor)
             {
                 int target = _localRegisters[slot];
                 if (source.Descriptor)
@@ -124,9 +164,9 @@ internal sealed partial class Arm64Lowerer
                 else
                 {
                     _code.Constant(false, target, 0);
-                    if (source.Table != null)
+                    if ((source.Table?.Count ?? source.Buffer?.Count) is int count)
                     {
-                        _code.Constant(false, target + 1, (uint)source.Table.Count);
+                        _code.Constant(false, target + 1, (uint)count);
                     }
                     else
                     {
@@ -151,7 +191,7 @@ internal sealed partial class Arm64Lowerer
         }
 
         int top = Push(local with { LocalAddress = address ? slot : -1 });
-        if (_slices)
+        if (local.Descriptor)
         {
             _code.Move(false, top, _localRegisters[slot]);
             _code.Move(false, top + 1, _localRegisters[slot] + 1);
@@ -177,11 +217,12 @@ internal sealed partial class Arm64Lowerer
         }
 
         int first = NextSlot;
-        int length = span.Descriptor ? first + 1 : span.Table != null ? Scratch : _registers[span.Parameter] + 1;
+        int? fixedLength = span.Table?.Count ?? span.Buffer?.Count;
+        int length = span.Descriptor ? first + 1 : fixedLength != null ? Scratch : _registers[span.Parameter] + 1;
         if (length == Scratch && (member.Name is "get_Length" or "get_IsEmpty" ||
             member.Name == "Slice" && count < 0))
         {
-            _code.Constant(false, length, (uint)span.Table!.Count);
+            _code.Constant(false, length, (uint)fixedLength!.Value);
         }
 
         switch (member.Name)
@@ -233,7 +274,7 @@ internal sealed partial class Arm64Lowerer
         bool store = op is >= Stind_i1 and <= Stind_i8;
         int data = store ? PopSlot(out _) : -1;
         StackSlot reference = Take();
-        if (!reference.Element || reference.Parameter < 0 && reference.Table == null ||
+        if (!reference.Element || reference.Parameter < 0 && reference.Table == null && reference.Buffer == null ||
             store && reference.Kind == CilKind.ReadOnlySpan)
         {
             throw Unsupported("Expected a compatible span element reference.");
@@ -254,7 +295,23 @@ internal sealed partial class Arm64Lowerer
         }
 
         bool signed = op is Ldind_i1 or Ldind_i2;
-        if (reference.Table != null)
+        if (reference.Buffer is { } buffer)
+        {
+            if (width != buffer.Width)
+            {
+                throw Unsupported("Local buffer access must match the element width.");
+            }
+
+            if (store)
+            {
+                StoreBuffer(buffer, data, index, data + 1);
+            }
+            else
+            {
+                LoadBuffer(buffer, index, data, NextSlot, signed);
+            }
+        }
+        else if (reference.Table != null)
         {
             SelectTableWord(reference.Table, width, index, NextSlot);
             ExtractTableElement(reference.Table, width, signed, index, data, NextSlot);

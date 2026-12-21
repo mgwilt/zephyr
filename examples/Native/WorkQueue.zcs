@@ -1,0 +1,27 @@
+using System;
+using Zephyr;
+
+namespace Native;
+
+public static class WorkQueue
+{
+    // Swap the selected job with the head in a private copy.
+    // The caller may preview any position without changing the queue.
+    [Total, NoAlloc, Pure]
+    public static verified int Preview(ReadOnlySpan<int> jobs, int promote, int at)
+        requires jobs.Length == 8;
+        requires promote >= 0 && promote < 8 && at >= 0 && at < 8;
+        ensures result == jobs[at == 0 ? promote : at == promote ? 0 : at];
+    {
+        Span<int> batch = stackalloc int[8];
+        for (int i = 0; i < batch.Length; ++i)
+        {
+            batch[i] = jobs[i];
+        }
+
+        int prior = batch[0];
+        batch[0] = batch[promote];
+        batch[promote] = prior;
+        return batch[at];
+    }
+}

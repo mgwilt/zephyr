@@ -50,7 +50,7 @@ internal sealed partial class MethodVerifier
     // index before using the source loop head to start the next CIL iteration.
     private BoolExpr SameScratch(State actual, State expected)
     {
-        if (actual.StackInitialization.Count != expected.StackInitialization.Count ||
+        if (actual.StackBuffers.Count != expected.StackBuffers.Count ||
             actual.Allocations.Count != expected.Allocations.Count)
         {
             return Z.MkFalse();
@@ -82,8 +82,8 @@ internal sealed partial class MethodVerifier
             }
 
             BitVecExpr index = Z.MkBVConst(FreshName("scratch.index"), 32);
-            var initialized = (BoolExpr)Z.MkSelect(expected.StackInitialization[slot], index);
-            var available = (BoolExpr)Z.MkSelect(actual.StackInitialization[slot], index);
+            var initialized = (BoolExpr)Z.MkSelect(expected.StackBuffers[slot].Initialized, index);
+            var available = (BoolExpr)Z.MkSelect(actual.StackBuffers[slot].Initialized, index);
             BoolExpr live = Z.MkAnd(Z.MkBVULT(index, view.Length), initialized);
             facts.Add(SameView(view, other));
             facts.Add(Z.MkImplies(live, Z.MkAnd(available,

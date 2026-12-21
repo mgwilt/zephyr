@@ -45,7 +45,7 @@ internal sealed partial class Prover
     {
         _hasPair |= IsPair(term);
         _quantifiedViews[term] = views.Select(v => v.Snapshot == null
-            ? v with { Snapshot = state.Memory[v.Element] } : v).ToArray();
+            ? v with { Snapshot = state.Storage(v) } : v).ToArray();
         if (first != null)
         {
             _witnessCandidates[term] = first;

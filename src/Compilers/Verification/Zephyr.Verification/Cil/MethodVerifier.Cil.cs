@@ -68,7 +68,7 @@ internal sealed partial class MethodVerifier
         StartLayer("cil");
         FrameState initial = InitialFrame(_entry, body);
         Dictionary<int, LoopMapping[]> loops = MatchCilLoops(body, instructions,
-            _options.NativeTarget != null && image.UsesSlices(instructions.Values));
+            _options.NativeTarget != null ? image.NativeDescriptors(body, instructions) : []);
         CheckInlineStorage(body, instructions);
         ExploreCil(initial, body, instructions, image, loops);
         foreach (LoopMapping loop in loops.Values.SelectMany(group => group))

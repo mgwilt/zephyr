@@ -60,17 +60,22 @@ internal sealed partial class MethodVerifier
     {
         if (!state.Memory.ContainsKey(element))
         {
-            // A type used only by private buffers may first appear after
-            // the entry state fork. Both executions start from the same
-            // arbitrary store, even when there is no parameter of this type.
-            if (!_initialMemory.TryGetValue(element, out ArrayExpr? initial))
-            {
-                initial = FreshMemory(element);
-                _initialMemory.Add(element, initial);
-            }
-
-            state.Memory.Add(element, initial);
+            state.Memory.Add(element, InitialMemory(element));
         }
+    }
+
+    // Source and CIL start from the same arbitrary contents at each
+    // absolute address, even when the type occurs only in private buffers.
+    // Slices share updates through their allocation's own store.
+    private ArrayExpr InitialMemory(Word element)
+    {
+        if (!_initialMemory.TryGetValue(element, out ArrayExpr? initial))
+        {
+            initial = FreshMemory(element);
+            _initialMemory.Add(element, initial);
+        }
+
+        return initial;
     }
 
     private Value EmptySpan(IOperation operation, State state)
@@ -189,7 +194,7 @@ internal sealed partial class MethodVerifier
     }
 
     private BitVecExpr Read(State state, BufferView buffer, BitVecExpr index) =>
-        (BitVecExpr)Z.MkSelect(buffer.Snapshot ?? state.Memory[buffer.Element], Address(buffer, index));
+        (BitVecExpr)Z.MkSelect(state.Storage(buffer), Address(buffer, index));
 
     private void RequirePresent(State state, BufferView buffer, Location location)
     {
@@ -311,7 +316,7 @@ internal sealed partial class MethodVerifier
         BufferView copy = NewArray(state, source.Element, source.Length);
         BitVecExpr address = Z.MkBVConst(FreshName("copy"), 64);
         BitVecExpr from = Z.MkBVAdd(source.Address, Z.MkBVSub(address, copy.Address));
-        ArrayExpr memory = state.Memory[source.Element];
+        ArrayExpr memory = state.Storage(source);
         ReplaceRegion(state, copy, Z.MkLambda([address], Z.MkSelect(memory, from)));
         // A runtime may reuse an empty array for a zero-length range.
         return Value.View(copy with { EmptyIdentity = Z.MkBVConst(FreshName("empty"), 64) });
@@ -384,15 +389,15 @@ internal sealed partial class MethodVerifier
         // when several spreads copy the resulting table into another view.
         if (view.Base is BitVecNum)
         {
-            state.Memory[view.Element] = Z.MkStore(state.Memory[view.Element], at, value.Bits);
+            state.SetStorage(view, Z.MkStore(state.Storage(view), at, value.Bits));
             return;
         }
 
         // Keep stores and region updates in the same form, so a read of a recent
         // write reduces to a direct address comparison during simplification.
         BitVecExpr address = Z.MkBVConst(FreshName("write"), 64);
-        state.Memory[view.Element] = Z.MkLambda([address], Z.MkITE(
-            Z.MkEq(address, at), value.Bits, Z.MkSelect(state.Memory[view.Element], address)));
+        state.SetStorage(view, Z.MkLambda([address], Z.MkITE(
+            Z.MkEq(address, at), value.Bits, Z.MkSelect(state.Storage(view), address))));
     }
 
     // A fixed-width transfer has one permission check and one store update.
@@ -410,7 +415,7 @@ internal sealed partial class MethodVerifier
         RequireWritable(state, region, location);
         MarkInitialized(state, region);
         BitVecExpr address = Z.MkBVConst(FreshName("write"), 64);
-        Expr previous = Z.MkSelect(state.Memory[view.Element], address);
+        Expr previous = Z.MkSelect(state.Storage(view), address);
         Expr value = previous;
         for (int i = 0; i < bytes.Length; i++)
         {
@@ -418,8 +423,8 @@ internal sealed partial class MethodVerifier
             value = Z.MkITE(Z.MkEq(address, at), bytes[i], value);
         }
 
-        state.Memory[view.Element] = Z.MkLambda([address],
-            enabled == null ? value : Z.MkITE(enabled, value, previous));
+        state.SetStorage(view, Z.MkLambda([address],
+            enabled == null ? value : Z.MkITE(enabled, value, previous)));
     }
 
     private void CheckAllocation(Location location)
@@ -473,7 +478,7 @@ internal sealed partial class MethodVerifier
         // Give corresponding source and CIL allocations the same abstract
         // slot. Caller storage is below 2^63 and stack slots start at 3*2^62.
         // The contents and lengths must also agree at every loop boundary.
-        int slot = state.Allocations.Count - state.StackInitialization.Count;
+        int slot = state.Allocations.Count - state.StackBuffers.Count;
         BitVecExpr address = Z.MkBV((1UL << 63) + ((ulong)slot << 32), 64);
         var buffer = new BufferView(element, address, length, Z.MkTrue(), true);
         state.Allocations.Add(buffer);
@@ -500,8 +505,8 @@ internal sealed partial class MethodVerifier
             inside = Z.MkAnd(enabled, inside);
         }
 
-        Expr value = Z.MkITE(inside, Z.MkSelect(replacement, i), Z.MkSelect(state.Memory[view.Element], i));
-        state.Memory[view.Element] = Z.MkLambda([i], value);
+        Expr value = Z.MkITE(inside, Z.MkSelect(replacement, i), Z.MkSelect(state.Storage(view), i));
+        state.SetStorage(view, Z.MkLambda([i], value));
     }
 
     private BoolExpr AllEqual(State state, BufferView region, BitVecExpr value)

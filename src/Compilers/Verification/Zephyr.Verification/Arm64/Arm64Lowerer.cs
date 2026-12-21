@@ -34,7 +34,8 @@ internal sealed partial class Arm64Lowerer
     private readonly int _parameterSlots;
     private readonly ImmutableArray<CilType> _locals;
     private readonly int[] _localRegisters;
-    private readonly bool _slices;
+    private readonly int _firstBuffer;
+    private readonly HashSet<int> _spanDescriptors;
     private readonly Dictionary<int, StackSlot[]> _incoming = [];
     private readonly List<StackSlot> _stack = [];
     private int FirstSlot { get; }
@@ -43,7 +44,8 @@ internal sealed partial class Arm64Lowerer
     private readonly record struct StackSlot(bool Wide, int Parameter = -1, bool Element = false,
         CilKind Kind = CilKind.Scalar, bool Descriptor = false, int LocalAddress = -1,
         CilTupleShape Tuple = default, int TupleAddress = -1, int Field = -1,
-        LiteralTable? Table = null, int DataToken = 0, int LiteralLength = -1)
+        LiteralTable? Table = null, int DataToken = 0, int LiteralLength = -1,
+        RegisterBuffer? Buffer = null)
     {
         public int Width => Kind switch
         {
@@ -51,14 +53,16 @@ internal sealed partial class Arm64Lowerer
             CilKind.TupleAddress or CilKind.TupleFieldAddress or CilKind.OutAddress => 0,
             CilKind.DataAddress or CilKind.DataHandle or CilKind.ReadOnlySpanAddress => 0,
             CilKind.ReadOnlySpan when Table != null && !Element && !Descriptor => 0,
+            CilKind.Span or CilKind.ReadOnlySpan when Buffer != null && !Element && !Descriptor => 0,
             _ => Descriptor ? 2 : 1
         };
     }
 
-    private readonly record struct ArgumentSlot(int Register, int Descriptor = -1, LiteralTable? Table = null);
+    private readonly record struct ArgumentSlot(int Register, int Descriptor = -1, LiteralTable? Table = null,
+        RegisterBuffer? Buffer = null);
 
     private Arm64Lowerer(MethodContract method, CilImage image, CilBody body, Emission emission,
-        int firstRegister = 0, int? continuation = null, int depth = 0, bool slices = false,
+        Dictionary<int, CilInstruction> instructions, int firstRegister = 0, int? continuation = null, int depth = 0,
         ArgumentSlot[]? arguments = null, int? firstLocal = null)
     {
         _method = method;
@@ -69,7 +73,7 @@ internal sealed partial class Arm64Lowerer
         _parameterSlots = firstLocal ?? firstRegister;
         _continuation = continuation;
         _depth = depth;
-        _slices = slices || arguments?.Any(a => a.Descriptor >= 0) == true;
+        _spanDescriptors = image.NativeDescriptors(body, instructions, arguments?.Any(a => a.Descriptor >= 0) == true);
         _parameters = method.Symbol.Parameters.Select(p => CilImage.ParameterType(p.Type)!.Value).ToArray();
         _result = CilImage.ParameterType(method.Symbol.ReturnType)!.Value;
         if (!_result.IsScalar && !_result.IsTuple ||
@@ -84,6 +88,7 @@ internal sealed partial class Arm64Lowerer
         _registers = new int[_parameters.Length];
         _descriptors = new int[_parameters.Length];
         _tables = new LiteralTable?[_parameters.Length];
+        _buffers = new RegisterBuffer?[_parameters.Length];
         for (int i = 0; i < _parameters.Length; i++)
         {
             _descriptors[i] = arguments?[i].Descriptor ?? -1;
@@ -91,6 +96,7 @@ internal sealed partial class Arm64Lowerer
             {
                 _registers[i] = arguments[i].Register;
                 _tables[i] = arguments[i].Table;
+                _buffers[i] = arguments[i].Buffer;
             }
             else
             {
@@ -106,10 +112,11 @@ internal sealed partial class Arm64Lowerer
         {
             _localRegisters[i] = next;
             next += _locals[i].IsScalar ? 1 : _locals[i].IsTuple ? _locals[i].Fields.Count :
-                _locals[i].IsSpan && _slices ? 2 : 0;
+                _spanDescriptors.Contains(i) ? 2 : 0;
         }
 
-        FirstSlot = next;
+        _firstBuffer = next;
+        FirstSlot = AllocateBuffers(instructions.Values, next);
     }
 
     public static Arm64Function Compile(MethodContract method, CilImage image, int maxExpansions,
@@ -117,8 +124,8 @@ internal sealed partial class Arm64Lowerer
     {
         CilBody body = image.Read(method);
         Dictionary<int, CilInstruction> instructions = CilInstruction.Decode(body, method, allowLoop: true);
-        return new Arm64Lowerer(method, image, body, new Emission(maxExpansions),
-            slices: image.UsesSlices(instructions.Values)).Emit(instructions, observedLocals);
+        return new Arm64Lowerer(method, image, body, new Emission(maxExpansions), instructions)
+            .Emit(instructions, observedLocals);
     }
 
     internal static string ExportName(MethodContract method) =>
@@ -145,8 +152,13 @@ internal sealed partial class Arm64Lowerer
         EmitBody(instructions, observedLocals);
         try
         {
-            ImmutableArray<uint> words = OptimizeBlocks(_code.Finish());
-            return new Arm64Function(symbol, prototype, OptimizeReduction(words));
+            ImmutableArray<uint> words = _code.Finish();
+            if (_localBuffers.Count == 0)
+            {
+                words = OptimizeReduction(OptimizeBlocks(words));
+            }
+
+            return new Arm64Function(symbol, prototype, words);
         }
         catch (InvalidOperationException error)
         {
@@ -221,10 +233,10 @@ internal sealed partial class Arm64Lowerer
                 int mask = (1 << FirstSlot) - 1;
                 if (observedLocals.TryGetValue(guard, out var locals))
                 {
-                    mask = (1 << _parameterSlots) - 1;
+                    mask = (1 << _parameterSlots) - 1 | (1 << FirstSlot) - (1 << _firstBuffer);
                     foreach (int slot in locals)
                     {
-                        int end = slot + 1 < _locals.Length ? _localRegisters[slot + 1] : FirstSlot;
+                        int end = slot + 1 < _locals.Length ? _localRegisters[slot + 1] : _firstBuffer;
                         mask |= (1 << end) - (1 << _localRegisters[slot]);
                     }
                 }
@@ -439,6 +451,22 @@ internal sealed partial class Arm64Lowerer
                 }
 
                 break;
+            case Conv_u or Conv_i when _localBuffers.Count != 0:
+                // CIL verification restricts these conversions to bounded block sizes and offsets.
+                break;
+            case Localloc:
+                StartBuffer(instruction.Offset);
+                break;
+            case Add when _stack[^2].Kind == CilKind.LocalPointer:
+                int delta = PopSlot(out _);
+                _code.Add(false, NextSlot - 1, NextSlot - 1, delta);
+                break;
+            case Cpblk or Initblk:
+                InitializeBuffer(op);
+                break;
+            case Newobj when _image.ResolveSpan(index) is { Name: ".ctor", Count: 2, Owner.Kind: CilKind.Span } buffer:
+                CreateBufferSpan(buffer.Owner);
+                break;
             case >= Beq and <= Blt_un:
             case >= Ceq and <= Clt_un:
             case >= Add and <= Shr_un:
@@ -500,7 +528,11 @@ internal sealed partial class Arm64Lowerer
 
                 break;
             case >= Ldind_i1 and <= Ldind_i8 or >= Stind_i1 and <= Stind_i8:
-                if (_stack[op is >= Stind_i1 and <= Stind_i8 ? ^2 : ^1].Kind == CilKind.TupleFieldAddress)
+                if (op is >= Stind_i1 and <= Stind_i8 && _stack[^2].Kind == CilKind.LocalPointer)
+                {
+                    StoreBufferInitializer(op);
+                }
+                else if (_stack[op is >= Stind_i1 and <= Stind_i8 ? ^2 : ^1].Kind == CilKind.TupleFieldAddress)
                 {
                     IndirectTupleField(op);
                 }

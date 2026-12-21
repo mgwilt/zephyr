@@ -26,6 +26,14 @@ internal sealed partial class FormulaReader
 
         if (op == "ite" && args is [var test, var yes, var no])
         {
+            if (yes.Array is { } left && no.Array is { } right)
+            {
+                Require(left.Index == right.Index && left.Element == right.Element,
+                    "A conditional array needs matching index and element sorts.");
+                return new Term(null, Array: new ArrayValue(left.Index, left.Element, null, [],
+                    Choice: new ArrayChoice(test.Condition, left, right)));
+            }
+
             SameSort(yes, no);
             int[] bits = _vectors.Select(test.Condition, yes.Bits, no.Bits);
             if (!yes.IsBoolean)

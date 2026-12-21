@@ -36,6 +36,12 @@ internal sealed partial class Arm64Lowerer
 
         NativeSpan span = PopSpan(search.Input, length);
         int result = Push(false);
+        if (span.Buffer != null)
+        {
+            SearchBuffer(search, span, width, signed, keys, result, remaining);
+            return;
+        }
+
         if (span.Table is { Count: 0 })
         {
             _code.Constant(false, result, search.Contains ? 0u : uint.MaxValue);
@@ -63,15 +69,7 @@ internal sealed partial class Arm64Lowerer
             _code.Add(false, position, position, span.Offset);
         }
 
-        if (span.Table is { } table)
-        {
-            SelectTableWord(table, width, position, packed);
-            ExtractTableElement(table, width, signed, position, element, packed);
-        }
-        else
-        {
-            _code.Access(false, width, signed, element, span.Pointer, position);
-        }
+        LoadSpanElement(span, width, signed, position, element, packed);
 
         // Choose between -remaining (stop) and remaining - 1 (continue).
         // For an exclusion, the roles reverse. A key match continues.

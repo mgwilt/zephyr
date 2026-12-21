@@ -56,7 +56,7 @@ internal sealed partial class MethodVerifier
         return Value.View(buffer);
     }
 
-    private BufferView StackBuffer(State state, Word element, BitVecExpr length, Location location)
+    private BufferView StackBuffer(State state, Word element, BitVecExpr length, Location location, bool literal = false)
     {
         // The portable model uses nonnegative 32-bit byte counts. As with
         // managed arrays, sufficient physical storage is an environment assumption.
@@ -65,11 +65,12 @@ internal sealed partial class MethodVerifier
             "The stack buffer length may be negative or its byte size too large.", location,
             "Bound the number of elements before allocating stack storage.");
         EnsureMemory(state, element);
-        int slot = state.StackInitialization.Count;
+        int slot = state.StackBuffers.Count;
         BitVecExpr address = Z.MkBV((3UL << 62) + ((ulong)slot << 32), 64);
         var buffer = new BufferView(element, address, length, Z.MkTrue(), false, StackSlot: slot);
         state.Allocations.Add(buffer);
-        state.StackInitialization.Add(Z.MkConstArray(Z.MkBitVecSort(32), Z.MkFalse()));
+        ArrayExpr cells = literal ? Z.MkConstArray(Z.MkBitVecSort(64), Z.MkBV(0, element.Width)) : InitialMemory(element);
+        state.StackBuffers.Add(new(cells, Z.MkConstArray(Z.MkBitVecSort(32), Z.MkFalse())));
         return buffer;
     }
 
@@ -80,18 +81,21 @@ internal sealed partial class MethodVerifier
             return;
         }
 
+        StackStore store = state.StackBuffers[slot];
         if (region.Length is BitVecNum { UInt64: 1 })
         {
-            state.StackInitialization[slot] = Z.MkStore(state.StackInitialization[slot],
-                region.Offset ?? Z.MkBV(0, 32), Z.MkTrue());
+            state.StackBuffers[slot] = store with
+            {
+                Initialized = Z.MkStore(store.Initialized, region.Offset ?? Z.MkBV(0, 32), Z.MkTrue())
+            };
             return;
         }
 
         BitVecExpr i = Z.MkBVConst(FreshName("initialized"), 32);
         BitVecExpr offset = region.Offset == null ? i : Z.MkBVSub(i, region.Offset);
         BoolExpr written = Z.MkBVULT(offset, region.Length);
-        var previous = (BoolExpr)Z.MkSelect(state.StackInitialization[slot], i);
-        state.StackInitialization[slot] = Z.MkLambda([i], Z.MkOr(written, previous));
+        var previous = (BoolExpr)Z.MkSelect(store.Initialized, i);
+        state.StackBuffers[slot] = store with { Initialized = Z.MkLambda([i], Z.MkOr(written, previous)) };
     }
 
     // A borrowed slice inherits the original allocation's bitmap. Prove a
@@ -104,7 +108,7 @@ internal sealed partial class MethodVerifier
         }
 
         BitVecExpr i = index ?? Z.MkBVConst(FreshName("read.index"), 32);
-        var initialized = (BoolExpr)Z.MkSelect(state.StackInitialization[slot], region.Relative(i));
+        var initialized = (BoolExpr)Z.MkSelect(state.StackBuffers[slot].Initialized, region.Relative(i));
         BoolExpr valid = index == null ? Z.MkImplies(Z.MkBVULT(i, region.Length), initialized) : initialized;
         _prover.Track("$index", Value.Number(i, Word.Int32));
         _prover.Track("$length", Value.Number(region.Length, Word.Int32));

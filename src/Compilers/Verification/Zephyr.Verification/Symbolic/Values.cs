@@ -88,13 +88,15 @@ internal sealed record Enumeration(BufferView View, ITypeSymbol Type, BitVecExpr
 
 internal sealed record Loan(ILocalSymbol Local, BufferView View, bool Writable, Location Location);
 
+internal readonly record struct StackStore(ArrayExpr Cells, ArrayExpr Initialized);
+
 /// <summary>A single execution path. Z3 terms are immutable and shared across forks.</summary>
 internal sealed class State
 {
     public Dictionary<ISymbol, Value> Bindings { get; } = new(SymbolEqualityComparer.Default);
     public Dictionary<Word, ArrayExpr> Memory { get; } = [];
     public List<BufferView> Allocations { get; } = [];
-    public List<ArrayExpr> StackInitialization { get; } = [];
+    public List<StackStore> StackBuffers { get; } = [];
     public ImmutableArray<Loan> Loans { get; set; } = [];
     public ImmutableDictionary<ISymbol, Location> Moved { get; set; } =
         ImmutableDictionary<ISymbol, Location>.Empty.WithComparers(SymbolEqualityComparer.Default);
@@ -110,11 +112,29 @@ internal sealed class State
         Bindings = new(state.Bindings, SymbolEqualityComparer.Default);
         Memory = new(state.Memory);
         Allocations = new(state.Allocations);
-        StackInitialization = new(state.StackInitialization);
+        StackBuffers = new(state.StackBuffers);
         Loans = state.Loans;
         Moved = state.Moved;
         Enumeration = state.Enumeration;
         Origin = state.Origin;
+    }
+
+    // Stack allocations cannot alias caller storage or one another.
+    // Keep the same absolute element addresses for overlap and slicing,
+    // but share the cell array only with views of the same allocation.
+    public ArrayExpr Storage(BufferView view) => view.Snapshot ??
+        (view.StackSlot is int slot ? StackBuffers[slot].Cells : Memory[view.Element]);
+
+    public void SetStorage(BufferView view, ArrayExpr cells)
+    {
+        if (view.StackSlot is int slot)
+        {
+            StackBuffers[slot] = StackBuffers[slot] with { Cells = cells };
+        }
+        else
+        {
+            Memory[view.Element] = cells;
+        }
     }
 
     public State Fork(BoolExpr? condition = null) =>

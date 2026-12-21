@@ -217,7 +217,12 @@ internal sealed partial class Prover : IDisposable
         // A search can replace an entire source loop. Its quantified
         // absence condition benefits from fresh preprocessing even when
         // the source proof still has an arbitrary loop index.
-        bool preprocess = _aggregateFacts.Count != 0 || speculative && (_loopIndices.Count == 0 || _searches.Count != 0) &&
+        // A native transfer can publish fields from a packed word.
+        // A fresh solver simplifies the dynamic selects before combining
+        // them with the caller's element addresses, even for a scalar goal.
+        bool transfer = !managed && preferLinear && _loopIndices.Count == 0 && kind is "ZPH2001" or "ZPH5002";
+        bool preprocess = _aggregateFacts.Count != 0 || transfer ||
+            speculative && (_loopIndices.Count == 0 || _searches.Count != 0) &&
             (goal != null || kind is "ZPH2001" or "ZPH5002");
         using Solver? standalone = preprocess ? Context.MkSolver() : null;
         Solver solver = standalone ?? (kind == "ZPH2003" && IsBitVectorFormula(simplified) ? _bitVectors : _solver);

@@ -62,6 +62,23 @@ public sealed class SelfVerificationTests : CliFixture
     }
 
     [Fact]
+    public async Task RejectsPackingTheHighHalfOverALowerField()
+    {
+        string reviewed = CopyVerifierSources();
+        string candidate = FilePath("BufferLayout.zcs");
+        File.WriteAllText(candidate, File.ReadAllText(candidate).Replace(
+            "int shift = bit & 63;", "int shift = bit & 31;", StringComparison.Ordinal));
+        Execution broken = await Run(1, "verify", FilePath("."), "--all", "--lock", reviewed, "--format", "agent");
+        JsonElement failure = Assert.Single(broken.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2001", failure.GetProperty("code").GetString());
+        Assert.Contains("BufferLayout.Field", failure.GetProperty("method").GetString());
+        JsonElement example = failure.GetProperty("counterexample");
+        int index = int.Parse(example.GetProperty("index").GetString()!);
+        int width = int.Parse(example.GetProperty("width").GetString()!);
+        Assert.InRange(index * width % 64, 32, 63);
+    }
+
+    [Fact]
     public async Task RejectsExtensionFromTheLeastSignificantLiteral()
     {
         string reviewed = CopyCompilerSources("Proofs", "Zephyr.ProofChecking", "Verified.Words");

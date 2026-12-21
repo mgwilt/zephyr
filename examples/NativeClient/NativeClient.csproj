@@ -12,6 +12,7 @@
     <ZephyrNativeCompile Include="Channels.zcs" />
     <ZephyrNativeCompile Include="../AgentAccounting/*.zcs" />
     <ZephyrNativeCompile Include="../AgentAllowance/Policy/*.zcs" />
+    <ZephyrNativeCompile Include="../AgentBatch/Policy/*.zcs" />
     <ZephyrNativeCompile Include="../AgentCommands/Policy/*.zcs" />
     <ZephyrNativeCompile Include="../AgentDecisions/Policy/*.zcs" />
     <ZephyrNativeCompile Include="../AgentDispatch/Policy/*.zcs" />
@@ -34,6 +35,7 @@
     <ZephyrNativeCompile Include="../NativeBuffers/*.zcs" />
     <ZephyrNativeCompile Include="../NativeTuples/*.zcs" />
     <ZephyrNativeCompile Include="../Native/Admission.zcs" />
+    <ZephyrNativeCompile Include="../Native/WorkQueue.zcs" />
     <ZephyrNativeCompile Include="../ServiceKernels/Inventory.zcs" />
   </ItemGroup>
   <Import Project="../../eng/Zephyr.Local.targets" />

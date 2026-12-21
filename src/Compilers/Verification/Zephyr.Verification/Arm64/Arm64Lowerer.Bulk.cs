@@ -14,7 +14,7 @@ internal sealed partial class Arm64Lowerer
         bool conditional = member.Name == "TryCopyTo";
         int value = member.Name == "Fill" ? PopSlot(out _) : Zero;
         NativeSpan destination = PopSpan(member.Owner with { Kind = CilKind.Span }, temporary + 6);
-        NativeSpan source = copy ? PopSpan(member.Owner, temporary + 6) : default;
+        NativeSpan source = copy ? PopSpan(member.Owner, temporary + 7) : default;
         if (source.Table is { Count: 0 })
         {
             if (conditional)
@@ -32,7 +32,7 @@ internal sealed partial class Arm64Lowerer
         int failed = _emission.NextLabel++;
         int complete = _emission.NextLabel++;
         int done = _emission.NextLabel++;
-        if (temporary + 3 >= Scratch)
+        if (temporary + 7 >= Scratch)
         {
             throw Unsupported("Too few temporary slots for a span operation.");
         }
@@ -43,28 +43,15 @@ internal sealed partial class Arm64Lowerer
             _code.Branch(failed, Condition.Above);
         }
 
-        // Empty spans need no dereference. At each loop head the counter
-        // holds the number of elements left to transfer.
-        _code.Move(false, counter, count);
-        _code.Compare(false, counter, Zero);
-        _code.Branch(complete, Condition.Equal);
-
-        if (copy && source.Table == null)
+        if (destination.Buffer != null || source.Buffer != null)
         {
-            // Compare *effective* byte addresses, even when different slices
-            // share the very same argument. Only the ordering uses pointers.
-            // Actual loads and stores keep the original base and scale.
-            int backward = _emission.NextLabel++;
-            int from = Start(source, temporary);
-            int to = Start(destination, temporary + 1);
-            _code.Compare(true, to, from);
-            _code.Branch(backward, Condition.Above);
-            Transfer(descending: false);
-            _code.Branch(complete);
-            _code.Label(backward);
+            TransferBuffer(source, destination, width, copy ? null : value, temporary, complete);
+        }
+        else
+        {
+            TransferMemory();
         }
 
-        Transfer(descending: true);
         _code.Label(complete);
         if (conditional)
         {
@@ -74,6 +61,32 @@ internal sealed partial class Arm64Lowerer
             _code.Label(failed);
             _code.Move(false, result, Zero);
             _code.Label(done);
+        }
+
+        void TransferMemory()
+        {
+            // Empty spans need no dereference. At each loop head the counter
+            // holds the number of elements left to transfer.
+            _code.Move(false, counter, count);
+            _code.Compare(false, counter, Zero);
+            _code.Branch(complete, Condition.Equal);
+
+            if (copy && source.Table == null)
+            {
+                // Compare *effective* byte addresses, even when different slices
+                // share the very same argument. Only the ordering uses pointers.
+                // Actual loads and stores keep the original base and scale.
+                int backward = _emission.NextLabel++;
+                int from = Start(source, temporary);
+                int to = Start(destination, temporary + 1);
+                _code.Compare(true, to, from);
+                _code.Branch(backward, Condition.Above);
+                Transfer(descending: false);
+                _code.Branch(complete);
+                _code.Label(backward);
+            }
+
+            Transfer(descending: true);
         }
 
         int Start(NativeSpan span, int target)

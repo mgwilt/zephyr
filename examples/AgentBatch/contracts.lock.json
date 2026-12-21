@@ -1,0 +1,24 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentBatch.Dispatch.TrySchedule(System.ReadOnlySpan<byte>, byte, System.Span<byte>)",
+      "signature": "private static bool AgentBatch.Dispatch.TrySchedule(System.ReadOnlySpan<byte> approved, byte order, System.Span<byte> output)",
+      "contracts": [
+        "CheckedEntryPoint",
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(approved.Length == 4 && output.Length >= 4)",
+        "global::Zephyr.Contract.Modifies(output[..4])",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == (((1 << (order & 3)) | (1 << ((order >> 2) & 3)) | (1 << ((order >> 4) & 3)) | (1 << (order >> 6))) == 15))",
+        "global::Zephyr.Contract.Ensures(!global::Zephyr.Contract.Result<bool>() || output[0] == global::Zephyr.Contract.Old(approved[order & 3]))",
+        "global::Zephyr.Contract.Ensures(!global::Zephyr.Contract.Result<bool>() || output[1] == global::Zephyr.Contract.Old(approved[(order >> 2) & 3]))",
+        "global::Zephyr.Contract.Ensures(!global::Zephyr.Contract.Result<bool>() || output[2] == global::Zephyr.Contract.Old(approved[(order >> 4) & 3]))",
+        "global::Zephyr.Contract.Ensures(!global::Zephyr.Contract.Result<bool>() || output[3] == global::Zephyr.Contract.Old(approved[order >> 6]))",
+        "global::Zephyr.Contract.Ensures(UnchangedFrom(output, global::Zephyr.Contract.Result<bool>() ? 4 : 0))"
+      ],
+      "contractHash": "236ca1f715f39b9bce22d83baf48ca1de2ae54fe512fa59e3fd2b4136fa22198"
+    }
+  ]
+}

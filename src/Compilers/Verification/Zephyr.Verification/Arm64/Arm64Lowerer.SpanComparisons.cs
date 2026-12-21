@@ -58,7 +58,7 @@ internal sealed partial class Arm64Lowerer
         int right = temporary + 2;
         int index = temporary + 3;
         int packed = temporary + 4;
-        int limit = Math.Min(pattern.Table?.Count ?? int.MaxValue, input.Table?.Count ?? int.MaxValue);
+        int limit = Math.Min(pattern.Capacity, input.Capacity);
         if (item >= 0)
         {
             Load(input, input.Offset, left);
@@ -74,7 +74,7 @@ internal sealed partial class Arm64Lowerer
         {
             CompareConstant(pattern.Table);
         }
-        else if (limit <= 16)
+        else if (limit <= 16 || input.Buffer != null || pattern.Buffer != null)
         {
             CompareSlice();
         }
@@ -95,7 +95,7 @@ internal sealed partial class Arm64Lowerer
         {
             ReadOnlySpan<byte> bytes = table.Data.Bytes.AsSpan();
             int stride = width / 8;
-            int maximum = width == 8 && input.Table == null ? 8 : stride;
+            int maximum = width == 8 && input.Table == null && input.Buffer == null ? 8 : stride;
             for (int start = 0; start < bytes.Length;)
             {
                 (int size, int next) = TableEncoding.NextBlock(bytes.Length, start, maximum);
@@ -190,17 +190,7 @@ internal sealed partial class Arm64Lowerer
             return index;
         }
 
-        void Load(NativeSpan span, int position, int destination)
-        {
-            if (span.Table is { } table)
-            {
-                SelectTableWord(table, width, position, packed);
-                ExtractTableElement(table, width, signed: false, position, destination, packed);
-            }
-            else
-            {
-                _code.Access(false, width, false, destination, span.Pointer, position);
-            }
-        }
+        void Load(NativeSpan span, int position, int destination) =>
+            LoadSpanElement(span, width, false, position, destination, packed);
     }
 }

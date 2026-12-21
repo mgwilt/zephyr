@@ -66,16 +66,16 @@ internal sealed partial class Arm64Lowerer
                 throw Unsupported("Expected a compatible span argument to an inlined method.");
             }
 
-            int pointer = span.Table == null ? _registers[span.Parameter] : -1;
-            arguments[i] = new ArgumentSlot(pointer, span.Descriptor ? NextSlot : -1, span.Table);
+            int pointer = span.Parameter >= 0 ? _registers[span.Parameter] : -1;
+            arguments[i] = new ArgumentSlot(pointer, span.Descriptor ? NextSlot : -1, span.Table, span.Buffer);
         }
 
         int result = NextSlot;
         int continuation = _emission.NextLabel++;
         CilBody body = _image.Read(callee);
         Dictionary<int, CilInstruction> instructions = CilInstruction.Decode(body, callee, allowLoop: true);
-        var nested = new Arm64Lowerer(callee, _image, body, _emission, result, continuation, _depth + 1,
-            _image.UsesSlices(instructions.Values), arguments, firstLocal);
+        var nested = new Arm64Lowerer(callee, _image, body, _emission, instructions,
+            result, continuation, _depth + 1, arguments, firstLocal);
         nested.EmitBody(instructions);
         _code.Label(continuation);
         if (nested._result.IsTuple)

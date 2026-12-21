@@ -60,6 +60,8 @@ Next, `table-shift.json` changes the spacing between bytes in [TableEncoding.Pac
 
 In `table-overread.json` the agent tries to compare seven bytes with one eight-byte load. The `NextBlock` contract requires the next offset to stay inside the table or at its end. `ZPH2001` gives a starting offset with exactly seven bytes left and a maximum width of eight. A fast comparison can still use four, two and one byte without touching the next page. [AgentCommands](../AgentCommands) uses this code to check tool names.
 
+In `field-shift.json` the edit changes the shift mask from 63 to 31 in [BufferLayout.Field](../../src/Compilers/Verification/Zephyr.Verification/Verified/BufferLayout.zcs). Multiply the reported index by the element width and take the remainder modulo 64. The result is in the upper half of the word. The edit places that field 32 bits too low and could overwrite its neighbor. The locked position formula rejects the change with `ZPH2001`.
+
 ## Review a change to control flow
 
 An agent wants to accept a jump to a lower byte offset in a switch. Roslyn can emit such a jump for a shared case body. The compiler proposes an order for the instructions and checks that each edge moves forward **in that order**. The [production rule](../../src/Compilers/Verification/Zephyr.Verification/Verified/ControlFlow.zcs) checks the ordinary successor, conditional branches and switch targets.

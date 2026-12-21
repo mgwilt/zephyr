@@ -73,6 +73,8 @@ For `ZPH2022`, inspect the view length and the signedness and order of the two e
 
 Ask an agent to prepend one job to an [outbox](../examples/AgentOutbox) without allocating. When source and target overlap, prove that the completed suffix equals the old input and that no earlier write changed a pending read. Reversing the loop also changes the proof needed for a search. The last occurrence of a worker has no matching element **after** it. The example checks both the replacement and a rollback with `compare`, under the same checked-arithmetic lock.
 
+When the order comes from the agent, a fixed traversal direction can still lose items. [AgentBatch](../examples/AgentBatch) accepts any permutation of four approved slots. Give the agent the reviewed lock and ask it to eliminate the staging copy. In the `Direct.json` witness, subtract `approved.Start` from `output.Start` to place the two windows in one queue. Decode `order` two bits at a time and replay the writes. Adding a disjointness requirement would remove in-place scheduling from the public contract.
+
 ## Review a result dependency
 
 In [AgentTelemetry](../examples/AgentTelemetry), a dashboard may use the tool category to choose a color. An edit assigns a different legal color to one private request ID. A check of each return's range still succeeds. `depends on Category(item);` requires equal colors for *every pair* of completions in the same category.

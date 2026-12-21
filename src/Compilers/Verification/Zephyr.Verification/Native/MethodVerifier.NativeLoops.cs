@@ -83,6 +83,12 @@ internal sealed partial class MethodVerifier
 
     private void MatchNativeState(Machine machine, LoopMapping[] choices, NativeLayout layout, int offset)
     {
+        if ((machine.Search != null || machine.Reduced != null || machine.VectorAccesses != null) &&
+            choices.Any(loop => loop.Source.Head.Allocations.Any(view => view.StackSlot != null && view.LiteralBase == null)))
+        {
+            throw NativeFailure("A vector loop cannot carry mutable stack storage.");
+        }
+
         if (machine.Search != null)
         {
             MatchSkippedBytes(machine, choices, layout, offset);
@@ -101,7 +107,11 @@ internal sealed partial class MethodVerifier
             return;
         }
 
-        BoolExpr Corresponds(LoopMapping loop, State source)
+        // A unique source transition lets us prove each live field
+        // separately. With alternatives, the same path must witness every
+        // field, register and caller write in one joint disjunction.
+        var fields = new List<BoolExpr>();
+        BoolExpr Corresponds(LoopMapping loop, State source, bool single)
         {
             var conditions = new List<BoolExpr> { source.Path, SameMemory(machine.State, source) };
             List<BitVecExpr?> values = NativeValues(source, loop.Locals);
@@ -113,6 +123,12 @@ internal sealed partial class MethodVerifier
                 }
             }
 
+            foreach ((int slot, uint shift, BitVecExpr bits, BoolExpr live) in NativeBufferCells(source, layout, values.Count))
+            {
+                BitVecExpr actual = Z.MkExtract(shift + bits.SortSize - 1, shift, machine.Registers[slot]);
+                (single ? fields : conditions).Add(Z.MkImplies(live, Z.MkEq(actual, bits)));
+            }
+
             return Z.MkAnd(conditions.ToArray());
         }
 
@@ -121,5 +137,11 @@ internal sealed partial class MethodVerifier
             $"{_prover.Layer} registers or memory can differ from the source {phase} at byte offset {offset}.", choices[0].Source.Location,
             "Do not use this object. Check the loop branch and live register values.");
         _prover.ClearMemoryComparisons();
+        for (int i = 0; i < fields.Count; i++)
+        {
+            _prover.Prove(machine.State, fields[i], "ZPH5002",
+                $"{_prover.Layer} local element {i} can differ from the source {phase} at byte offset {offset}.",
+                choices[0].Source.Location, "Check the local buffer index and the other fields of its packed word.");
+        }
     }
 }

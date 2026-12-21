@@ -90,11 +90,11 @@ internal sealed partial class MethodVerifier
         BitVecExpr address = Z.MkBVConst(FreshName("copy"), 64);
         BitVecExpr offset = Z.MkBVSub(address, destination.Address);
         // Only positions within the copied prefix can select this value.
-        // Their distance fits in Int32. Use the low word for a literal so
-        // a read at destination[start + k] reduces to table[k] directly.
-        Expr value = source.LiteralBase != null
+        // Their distance fits in Int32. Use the low word for fixed storage
+        // so a read at destination[start + k] reduces to source[k].
+        Expr value = source.LiteralBase != null || destination.StackSlot != null
             ? TransferValue(source.Length, Z.MkExtract(31, 0, offset), i => Read(state, source, i))
-            : Z.MkSelect(source.Snapshot ?? state.Memory[source.Element], Z.MkBVAdd(source.Address, offset));
+            : Z.MkSelect(state.Storage(source), Z.MkBVAdd(source.Address, offset));
         ReplaceRegion(state, destination with { Length = source.Length }, Z.MkLambda([address], value),
             allowFailure ? fits : null);
         return allowFailure ? Value.Boolean(fits) : default;

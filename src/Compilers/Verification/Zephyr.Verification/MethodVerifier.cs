@@ -152,7 +152,7 @@ internal sealed partial class MethodVerifier
             Value value = CreateInput(parameter);
             _entry.Bindings.Add(parameter, value);
             _prover.Track(_witnessPrefix + parameter.Name, value.Buffer is { } view
-                ? Value.View(view with { Snapshot = _entry.Memory[view.Element] }) : value);
+                ? Value.View(view with { Snapshot = _entry.Storage(view) }) : value);
         }
     }
 
@@ -347,7 +347,8 @@ internal sealed partial class MethodVerifier
             BoolExpr property = Eval(clause.Expression, exit, new Frame(_entry, true, result)).Condition;
             _prover.Prove(state, property, "ZPH2001",
                 $"The postcondition may fail: {_compilation.OriginalText(clause.Expression.Syntax)}", location,
-                "Inspect the returned value and the counterexample. Keep the specification fixed.", clause.Location);
+                "Inspect the returned value and the counterexample. Keep the specification fixed.", clause.Location,
+                preferLinear: fromCil && _hasBulkWrite);
         }
 
         _prover.Untrack("$result");

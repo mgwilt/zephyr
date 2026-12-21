@@ -128,6 +128,40 @@ internal sealed partial class MethodVerifier
         }
     }
 
+    // Reconstruct register-backed storage from the source allocation order,
+    // independently of the emitter. Literal tables have immutable snapshots
+    // and consume no mutable register slots. Check the complete allocation
+    // even when a surviving slice hides some of its elements.
+    private IEnumerable<(int Slot, uint Shift, BitVecExpr Bits, BoolExpr Live)> NativeBufferCells(
+        State state, NativeLayout layout, int first)
+    {
+        int next = first;
+        foreach (BufferView view in state.Allocations)
+        {
+            if (view.StackSlot is not int slot || view.LiteralBase != null)
+            {
+                continue;
+            }
+
+            int perWord = 64 / (int)view.Element.Width;
+            if (view.Length.Simplify() is not BitVecNum size ||
+                size.UInt64 > (ulong)((layout.LiveSlots.Length - next) * perWord))
+            {
+                throw NativeFailure("A fixed local buffer and its loop variables must fit the native slots.");
+            }
+
+            for (int i = 0; i < size.Int; i++)
+            {
+                BitVecExpr index = Z.MkBV(i, 32);
+                var initialized = (BoolExpr)Z.MkSelect(state.StackBuffers[slot].Initialized, index);
+                uint shift = (uint)(i % perWord) * view.Element.Width;
+                yield return (layout.LiveSlots[next + i / perWord], shift, Read(state, view, index), initialized);
+            }
+
+            next += (size.Int + perWord - 1) / perWord;
+        }
+    }
+
     private BitVecExpr[] NativeRegisters(State state, NativeLayout layout, LoopLocal?[]? locals = null)
     {
         List<BitVecExpr?> values = NativeValues(state, locals);
@@ -148,6 +182,22 @@ internal sealed partial class MethodVerifier
             int slot = locations[i];
             registers[slot] = bits.SortSize == 64 ? bits :
                 Z.MkConcat(Z.MkExtract(63, bits.SortSize, registers[slot]), bits);
+        }
+
+        if (locals != null)
+        {
+            foreach ((int slot, uint shift, BitVecExpr bits, BoolExpr live) in NativeBufferCells(state, layout, values.Count))
+            {
+                // Carry exactly the initialized bits across iterations.
+                // Adjacent cells and unused bits of the final word stay
+                // independent even when one field has been initialized.
+                BitVecExpr previous = registers[slot];
+                uint end = shift + bits.SortSize;
+                BitVecExpr old = Z.MkExtract(end - 1, shift, previous);
+                var field = (BitVecExpr)Z.MkITE(live, bits, old);
+                BitVecExpr low = shift == 0 ? field : Z.MkConcat(field, Z.MkExtract(shift - 1, 0, previous));
+                registers[slot] = end == 64 ? low : Z.MkConcat(Z.MkExtract(63, end, previous), low);
+            }
         }
 
         return registers;

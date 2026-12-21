@@ -82,19 +82,24 @@ internal sealed partial class MethodVerifier
             {
                 result.Add(new($"inferred initialized {part}", (at, i) =>
                     Z.MkAnd(Fits(destination, i), EveryIndex(Lower(i), Upper(i), j =>
-                        (BoolExpr)Z.MkSelect(at.StackInitialization[slot], destination.Relative(j)))), i => Completed(destination, i)));
+                        (BoolExpr)Z.MkSelect(at.StackBuffers[slot].Initialized, destination.Relative(j)))), i => Completed(destination, i)));
             }
 
             bool preserveSuffix = requested.Contains("UnchangedFrom");
-            if ((requested.Contains("PrefixEquals") || requested.Contains("ForAll")) &&
-                Indexed(store.Value) is { } source && source.Element == destination.Element)
+            // A postcondition can mention the value returned from a local
+            // buffer, but cannot name that buffer. Infer its contents for
+            // a fill or an input from a distinct allocation.
+            bool localResult = destination.StackSlot != null && _method.OfKind("Ensures").Any();
+            if (Indexed(store.Value) is { } source && source.Element == destination.Element &&
+                (requested.Contains("PrefixEquals") || requested.Contains("ForAll") ||
+                    localResult && source.StackSlot != destination.StackSlot))
             {
                 result.Add(new($"inferred copied {part}", (at, i) =>
                 {
                     BoolExpr copied = EveryIndex(Lower(i), Upper(i),
                         j => Z.MkEq(Read(at, destination, j), Read(entry, source, j)));
                     _prover.TrackPredicate(copied, at,
-                        [source with { Snapshot = source.Snapshot ?? entry.Memory[source.Element] }, destination]);
+                        [source with { Snapshot = entry.Storage(source) }, destination]);
                     return Z.MkAnd(Fits(destination, i), Fits(source, i), copied);
                 }));
                 if (counter.Descending)
@@ -104,8 +109,15 @@ internal sealed partial class MethodVerifier
                     result.Add(new("inferred unchanged source prefix", (at, i) =>
                         EveryIndex(zero, Lower(i), j => Z.MkEq(Read(at, source, j), Read(entry, source, j)))));
                 }
+                else if (source.StackSlot != null && source.StackSlot != destination.StackSlot && source.LiteralBase == null)
+                {
+                    // ForgetLoopWrites also forgets the cells of other
+                    // mutable allocations. Prove they survive this store.
+                    result.Add(new("inferred unchanged local source", (at, _) =>
+                        EveryIndex(zero, source.Length, j => Z.MkEq(Read(at, source, j), Read(entry, source, j)))));
+                }
             }
-            else if ((requested.Contains("AllEqual") || requested.Contains("ForAll")) &&
+            else if ((localResult || requested.Contains("AllEqual") || requested.Contains("ForAll")) &&
                 StableOperand(store.Value, destination.Element) is { } fill)
             {
                 result.Add(new($"inferred uniform {part}", (at, i) =>
@@ -138,7 +150,7 @@ internal sealed partial class MethodVerifier
                     BoolExpr unchanged = EveryIndex(Upper(i), destination.Length,
                         j => Z.MkEq(Read(at, destination, j), Read(entry, destination, j)));
                     _prover.TrackPredicate(unchanged, at, [destination,
-                        destination with { Snapshot = destination.Snapshot ?? entry.Memory[destination.Element] }]);
+                        destination with { Snapshot = entry.Storage(destination) }]);
                     return Z.MkAnd(Fits(destination, i), unchanged);
                 }));
             }

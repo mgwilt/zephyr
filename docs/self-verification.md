@@ -12,6 +12,12 @@ The compiler uses Zephyr for selected production methods. Every ordinary build o
 
 The emitter and decoder use different code. The contracts express the byte order using shifts and masks, so a matching mistake in the modeled read and write operations alone cannot satisfy them. The writer receives a freshly allocated array of the checked size. Both readers accept any signed position and return `(0, -1)` on a truncated field or invalid offset. Tests also check [round trips between them](../tests/Zephyr.Tests/CompilerKernelTests.cs) and [truth tables for small clauses](../tests/Zephyr.Tests/ClauseRulesTests.cs).
 
+## Packed local buffers
+
+The [native emitter](../src/Compilers/Verification/Zephyr.Verification/Arm64/Arm64Lowerer.Buffers.cs) calls three verified [layout functions](../src/Compilers/Verification/Zephyr.Verification/Verified/BufferLayout.zcs). `WordCount` reserves the fewest 64-bit words covering the byte count. `ShiftScale` maps the element width to the shift used for runtime indexing. `Field` locates the word, shift and mask for a constant index. The contract ties the absolute bit position to the index and width and excludes bits outside the field, including at width 64.
+
+The [layout tests](../tests/Zephyr.Tests/BufferLayoutTests.cs) cover every legal field and byte count. The [agent review](../examples/AgentCompiler) discards the high bit of a shift and shows an upper field landing in the lower half. The machine checker calculates field locations independently and compares the decoded instructions with the source.
+
 ## Control flow
 
 A switch can share a case body placed earlier in the method. For a loop-free method with such a backward jump, the [CIL decoder](../src/Compilers/Verification/Zephyr.Verification/Cil/CilInstruction.cs) proposes a topological order. Each instruction receives a positive rank. The decoder calls [ControlFlow.Advances](../src/Compilers/Verification/Zephyr.Verification/Verified/ControlFlow.zcs) with the original offset, the fallthrough offset or `-1` for no fallthrough, and every explicit destination. The contract accepts exactly the valid sources for which **every** successor has a higher rank. Following a directed cycle would have to increase the rank and return to the original rank.

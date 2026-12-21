@@ -110,15 +110,17 @@ internal sealed partial class Arm64Lowerer
     // The variable shift uses the low six bits of the bit offset. A
     // load-sized extension recovers the signed or unsigned CIL value.
     private void ExtractTableElement(LiteralTable table, int width, bool signed, int index, int result, int packed)
+        => ExtractElement(width, signed, index, result, packed, table.Data.Bytes.Length > 4, table.Count == 1);
+
+    private void ExtractElement(int width, bool signed, int index, int result, int packed, bool wide, bool single)
     {
-        bool wide = table.Data.Bytes.Length > 4;
-        if (width == 64 || table.Count == 1)
+        if (width == 64 || single)
         {
             _code.Move(wide, result, packed);
         }
         else
         {
-            _code.Constant(false, Scratch, width == 8 ? 3u : width == 16 ? 4u : 5u);
+            _code.Constant(false, Scratch, BufferLayout.ShiftScale(width));
             _code.ShiftLeft(false, result, index, Scratch);
             _code.ShiftRight(wide, result, packed, result, signed: false);
         }

@@ -82,11 +82,13 @@ internal sealed partial class FormulaReader
         }
     }
 
+    // Evaluating an observation can enter another lambda or array
+    // choice. Bound the complete dynamic stack across all transitions.
+    private void EnterFrame() => Require(++_frames <= 192, "Certificate expression nesting limit exceeded.");
+
     private Term Expression()
     {
-        // Re-evaluating a lambda body may enter a previously bound lambda.
-        // Bound the complete dynamic stack, including all such transitions.
-        Require(++_frames <= 192, "Certificate expression nesting limit exceeded.");
+        EnterFrame();
         Term result = ReadExpression();
         _frames--;
         // Record only terms in the original formula, outside all binders.

@@ -111,7 +111,7 @@ internal sealed partial class MethodVerifier
             BitVecExpr length = (BitVecExpr)Z.MkITE(guard, allocation.Length, Z.MkBV(0, 32));
             BufferView region = allocation with { Length = length };
             state.Allocations.Add(region);
-            ReplaceRegion(state, region, branch.Memory[allocation.Element]);
+            ReplaceRegion(state, region, branch.Storage(allocation));
         }
     }
 }

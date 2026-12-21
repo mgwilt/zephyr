@@ -1,8 +1,11 @@
 # Zephyr
 
+> [!NOTE]
+> Zephyr is a **giga slop experiment** exploring what C# could do if coding agents had to prove their changes preserved a developer’s contracts. The experiment has wrapped up. Treat this as a research prototype.
+
 Zephyr extends C# with contracts for code a developer or coding agent can change under review. A verified method must honor its contract. A verified caller must prove the conditions for calling it. Zephyr checks arithmetic, buffer accesses and effects, reports failing inputs, and can reject a patch that edits the specification to make itself pass.
 
-This monorepo contains a Roslyn-based compiler, a verifier, a build integration, agent tools and Arm64 and x64 backends. **Experimental.** Verification applies to selected methods within the [supported language and execution model](docs/verification.md). The rest of an application remains ordinary .NET code.
+This monorepo contains a Roslyn-based compiler, a verifier, build integration, agent tools and Arm64 and x64 backends. Verification applies to selected methods within the [supported language and execution model](docs/verification.md). The rest of an application remains ordinary .NET code.
 
 [Zephyr checks its own compiler](docs/self-verification.md). The build verifies production code in the front end, native emitter, decoder, proof search and certificate checker against reviewed contracts and the actual compiled assemblies. Try [reviewing changes to the Arm64 encoder and the proof checker](examples/AgentCompiler/README.md).
 
@@ -82,6 +85,8 @@ The [ordered scheduling example](examples/AgentDecisions) proves relationships a
 [AgentInbox](examples/AgentInbox) reads chunked requests and logs only `Read`, `Review` or `Reject`. Run [the review](examples/AgentInbox/README.md#review-an-agents-patch) to catch merged requests, misplaced separators and a tool-name prefix bug. Then check an equivalent parser against the compiled code.
 
 [AgentTelemetry](examples/AgentTelemetry) lets an agent choose a dashboard palette. With [`depends on`](docs/language.md#result-dependencies), Zephyr checks that two completions in the same public category receive the same color. [Try an edit](examples/AgentTelemetry/README.md#review-an-agents-patch) that uses an otherwise valid color to reveal a private request ID.
+
+[AgentBatch](examples/AgentBatch) lets an agent reorder four approved jobs without dropping or repeating a slot. [Try removing its temporary buffer](examples/AgentBatch/review.sh). Zephyr finds an input that the first write would corrupt and checks the repaired native object and its .NET bindings.
 
 [AgentOutbox](examples/AgentOutbox) inserts a priority job into an occupied queue. Zephyr infers what each backwards loop has copied and what remains unread. The [review script](examples/AgentOutbox/review.sh) catches a forward traversal that destroys pending work and certifies a replacement using span operations.
 

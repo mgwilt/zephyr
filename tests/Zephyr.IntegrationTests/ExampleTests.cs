@@ -12,6 +12,7 @@ public sealed class ExampleTests : CliFixture
     [InlineData("AgentPolicies", 9, true)]
     [InlineData("AgentAccounting", 5, true)]
     [InlineData("AgentAllowance/Policy", 7, true)]
+    [InlineData("AgentBatch/Policy", 1, true)]
     [InlineData("AgentCommands/Policy", 3, true)]
     [InlineData("AgentContext/Policy", 2, true)]
     [InlineData("AgentDecisions/Policy", 4, true)]
@@ -49,6 +50,45 @@ public sealed class ExampleTests : CliFixture
         Assert.Equal(count, run.Json.GetProperty("methods").GetArrayLength());
         Assert.True(run.Json.GetProperty("success").GetBoolean());
         Assert.Equal(il ? "csharp+cil" : "csharp", run.Json.GetProperty("target").GetString());
+    }
+
+    [Fact]
+    public async Task SchedulingDirectlyCanLoseAnApprovedItem()
+    {
+        string source = File.ReadAllText(Example("AgentBatch/Policy/Dispatch.zcs"));
+        int start = source.IndexOf("Span<byte> staged", StringComparison.Ordinal);
+        int end = source.IndexOf("return true;", start, StringComparison.Ordinal);
+        string patch = FilePath("Direct.zcs");
+        File.WriteAllText(patch, source[..start] + """
+            output[0] = approved[first];
+            output[1] = approved[second];
+            output[2] = approved[third];
+            output[3] = approved[fourth];
+            """ + source[end..]);
+        var broken = await Run(1, "verify", patch, "--all", "--il", "--checked",
+            "--lock", Example("AgentBatch/contracts.lock.json"), "--format", "agent");
+        var issue = Assert.Single(broken.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2001", issue.GetProperty("code").GetString());
+        var witness = issue.GetProperty("counterexample");
+        Assert.Equal("true", witness.GetProperty("$result").GetString());
+
+        // Replay the reported overlap. A legal permutation of four slots
+        // must produce different bytes under at least one direct store.
+        int Input(string key) => int.Parse(witness.GetProperty(key).GetString()!);
+        int delta = Input("output.Start") - Input("approved.Start");
+        Assert.InRange(delta, -3, 3);
+        int order = Input("order");
+        int[] slots = [order & 3, (order >> 2) & 3, (order >> 4) & 3, order >> 6];
+        Assert.Equal(4, slots.Distinct().Count());
+        int[] items = Enumerable.Range(0, 4).Select(i => Input($"approved[{i}]")).ToArray();
+        int[] queue = new int[10];
+        items.CopyTo(queue, 3);
+        for (int i = 0; i < 4; i++)
+        {
+            queue[3 + delta + i] = queue[3 + slots[i]];
+        }
+
+        Assert.Contains(Enumerable.Range(0, 4), i => queue[3 + delta + i] != items[slots[i]]);
     }
 
     [Fact]

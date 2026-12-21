@@ -19,7 +19,7 @@ internal sealed partial class MethodVerifier
 
     // Recognize structured compiler loops with a unique entry and one
     // backward branch each. Removing the guards must break every cycle.
-    private Dictionary<int, LoopMapping[]> MatchCilLoops(CilBody body, Dictionary<int, CilInstruction> instructions, bool slices)
+    private Dictionary<int, LoopMapping[]> MatchCilLoops(CilBody body, Dictionary<int, CilInstruction> instructions, HashSet<int> descriptors)
     {
         if (_sourceLoops.Count == 0)
         {
@@ -67,8 +67,9 @@ internal sealed partial class MethodVerifier
         for (int i = 0; i < regions.Count; i++)
         {
             LoopRegion region = regions[i];
+            HashSet<int> live = LiveLocals(instructions, region.Guard);
             LoopMapping[] mappings = groups[i].Select(source =>
-                MapLoopLocals(source, body, instructions, region, slices, namedSlots)).ToArray();
+                MapLoopLocals(source, body, instructions, region, descriptors, live, namedSlots)).ToArray();
             result.Add(region.Guard, mappings);
             _observedLocals[region.Guard] = [.. Enumerable.Range(0, body.Locals.Length)
                 .Where(slot => mappings.Any(mapping => mapping.Locals[slot] != null))];
@@ -76,6 +77,60 @@ internal sealed partial class MethodVerifier
 
         return result;
     }
+
+    // Roslyn can place a temporary declared after a loop before the
+    // cursor in the local signature. Prefer slots that can be read on
+    // some path from the guard before the next assignment. An address
+    // load counts as a read. This is only a proposal. Every incoming edge
+    // must establish the correspondence, even for a conditional store.
+    private HashSet<int> LiveLocals(Dictionary<int, CilInstruction> instructions, int guard)
+    {
+        var live = new HashSet<int>();
+        var visited = new HashSet<int>();
+        var pending = new Stack<int>();
+        foreach (int slot in instructions.Values.Select(ReadSlot).Where(i => i >= 0).Distinct())
+        {
+            visited.Clear();
+            pending.Clear();
+            pending.Push(guard);
+            while (pending.TryPop(out int offset))
+            {
+                _cancellation.ThrowIfCancellationRequested();
+                if (!visited.Add(offset) || !instructions.TryGetValue(offset, out CilInstruction instruction))
+                {
+                    continue;
+                }
+
+                if (instruction.LocalSlot == slot)
+                {
+                    if (ReadSlot(instruction) == slot)
+                    {
+                        live.Add(slot);
+                        break;
+                    }
+
+                    // A store kills the incoming value on this path.
+                    continue;
+                }
+
+                if (instruction.Fallthrough >= 0)
+                {
+                    pending.Push(instruction.Fallthrough);
+                }
+
+                foreach (int target in instruction.Targets ?? [])
+                {
+                    pending.Push(target);
+                }
+            }
+        }
+
+        return live;
+    }
+
+    private static int ReadSlot(CilInstruction instruction) =>
+        instruction.Code is >= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3 or ILOpCode.Stloc or ILOpCode.Stloc_s
+            ? -1 : instruction.LocalSlot;
 
     private void CheckCilLoopShape(Dictionary<int, CilInstruction> instructions, int start, int guard, int end)
     {
@@ -100,10 +155,10 @@ internal sealed partial class MethodVerifier
     // a hidden index from an earlier foreach even when the collection lives
     // in a later slot. Match the guard's hidden reads before named locals.
     private LoopMapping MapLoopLocals(SourceLoop source, CilBody body,
-        Dictionary<int, CilInstruction> instructions, LoopRegion region, bool slices,
-        Dictionary<ILocalSymbol, int> namedSlots)
+        Dictionary<int, CilInstruction> instructions, LoopRegion region, HashSet<int> descriptors,
+        HashSet<int> live, Dictionary<ILocalSymbol, int> namedSlots)
     {
-        var (start, guard, end) = region;
+        var (_, guard, end) = region;
         List<LoopLocal> declared = DeclaredLocals(source);
         var locals = new LoopLocal?[body.Locals.Length];
         // Retain the enclosing loop's proposed mapping, including captures
@@ -128,11 +183,10 @@ internal sealed partial class MethodVerifier
 
         int[] guardReads = instructions.Values.Where(i => i.Offset >= guard && i.Offset <= end)
             .OrderBy(i => i.Offset).Select(ReadSlot).Where(i => i >= 0).Distinct().ToArray();
-        var read = instructions.Values.Where(i => i.Offset >= start).Select(ReadSlot).ToHashSet();
         foreach (LoopLocal local in declared.OrderBy(l => l.Symbol != null))
         {
             IEnumerable<int> candidates = Enumerable.Range(0, locals.Length)
-                .OrderByDescending(read.Contains);
+                .OrderByDescending(live.Contains);
             if (local.Symbol == null)
             {
                 candidates = guardReads.Concat(candidates);
@@ -179,7 +233,7 @@ internal sealed partial class MethodVerifier
             {
                 slots.AddRange(Enumerable.Repeat<LoopLocal?>(null, body.Locals[i].Fields.Count));
             }
-            else if (body.Locals[i].IsScalar || body.Locals[i].IsTuple || slices && body.Locals[i].IsSpan)
+            else if (body.Locals[i].IsScalar || body.Locals[i].IsTuple || descriptors.Contains(i))
             {
                 slots.Add(locals[i]);
                 if (body.Locals[i].IsSpan && locals[i] == null)
@@ -195,13 +249,6 @@ internal sealed partial class MethodVerifier
 
         static bool SameBinding(LoopLocal first, LoopLocal second, State state) =>
             first.Read(state).Buffer is { } view && view == second.Read(state).Buffer;
-
-        static int ReadSlot(CilInstruction instruction) => instruction.Code switch
-        {
-            >= ILOpCode.Ldloc_0 and <= ILOpCode.Ldloc_3 => instruction.Code - ILOpCode.Ldloc_0,
-            ILOpCode.Ldloc or ILOpCode.Ldloc_s or ILOpCode.Ldloca or ILOpCode.Ldloca_s => (int)instruction.Operand,
-            _ => -1
-        };
     }
 
     private FrameState ArbitraryIteration(LoopMapping loop, CilBody body)
@@ -292,7 +339,7 @@ internal sealed partial class MethodVerifier
             return Z.MkAnd(facts.ToArray());
         }
 
-        BoolExpr match = MatchTransition(frame.State, choices, Corresponds, out string phase);
+        BoolExpr match = MatchTransition(frame.State, choices, (loop, state, _) => Corresponds(loop, state), out string phase);
         _prover.Prove(frame.State, match, "ZPH4002",
             $"CIL at IL_{frame.Offset:x4} can differ from the source {phase}.", choices[0].Source.Location,
             "Check the initializer, branch conditions, body and increment against the source.");

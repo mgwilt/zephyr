@@ -1,0 +1,40 @@
+using Zephyr;
+
+namespace Zephyr.Verification;
+
+internal static class BufferLayout
+{
+    // Every fixed allocation starts on a word boundary. Include a partial
+    // last word, without reserving a second word for an exact multiple.
+    [Total, Pure, NoAlloc]
+    internal static verified int WordCount(int bytes)
+        requires bytes > 0 && bytes <= 136;
+        ensures result >= 1 && result <= 17;
+        ensures (result - 1) * 8 < bytes && bytes <= result * 8;
+        => (bytes + 7) / 8;
+
+    [Total, Pure, NoAlloc]
+    internal static verified uint ShiftScale(int width)
+        requires width == 8 || width == 16 || width == 32 || width == 64;
+        ensures result >= 3 && result <= 6;
+        ensures (1 << (int)result) == width;
+        => width == 8 ? 3u : width == 16 ? 4u : width == 32 ? 5u : 6u;
+
+    // Locate a fixed element without disturbing either neighbor. Never
+    // shift by 64, which would wrap the shift count to zero.
+    [Total, Pure, NoAlloc]
+    internal static verified (int Word, int Shift, ulong Mask) Field(int index, int width)
+        requires width == 8 || width == 16 || width == 32 || width == 64;
+        requires index >= 0 && index < 136 && (index + 1) * width <= 1088;
+        ensures result.Word >= 0 && result.Word < 17;
+        ensures result.Shift >= 0 && result.Shift + width <= 64;
+        ensures result.Word * 64 + result.Shift == index * width;
+        ensures (result.Mask >> result.Shift) == (ulong.MaxValue >> (64 - width));
+        ensures ((result.Mask >> result.Shift) << result.Shift) == result.Mask;
+    {
+        int bit = index * width;
+        int shift = bit & 63;
+        ulong mask = (ulong.MaxValue >> (64 - width)) << shift;
+        return (bit >> 6, shift, mask);
+    }
+}
