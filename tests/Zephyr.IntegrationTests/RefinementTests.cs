@@ -64,8 +64,8 @@ public sealed class RefinementTests : CliFixture
         string baseline = Input("Reviewed");
         string replacement = Input("Expanded");
         await Run(2, "refine", baseline);
-        await Run(2, "refine", baseline, replacement, "--evidence", FilePath("evidence.json"));
-        await Run(2, "refine", baseline, replacement, "-o", FilePath("artifact.dll"));
+        await Run(2, "refine", baseline, replacement, "--certificate", FilePath("proof.json"));
+        await Run(2, "refine", baseline, replacement, "-o", FilePath("artifact.o"));
         await Run(2, "refine", baseline, replacement, "--binary", FilePath("artifact.dll"), "--il");
     }
 }

@@ -14,16 +14,20 @@ cp "$p/Regression.zcs" artifacts/attempt/Grant.zcs
 ./zephyr explain ZPH2001
 ```
 
-Read `diagnostics[0].counterexample`. Reproduce the arithmetic with 32-bit signed values. Update only the scratch method body, then run all three checks.
+Read `diagnostics[0].counterexample`. Reproduce the arithmetic with 32-bit signed values. Update only the scratch method body. After `./build.sh`, check the patch, replay the comparison and independently check its certificate.
 
 ```sh
-./zephyr verify artifacts/attempt/Grant.zcs --all --il --lock "$p/contracts.lock.json"
-./zephyr compare "$p/Baseline.zcs" artifacts/attempt/Grant.zcs
-./zephyr build artifacts/attempt/Grant.zcs --il --lock "$p/contracts.lock.json" \
-  -o artifacts/attempt/Budget.dll --evidence artifacts/attempt/proof.json
-./zephyr replay artifacts/attempt/Grant.zcs --il --lock "$p/contracts.lock.json" \
-  --binary artifacts/attempt/Budget.dll --evidence artifacts/attempt/proof.json
+p=examples/AgentWorkflow
+out=artifacts/attempt
+./zephyr compare "$p/Baseline.zcs" "$out/Grant.zcs" --all --lock "$p/contracts.lock.json" \
+  -o "$out/Budget.dll" --evidence "$out/proof.json" --certificate "$out/proof.rup.json"
+./zephyr replay --compare "$p/Baseline.zcs" "$out/Grant.zcs" --all --lock "$p/contracts.lock.json" \
+  --binary "$out/Budget.dll" --evidence "$out/proof.json" --certificate "$out/proof.rup.json"
+dotnet artifacts/bin/Zephyr.ProofChecker/release/zephyr-check.dll "$out/proof.json" "$out/proof.rup.json" \
+  --binary "$out/Budget.dll" --lock "$p/contracts.lock.json" --json
 ```
+
+Expect `reviewKind` to be `compare`. The archive covers the protected baseline, the scratch repair, the checked entry point and the emitted DLL. A comment-only edit to either file makes replay fail with `ZPH3002`. Keep both input files with the review.
 
 ## Work through several edits
 

@@ -39,6 +39,17 @@ public abstract class CliFixture : IDisposable
         return result;
     }
 
+    protected static JsonElement Standalone(int exit, params string[] args)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        int actual = ProofChecker.Program.Run([.. args, "--json"], output, error);
+        Assert.True(actual == exit, $"Expected {exit}, got {actual}. {output} {error}");
+        JsonElement report = JsonSerializer.Deserialize<JsonElement>(output.ToString());
+        Assert.Equal(exit == 0, report.GetProperty("success").GetBoolean());
+        return report;
+    }
+
     public void Dispose()
     {
         _directory.Delete(recursive: true);

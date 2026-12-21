@@ -67,8 +67,8 @@ internal static class Output
             success = result.Success,
             status = result.Success ? "verified" : "failed",
             target = options.Target is { } platform ? NativeTargets.VerificationLayers(platform) :
-                options.Command == "refine" ? (options.CheckIl ? "refinement+cil" : "refinement") :
-                options.Command == "compare" ? "equivalence" : options.CheckIl ? "csharp+cil" : "csharp",
+                options.ReviewKind == "refine" ? (options.CheckIl ? "refinement+cil" : "refinement") :
+                options.ReviewKind == "compare" ? "equivalence" : options.CheckIl ? "csharp+cil" : "csharp",
             nativeTarget = options.Target?.ToString(),
             nativeObjectSha256 = options.NativeExecutable ? null : result.NativeObject?.Sha256,
             nativeExecutableSha256 = options.NativeExecutable ? result.NativeObject?.Sha256 : null,
@@ -161,8 +161,8 @@ internal static class Output
         }
 
         string target = options.Target != null ? $"C#, CIL and {options.Target}" :
-            options.Command == "refine" ? (options.CheckIl ? "contract refinement and CIL" : "contract refinement") :
-            options.Command == "compare" ? "C# and CIL equivalence" : options.CheckIl ? "C# and CIL" : "C#";
+            options.ReviewKind == "refine" ? (options.CheckIl ? "contract refinement and CIL" : "contract refinement") :
+            options.ReviewKind == "compare" ? "C# and CIL equivalence" : options.CheckIl ? "C# and CIL" : "C#";
         string proofs = statistics.Lemmas == 0 ? "" : $", {statistics.Lemmas} lemma(s)";
         writer.WriteLine(result.Success
             ? $"Verified {statistics.Methods - statistics.Lemmas} method(s){proofs}, {statistics.Obligations} obligation(s) ({target})."

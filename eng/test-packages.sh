@@ -100,6 +100,18 @@ grep -Fq '"success": false' verification.json
     --format agent --report policy.json > agent.json
 grep -Fq '"schema":"zephyr.agent/v1"' agent.json
 grep -Fq '"schema": "zephyr.verification/v1"' policy.json
+
+# A wider policy is reviewed against the old lock. Require the installed
+# tools to agree on both versions and on the replacement that will ship.
+upgrade="$root/examples/AgentUpgrade"
+review=("$upgrade/Reviewed.zcs" "$upgrade/Expanded.zcs" --all --lock "$upgrade/contracts.lock.json"
+        --evidence "upgrade.proof.json" --certificate "upgrade.rup.json")
+"$work/tool/zephyr" refine "${review[@]}" -o "Upgrade.dll" --report upgrade.json
+"$work/tool/zephyr" replay --refine "${review[@]}" --binary "Upgrade.dll"
+"$work/tool/zephyr-check" upgrade.proof.json upgrade.rup.json --lock "$upgrade/contracts.lock.json" \
+    --binary "Upgrade.dll" --json > upgrade.checked.json
+grep -Fq '"reviewKind":"refine"' upgrade.checked.json
+
 dotnet tool install Zephyr.Mcp --version 0.1.0 --tool-path "$work/tool" --configfile "$work/NuGet.config"
 dotnet "$root/artifacts/bin/AgentClient/$configuration/AgentClient.dll" "$work/tool/zephyr-mcp"
 
@@ -110,6 +122,8 @@ build_policy_consumer() {
     mkdir -p "$folder/Policy"
     cp "$source"/*.cs "$source/contracts.lock.json" "$folder/"
     cp "$source"/Policy/*.zcs "$folder/Policy/"
+    # Keep MSBuild property names literal for evaluation in the consumer.
+    # shellcheck disable=SC2016
     sed -e 's|<Import Project=.*|<ItemGroup><PackageReference Include="Zephyr.Sdk" Version="0.1.0" /></ItemGroup>|' \
         -e 's|$(ArtifactsPath)|$(MSBuildProjectDirectory)|g' \
         -e 's|<OutputType>|<TargetFramework>net10.0</TargetFramework><UseSharedCompilation>false</UseSharedCompilation><OutputType>|' \
@@ -175,6 +189,7 @@ for project in Policy Runner; do
     source="$root/examples/AgentLibraries/$project"
     destination="libraries/$project"
     cp "$source"/*.zcs "$destination/"
+    # shellcheck disable=SC2016
     sed -e '/<Import Project=/d' -e 's|$(ArtifactsPath)|$(MSBuildProjectDirectory)|' \
         "$source/Agent$project.csproj" > "$destination/Agent$project.csproj"
 done

@@ -61,6 +61,7 @@ public sealed partial class ZephyrVerifier
 
         var locked = frozen.Methods.ToDictionary(m => m.Method, StringComparer.Ordinal);
         var reference = original.Methods.ToDictionary(m => m.Method, StringComparer.Ordinal);
+        var proofs = new ReferenceProofs(original);
         var before = previous.Values.Distinct().ToDictionary(m => m.Name, StringComparer.Ordinal);
         var after = next.Values.Distinct().ToDictionary(m => m.Name, StringComparer.Ordinal);
         var diagnostics = ImmutableArray.CreateBuilder<VerificationDiagnostic>();
@@ -94,6 +95,7 @@ public sealed partial class ZephyrVerifier
             methods[index] = report with
             {
                 ReviewedChange = change,
+                ReviewedDependencies = proofs.DependenciesOf(prior),
                 Obligations =
                 [
                     .. prior.Obligations.Select(o => o with { Layer = "reference" }),
@@ -103,6 +105,7 @@ public sealed partial class ZephyrVerifier
             };
         }
 
+        methods.AddRange(proofs.Lemmas());
         return updated with
         {
             Methods = methods.ToImmutable(),

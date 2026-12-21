@@ -20,3 +20,21 @@ p=examples/AgentUpgrade
 A value labeled `$allowedResult` illustrates what the proposed contract permits. Calling `Grant(0, 1)` on any of these implementations still returns zero. The check protects a caller who reasons from promises alone.
 
 The first two commands intentionally exit with status 1. See [AgentClient](../AgentClient/Program.cs) for an automated review using `zephyr_refine`. Review the new domain and its consequences separately before updating a lock. Refinement alone says nothing about a product requirement for requests larger than 1,000.
+
+## Hand off a checked replacement
+
+Run this after `./build.sh`. Keep the old lock and both input revisions for replay.
+
+```sh
+p=examples/AgentUpgrade
+out=artifacts/upgrade
+./zephyr refine "$p/Reviewed.zcs" "$p/Expanded.zcs" --all --lock "$p/contracts.lock.json" \
+  -o "$out/Upgrade.dll" --evidence "$out/review.json" --certificate "$out/review.rup.json" \
+  --report "$out/changes.json" --format agent
+./zephyr replay --refine "$p/Reviewed.zcs" "$p/Expanded.zcs" --all --lock "$p/contracts.lock.json" \
+  --binary "$out/Upgrade.dll" --evidence "$out/review.json" --certificate "$out/review.rup.json"
+dotnet artifacts/bin/Zephyr.ProofChecker/release/zephyr-check.dll \
+  "$out/review.json" "$out/review.rup.json" --binary "$out/Upgrade.dll" --lock "$p/contracts.lock.json" --json
+```
+
+The reviewer gets `reviewKind` of `refine` and three domain witnesses. Both implementations have valid inputs and the compatibility proof starts from the reviewed domain. Read `methods[0].reviewedChange` in `changes.json` to see exactly which clauses changed. The replacement may differ in behavior where the old contract allowed several outcomes. Use [comparison](../AgentWorkflow/TASK.md) for a behavior-preserving refactor.

@@ -9,7 +9,7 @@ using System.Threading;
 namespace Zephyr.ProofChecking;
 
 /// <summary>The independent checker consumes obligations, never source code.</summary>
-internal sealed record EvidenceQueries(
+internal sealed partial record EvidenceQueries(
     string Digest,
     string? BinaryDigest,
     string? BindingsDigest,
@@ -18,6 +18,7 @@ internal sealed record EvidenceQueries(
 {
     internal const int MaxQueries = 10_000;
     internal const int MaxBytes = 32 * 1024 * 1024;
+    internal string? ReviewKind { get; init; }
 
     internal static byte[] ReadFile(string path)
     {
@@ -61,15 +62,16 @@ internal sealed record EvidenceQueries(
     {
         using JsonDocument json = JsonDocument.Parse(bytes, new JsonDocumentOptions { AllowDuplicateProperties = false });
         JsonElement root = json.RootElement;
-        if (Text(root, "schema") != "zephyr.evidence/v2")
+        ReviewShape? review = Text(root, "schema") switch
         {
-            throw new CertificateException("Unknown evidence format.");
-        }
-
+            "zephyr.evidence/v2" when !root.TryGetProperty("review", out _) => null,
+            "zephyr.evidence/v3" => ReadReview(root),
+            _ => throw new CertificateException("Unknown evidence format.")
+        };
         string? binary = root.TryGetProperty("binary", out var artifact) ? ReadDigest(artifact, "sha256") : null;
         string? bindings = root.TryGetProperty("bindingsSha256", out _) ? ReadDigest(root, "bindingsSha256") : null;
         JsonElement settings = Property(root, "settings", JsonValueKind.Object);
-        string? review = settings.TryGetProperty("lockSha256", out _) ? ReadDigest(settings, "lockSha256") : null;
+        string? lockDigest = settings.TryGetProperty("lockSha256", out _) ? ReadDigest(settings, "lockSha256") : null;
 
         var facts = new List<EvidenceQuery>();
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -83,9 +85,11 @@ internal sealed record EvidenceQueries(
 
             Property(method, "verified", JsonValueKind.True);
             bool hasDomain = false;
+            int first = facts.Count;
             foreach (JsonElement check in Property(method, "obligations", JsonValueKind.Array).EnumerateArray())
             {
                 bool domain = Text(check, "kind") == "domain";
+                string layer = Text(check, "layer");
                 hasDomain |= domain;
                 if (Text(check, "outcome") != (domain ? "sat" : "unsat"))
                 {
@@ -97,21 +101,27 @@ internal sealed record EvidenceQueries(
                     throw new CertificateException("Certificate query limit exceeded.");
                 }
 
-                facts.Add(new EvidenceQuery(name, Text(check, "layer"), domain, Text(check, "query")));
+                facts.Add(new EvidenceQuery(name, layer, domain, Text(check, "query")));
             }
 
             if (!hasDomain)
             {
                 throw new CertificateException($"Missing domain witness request for '{name}'.");
             }
+
+            review?.Record(method, name, facts, first);
         }
 
+        review?.CheckDependencies();
         if (facts.Count == 0)
         {
             throw new CertificateException("The archive does not contain any proof obligations.");
         }
 
-        return new EvidenceQueries(Convert.ToHexStringLower(SHA256.HashData(bytes.Span)), binary, bindings, review, facts);
+        return new EvidenceQueries(Convert.ToHexStringLower(SHA256.HashData(bytes.Span)), binary, bindings, lockDigest, facts)
+        {
+            ReviewKind = review?.Kind
+        };
     }
 
     private static string ReadDigest(JsonElement owner, string property)

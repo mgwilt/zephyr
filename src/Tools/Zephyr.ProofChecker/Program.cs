@@ -95,6 +95,7 @@ internal static class Program
             {
                 success = true,
                 certificateSchema = certificate.Schema,
+                reviewKind = evidence.ReviewKind,
                 evidenceSha256 = evidence.Digest,
                 binarySha256 = evidence.BinaryDigest,
                 bindingsSha256 = evidence.BindingsDigest,

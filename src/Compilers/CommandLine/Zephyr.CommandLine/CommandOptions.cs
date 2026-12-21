@@ -12,6 +12,7 @@ namespace Zephyr.CommandLine;
 internal sealed record CommandOptions
 {
     public string Command { get; private init; } = "verify";
+    public string? ReviewKind { get; private set; }
     public string[] Inputs { get; private init; } = [];
     public string Format { get; private set; } = "text";
     public string? Output { get; private set; }
@@ -35,7 +36,8 @@ internal sealed record CommandOptions
     public bool Force { get; private set; }
     public bool Executable { get; private set; }
     public bool NativeExecutable => Target != null && Executable;
-    public bool WritesAssembly => Command == "build" || Command == "watch" && Output != null && Target == null;
+    public bool WritesAssembly => Command == "build" ||
+        Command is "watch" or "compare" or "refine" && Output != null && Target == null;
     public bool WritesNative => Command == "native" || Command == "watch" && Output != null && Target != null;
     public bool CheckedArithmetic { get; private set; }
     public bool Verbose { get; private set; }
@@ -69,7 +71,11 @@ internal sealed record CommandOptions
             return new CommandOptions { Command = "help" };
         }
 
-        var result = new CommandOptions { Command = args[0] };
+        var result = new CommandOptions
+        {
+            Command = args[0],
+            ReviewKind = args[0] is "compare" or "refine" ? args[0] : null
+        };
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (int i = 1; i < args.Length; i++)
         {
@@ -116,6 +122,14 @@ internal sealed record CommandOptions
 
             switch (option)
             {
+                case "--compare" or "--refine":
+                    if (result.Command != "replay" || result.ReviewKind != null)
+                    {
+                        throw new ArgumentException("Use exactly one of --compare or --refine when replaying a review.");
+                    }
+
+                    result.ReviewKind = option[2..];
+                    break;
                 case "--format": result.Format = Next(); break;
                 case "--json": result.Format = "json"; break;
                 case "-o" or "--output": result.Output = Next(); break;
@@ -157,22 +171,22 @@ internal sealed record CommandOptions
 
         if (result.Certificate != null)
         {
-            if (result.Evidence == null || result.Command is not ("verify" or "build" or "native" or "watch" or "replay"))
+            if (result.Evidence == null || result.Command is not ("verify" or "build" or "native" or "watch" or "replay" or "compare" or "refine"))
             {
-                throw new ArgumentException("Use --certificate with --evidence on verify, build, native, watch or replay.");
+                throw new ArgumentException("Use --certificate with --evidence on verify, build, native, watch, compare, refine or replay.");
             }
 
             result.CheckIl |= result.WritesAssembly || result.Binary != null;
         }
 
-        if (result.Command is "compare" or "refine")
+        if (result.ReviewKind != null)
         {
-            if (inputs.Count != 2 || result.Evidence != null)
+            if (inputs.Count != 2 || result.BuildRequest != null || result.Target != null)
             {
-                throw new ArgumentException($"{result.Command} expects a reference and a candidate. Use --report to save the combined result.");
+                throw new ArgumentException($"{result.ReviewKind} expects a reference and a candidate as two managed source inputs.");
             }
 
-            result.CheckIl |= result.Command == "compare";
+            result.CheckIl |= result.ReviewKind == "compare" || result.Output != null || result.Binary != null;
         }
 
         if (result.BuildRequest != null && (result.Command is not ("verify" or "lower" or "replay") ||
@@ -242,7 +256,7 @@ internal sealed record CommandOptions
             throw new ArgumentException("Use --bindings NAME.g.cs with native, or with --binary and --target to check a generated file.");
         }
 
-        if (result.Output != null && result.Command is not ("build" or "native" or "lock" or "lower" or "watch") ||
+        if (result.Output != null && result.Command is not ("build" or "native" or "lock" or "lower" or "watch" or "compare" or "refine") ||
             result.Force && result.Command != "lock" || result.Lock != null && result.Command == "lock")
         {
             throw new ArgumentException("This command does not support the requested output or lock options.");

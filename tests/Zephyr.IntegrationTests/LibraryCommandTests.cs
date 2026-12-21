@@ -127,8 +127,15 @@ public sealed class LibraryCommandTests : CliFixture
         await Run(2, "verify", Runner, "--library", Library, "--report", Companion);
         await Run(2, "build", Runner, "--library", Library, "-o", Library);
         await Run(2, "verify", Policy, "--binary", Library, "--export", "--evidence", Companion);
-        await Run(0, "compare", Runner, Runner, "--library", Library);
-        await Run(0, "refine", Runner, Runner, "--library", Library);
+        foreach (string command in new[] { "compare", "refine" })
+        {
+            string evidence = FilePath(command + ".json");
+            string certificate = FilePath(command + ".rup.json");
+            string[] args = [Runner, Runner, "--library", Library, "--evidence", evidence, "--certificate", certificate];
+            await Run(0, [command, .. args]);
+            await Run(0, ["replay", "--" + command, .. args]);
+            Standalone(0, evidence, certificate);
+        }
     }
 
     [Theory]

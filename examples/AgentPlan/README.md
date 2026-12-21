@@ -54,6 +54,8 @@ p=examples/AgentPlan
 
 The proof uses the original loop's termination and prefix invariant. It compares the compiled search to every possible exit, including an early return on the last byte. The choice between a set and an interval is a review decision. If the wire protocol ever assigns a gap between approved and denied, the set still expresses exactly two choices.
 
+For the interval edit, `review.sh` saves the two-revision review in `range.proof.json`, the certificate in `range.rup.json` and the checked candidate in `search.dll`. Its `replay --compare` step rechecks both sources. The independent checker verifies the recorded obligations and matches the original lock and DLL. The separate native build checks the search implementation and its generated bindings.
+
 The generated .NET binding for `Approved` checks the step and runs `ContainsAnyExcept` to enforce the quantified requirement. A call with `[1, 0]` and step 0 throws `ArgumentException`. `CanRun` instead returns `false` on that input. The [managed client](../NativeClient/Program.cs) tries every byte. The [C client](../Native/check.c) exercises the same 19,531 plans with a protected page after the last byte. Direct C callers have to establish the entire precondition before calling `Approved`.
 
 ## Check the original DLL

@@ -45,7 +45,12 @@ sed 's/ExceptInRange((byte)1, (byte)2)/ExceptInRange((byte)2, (byte)1)/' "$searc
 reject Reversed ZPH2022
 sed 's/ContainsAnyExceptInRange/ContainsAnyExcept/' "$search" > "$out/Set.zcs"
 ./zephyr compare "$policy" "$out/Set.zcs" --all --checked --lock "$lock" --report "$out/set.json"
-./zephyr compare "$policy" "$search" --all --checked --lock "$lock" --report "$out/range.json"
+args=("$policy" "$search" --all --checked --lock "$lock"
+      --evidence "$out/range.proof.json" --certificate "$out/range.rup.json")
+./zephyr compare "${args[@]}" -o "$out/search.dll" --report "$out/range.json" --format agent
+./zephyr replay --compare "${args[@]}" --binary "$out/search.dll"
+dotnet artifacts/bin/Zephyr.ProofChecker/release/zephyr-check.dll \
+    "$out/range.proof.json" "$out/range.rup.json" --binary "$out/search.dll" --lock "$lock"
 
 # Validate the optimized object together with its managed caller. The
 # generated Approved guard must enforce the original quantified requirement.

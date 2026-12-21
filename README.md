@@ -69,6 +69,8 @@ p=examples/AgentWorkflow
 * **Weakened** removes the two postconditions that catch this. Its local proof succeeds. The reviewed lock rejects the new contract with `ZPH3001`.
 * **Repair** compares the request to the remaining allowance. `compare` verifies the candidate and checks its emitted CIL against the original source behavior, including choices the postconditions leave open.
 
+To [hand off a review](docs/certificates.md#check-a-two-revision-review), add `-o Budget.dll --evidence review.json --certificate proof.json` to `compare`. Another agent can replay both revisions with `replay --compare` and check the proof against the exact DLL. For an intentional [policy upgrade](examples/AgentUpgrade), use `refine` and `replay --refine` to check what existing callers can still rely on.
+
 For continuous feedback, [watch a working copy](docs/build.md#watch-a-working-copy) with `./zephyr watch examples/AgentPolicies --all --json -o artifacts/Policies.dll`. Zephyr reuses eligible proofs and writes the new DLL only after its source and CIL checks pass.
 
 [AgentLeases](examples/AgentLeases) uses a `readonly record struct` and a proof procedure to prevent an earlier attempt from completing a retry on the same worker. Its walkthrough includes a fault, a machine-readable witness and an independently checkable certificate.

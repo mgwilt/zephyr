@@ -40,6 +40,8 @@ Preserve the authorized surface, effects, exceptional behavior and input domain.
 
 Repeat the original command on the whole selected set. Exercise a concrete regression through the host where possible. For a release claim, check the exact output. If certificates are requested, supply `--evidence E --certificate C` during trusted verification and run `zephyr-check E C --binary FILE --lock LOCK` with matching bindings when applicable. A certificate checks the extracted formulas. It cannot validate a producer's choice of formulas. Report the verified layers, the lock used, the failure or repair and unverified host assumptions.
 
+For a review handoff, include both sources in the proof. Run `compare BEFORE AFTER` or `refine BEFORE AFTER` with `--all --lock LOCK -o NAME.dll --evidence E --certificate C`. Repeat the settings and input paths with `replay --compare` or `replay --refine`, replacing `-o` with `--binary`. Keep the original lock for refinement. Check the certificate against the same DLL and lock.
+
 ## When using MCP
 
 Submit complete virtual files as `{ "path": "Policy.zcs", "text": "..." }`. Send the reviewed JSON object as `contractLock`. Use `zephyr_verify` with `checkIl` and `requireAll`, `zephyr_compare` for equivalence or `zephyr_refine` for compatibility. Set `checkedArithmetic` for checked projects. Inspect both transport `isError` and `structuredContent.success`. Request `includeObligations` only for individual checks. MCP operates on text and in-memory outputs. Use the CLI for a supplied DLL, object, bindings or evidence archive.

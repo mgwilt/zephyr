@@ -50,6 +50,8 @@ Choose the check according to the task authorized by the maintainer.
 | Preserve existing behavior | `compare` | Implementation details including the choice of equivalent expressions |
 | Broaden a policy compatibly | `refine` | The valid input domain can grow, guarantees can become stronger and behavior left open by the old contract can change |
 
+If a second agent reviews the decision, [archive the two revisions together](certificates.md#check-a-two-revision-review). Preserve the protected source and lock outside the candidate's control. Recheck the accepted DLL with `replay --compare` for a refactor or `replay --refine` for a compatible change. A proof of the candidate alone leaves the question of compatibility open.
+
 ```sh
 p=examples/AgentUpgrade
 ./zephyr refine "$p/Reviewed.zcs" "$p/Expanded.zcs" --all --lock "$p/contracts.lock.json" --il -v

@@ -133,6 +133,8 @@ Directory inputs recurse over `.cs` and `.zcs`. Hidden, build, dependency and li
 | `refine BEFORE AFTER` | Prove that [existing contracts](agents.md#review-intentional-contract-changes) still hold. `--lock` checks BEFORE and `--il` validates AFTER against its own C# |
 | `lock INPUT... -o FILE` | Create a proposed contract lock after verification |
 | `replay INPUT... --evidence FILE` | Re-extract, compare and replay each obligation |
+| `replay --compare BEFORE AFTER --evidence FILE` | Repeat a [behavior comparison](certificates.md#check-a-two-revision-review) and replay both revisions |
+| `replay --refine BEFORE AFTER --evidence FILE` | Recheck both implementations and the compatibility of their contracts |
 | `watch INPUT...` | Recheck edits until interrupted. Add `-o` to write the last verified DLL, native object or executable |
 | `lsp` | Serve open [editor buffers](editor.md) over standard input and output |
 | `lower INPUT.zcs [-o FILE.cs]` | Inspect C# lowering without verification |
@@ -155,7 +157,7 @@ Only a successful check can replace a previous binary. Generated files can outla
 
 ## Evidence and replay
 
-Add `--certificate FILE` alongside `--evidence FILE` on `verify`, `build`, `native`, `watch` or `replay` to require a [certificate](certificates.md) for every obligation. When emitting or supplying a managed binary this enables `--il`. The standalone `zephyr-check` tool checks the formulas without invoking Z3. An ordinary replay checks the archive against the current inputs. Use both in a review that requires independent proof checking and fresh extraction.
+Add `--certificate FILE` alongside `--evidence FILE` on `verify`, `build`, `native`, `watch`, `compare`, `refine` or `replay` to require a [certificate](certificates.md) for every obligation. When emitting or supplying a managed binary this enables `--il`. The standalone `zephyr-check` tool checks the formulas without invoking Z3. An ordinary replay checks the archive against the current inputs. Use both in a review that requires independent proof checking and fresh extraction.
 
 ```sh
 p=examples/AgentWorkflow
@@ -165,7 +167,9 @@ p=examples/AgentWorkflow
   --binary artifacts/Budget.dll --evidence artifacts/budget.proof.json
 ```
 
-Use the same working directory, source paths, compiler settings, runtime references, verification target and tool binaries. Reproduce the original `--all`, `--il`, `--target`, `--checked`, `--define` and `--lock` options. Archive version 2 records the exact decoded text of the reviewed lock by digest, so preserve whitespace and line endings. Regenerate older archives after reviewing the inputs. Solver timeouts, path budgets and worker counts are execution limits and may be adjusted when replaying. Use `--jobs 1` to run both extraction and replay serially.
+Use the same working directory, source paths, compiler settings, runtime references, verification target and tool binaries. Reproduce the original `--all`, `--il`, `--target`, `--checked`, `--define` and `--lock` options. Archives record the exact decoded text of the reviewed lock by digest, so preserve whitespace and line endings. Regenerate older archives after reviewing the inputs. Solver timeouts, path budgets and worker counts are execution limits and may be adjusted when replaying. Use `--jobs 1` to run both extraction and replay serially.
+
+`compare` and `refine` take one source file or directory per revision, in reference then candidate order. Give both the same defines, settings and verified libraries. Add `-o NAME.dll` to emit the CIL-checked candidate on success. Use `--binary NAME.dll` on replay to compare every byte with a fresh candidate emission. The basename sets the assembly name. A source-only `refine` needs neither option. Two-revision review applies to managed source inputs. Verify native outputs or project assemblies in a separate invocation.
 
 Include `--binary` if the archive was bound to a file. Source-only managed builds compare that artifact with a deterministic fresh emission. `--il` reads the supplied trusted build's actual method bodies. For a project build with `ZephyrVerifyIL` and `ZephyrEvidenceFile` enabled, use the generated `…/zephyr/inputs.txt` as `--build-request` in place of source arguments and supply the intermediate DLL via `--binary`. The [package test](../eng/test-packages.sh) demonstrates this.
 

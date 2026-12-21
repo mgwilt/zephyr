@@ -59,6 +59,10 @@ public sealed record MethodVerification(
     /// <summary>Digest of the validated public checked entry point's CIL, when present.</summary>
     public string? GuardSha256 { get; init; }
 
+    /// <summary>Calls in the reviewed implementation, including its private proof procedures.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ImmutableArray<string>? ReviewedDependencies { get; init; }
+
     /// <summary>Proof procedures have no executable contract or implementation hash.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsLemma => !Contracts.IsDefault && Contracts.Contains("Lemma");

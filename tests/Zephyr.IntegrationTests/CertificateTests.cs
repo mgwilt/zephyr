@@ -442,15 +442,4 @@ public sealed class CertificateTests : CliFixture
         Assert.Throws<OperationCanceledException>(() => search.Solve(circuit));
         Assert.Equal(130, Checker.Run(["file", "cert"], TextWriter.Null, TextWriter.Null, token));
     }
-
-    private static JsonElement Standalone(int exit, params string[] args)
-    {
-        using var output = new StringWriter();
-        using var error = new StringWriter();
-        int actual = Checker.Run([.. args, "--json"], output, error);
-        Assert.True(actual == exit, $"Expected {exit}, got {actual}. {output} {error}");
-        JsonElement report = JsonSerializer.Deserialize<JsonElement>(output.ToString());
-        Assert.Equal(exit == 0, report.GetProperty("success").GetBoolean());
-        return report;
-    }
 }

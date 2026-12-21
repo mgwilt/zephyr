@@ -79,7 +79,7 @@ internal static class Program
 
             var inputs = new Inputs(options);
             ValidatePaths(options, inputs);
-            if (options.Command is "compare" or "refine")
+            if (options.ReviewKind != null)
             {
                 var before = new Inputs(options.ForInput(options.Inputs[0]));
                 var after = new Inputs(options.ForInput(options.Inputs[1]));
@@ -221,13 +221,13 @@ internal static class Program
             IncludeQueries = options.Evidence != null
         };
         var verifier = new ZephyrVerifier();
-        VerificationResult result = options.Command == "refine"
+        VerificationResult result = options.ReviewKind == "refine"
             ? verifier.Refine(baseline!, input, settings, review?.Contract, cancellation)
             : baseline != null ? verifier.Compare(baseline, input, settings, cancellation)
             : options.Binary != null && options.CheckIl && options.Target == null
                 ? verifier.VerifyImage(input, ImmutableArray.Create(File.ReadAllBytes(options.Binary)), settings, cancellation)
             : session?.Verify(input, settings, review?.Contract, cancellation) ?? verifier.Verify(input, settings, cancellation);
-        if (review != null && options.Command != "refine" && session == null)
+        if (review != null && options.ReviewKind != "refine" && session == null)
         {
             result = review.Contract.Enforce(result);
         }
@@ -276,7 +276,7 @@ internal static class Program
                 else
                 {
                     ProofArchive archive = ProofArchive.Create(input, result, options, review?.Text,
-                        options.WritesAssembly || options.WritesNative ? options.Output : options.Binary);
+                        options.WritesAssembly || options.WritesNative ? options.Output : options.Binary, baseline);
                     evidence = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(archive, Output.Json) + "\n");
                     certificate = CertificateWriter.Create(evidence, options.Timeout, cancellation);
                 }
@@ -310,7 +310,7 @@ internal static class Program
                     artifact = options.Output;
                     break;
                 case "build":
-                case "watch" when options.WritesAssembly:
+                case "watch" or "compare" or "refine" when options.WritesAssembly:
                     result = Build(input, result, options, cancellation);
                     artifact = result.Success ? options.Output : null;
                     break;
@@ -333,7 +333,7 @@ internal static class Program
                     break;
                 case "replay":
                     result = (replay ?? Output.Load<ProofArchive>(options.Evidence!))
-                        .Replay(input, result, options, review?.Text, cancellation);
+                        .Replay(input, result, options, review?.Text, cancellation, baseline);
                     break;
             }
 
@@ -350,7 +350,7 @@ internal static class Program
             else if (result.Success && options.Evidence != null && options.Command != "replay")
             {
                 ProofArchive archive = ProofArchive.Create(input, result, options, review?.Text,
-                    options.WritesAssembly || options.WritesNative ? artifact : options.Binary);
+                    options.WritesAssembly || options.WritesNative ? artifact : options.Binary, baseline);
                 Output.WriteJson(options.Evidence, archive);
             }
         }

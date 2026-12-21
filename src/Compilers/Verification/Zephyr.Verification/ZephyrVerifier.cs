@@ -49,14 +49,16 @@ public sealed partial class ZephyrVerifier
 
         VerificationResult comparison = VerifyImage(baseline, updated.VerifiedImage, options, cancellationToken);
         var targets = updated.Methods.ToDictionary(m => m.Method, StringComparer.Ordinal);
+        var reference = new ReferenceProofs(comparison);
         return comparison with
         {
             Methods = comparison.Methods.Where(m => !m.IsLemma).Select(m => targets[m.Method] with
             {
+                ReviewedDependencies = reference.DependenciesOf(m),
                 Obligations = [.. targets[m.Method].Obligations, .. m.Obligations.Select(o =>
                     o with { Layer = o.Layer == "source" ? "reference" : "comparison" })],
                 Verified = m.Verified
-            }).Concat(updated.Methods.Where(m => m.IsLemma)).ToImmutableArray(),
+            }).Concat(updated.Methods.Where(m => m.IsLemma)).Concat(reference.Lemmas()).ToImmutableArray(),
             Diagnostics = comparison.Diagnostics.Select(error =>
                 error.Code == "ZPH4002" && error.Method != null && targets.TryGetValue(error.Method, out MethodVerification? target)
                     ? error with
@@ -70,6 +72,32 @@ public sealed partial class ZephyrVerifier
                     }
                     : error).ToImmutableArray()
         };
+    }
+
+    // Executable methods are paired by signature. Private proof procedures
+    // may be added, changed or removed independently. Keep every proof the
+    // reference relies on, including when a candidate reuses the same name.
+    private sealed class ReferenceProofs(VerificationResult reference)
+    {
+        private const string Prefix = "$reference.";
+        private readonly HashSet<string> _names = reference.Methods.Where(m => m.IsLemma)
+            .Select(m => m.Method).ToHashSet(StringComparer.Ordinal);
+
+        internal ImmutableArray<string> DependenciesOf(MethodVerification method) =>
+            [.. method.Dependencies.Select(name => _names.Contains(name) ? Prefix + name : name)];
+
+        internal IEnumerable<MethodVerification> Lemmas()
+        {
+            foreach (MethodVerification method in reference.Methods.Where(m => m.IsLemma))
+            {
+                yield return method with
+                {
+                    Method = Prefix + method.Method,
+                    Dependencies = DependenciesOf(method),
+                    Obligations = [.. method.Obligations.Select(o => o with { Layer = "reference" })]
+                };
+            }
+        }
     }
 
     public VerificationResult Verify(ZephyrCompilation input, VerificationOptions? options = null,

@@ -29,21 +29,42 @@ The standalone JSON response includes `success`, `evidenceSha256`, the recorded 
 
 For a runnable example that includes a native object, generated interop and a mutable buffer, see [AgentCertificates](../examples/AgentCertificates).
 
+## Check a two-revision review
+
+A deployment agent needs the policy change a reviewer accepted. A comparison checks the candidate against the behavior of the reviewed program. A refinement checks which promises the new contract preserves for existing callers. Use the protected revision first and the proposed edit second.
+
+```sh
+p=examples/AgentWorkflow
+out=artifacts/reviews
+./zephyr compare "$p/Baseline.zcs" "$p/Repair.zcs" --all --lock "$p/contracts.lock.json" \
+  -o "$out/Budget.dll" --evidence "$out/review.json" --certificate "$out/review.rup.json"
+./zephyr replay --compare "$p/Baseline.zcs" "$p/Repair.zcs" --all --lock "$p/contracts.lock.json" \
+  --binary "$out/Budget.dll" --evidence "$out/review.json" --certificate "$out/review.rup.json"
+dotnet artifacts/bin/Zephyr.ProofChecker/release/zephyr-check.dll \
+  "$out/review.json" "$out/review.rup.json" --lock "$p/contracts.lock.json" --binary "$out/Budget.dll" --json
+```
+
+The last command reports `reviewKind` of `compare`. Try changing a comment in a scratch copy of either input after issuing evidence. Replay rejects the changed source even when every query is unchanged. For a [compatible contract change](../examples/AgentUpgrade#hand-off-a-checked-replacement), run `refine` and `replay --refine`. The lock pins the earlier contract. A maintainer still reviews and accepts any update to that lock.
+
+The `zephyr.evidence/v3` archive names the candidate at the top level. The `review` object records the operation, source hashes, lowered and generated trees and references for the original program. The [review reader](../src/Compilers/Proofs/Zephyr.ProofChecking/EvidenceQueries.Reviews.cs) checks the presence of both input domains, the requested relation and the dependencies for each revision. An original private lemma has the prefix `$reference.`. This keeps two proofs distinct even when an agent keeps the name and replaces the body.
+
+As with any archive, a trusted digest or fresh extraction establishes what was reviewed. The standalone checker never opens either source tree. The evidence version and the proof encoding version are independent.
+
 ## What each check establishes
 
 | Operation | What happens |
 | --- | --- |
-| `verify`, `build`, `native` or `watch` with `--evidence E --certificate C` | Run the ordinary verifier, construct a proof for every successful query, serialize the certificate and validate those bytes before publishing the requested artifacts. A managed output or supplied binary enables CIL checking. |
+| `verify`, `build`, `native`, `watch`, `compare` or `refine` with `--evidence E --certificate C` | Run the ordinary verifier, construct a proof for every successful query, serialize the certificate and validate those bytes before publishing the requested artifacts. A managed output or supplied binary enables CIL checking. |
 | `zephyr-check E C` | Check the exact archive digest, per-method domain coverage, query outcomes and each proof. Require `--binary`, `--bindings` and `--lock` for every corresponding digest in the archive. Reject unexpected file arguments. |
 | `replay` with `--evidence E --certificate C` | Check the certificate and perform ordinary [replay](build.md#evidence-and-replay), including fresh extraction, input and toolchain comparisons and solver checks. Use the original settings. |
 
 A certificate is an additional acceptance condition. A missing proof, unsupported expression, timeout, failed witness or invalid derivation fails the request. A previous successful output can remain on disk. Always check the current exit status. Verification failures use exit code 1, invalid arguments or I/O failures use 2 and cancellation uses 130. See `zephyr explain ZPH3008` for the compiler diagnostic.
 
-The evidence digest covers every byte of the archive. Binary and binding hashes cover exact bytes. The version 2 review lock digest covers the decoded text re-encoded as UTF-8, preserving whitespace and line endings. A native object digest identifies the relocatable object before linking. The binding digest identifies the generated source. Neither proves the host, marshaler or external linker correct.
+The evidence digest covers every byte of the archive. Binary and binding hashes cover exact bytes. The review lock digest covers the decoded text re-encoded as UTF-8, preserving whitespace and line endings. A native object digest identifies the relocatable object before linking. The binding digest identifies the generated source. Neither proves the host, marshaler or external linker correct.
 
 ## Proof format
 
-[EvidenceQueries](../src/Compilers/Proofs/Zephyr.ProofChecking/EvidenceQueries.cs) reads `zephyr.evidence/v2` and a separate JSON certificate. The certificate has `schema`, `evidenceSha256` and `proofs`. Each entry corresponds to exactly one obligation, in method order and then obligation order. The checker rejects duplicate JSON properties with the .NET [document](https://learn.microsoft.com/en-us/dotnet/api/system.text.json.jsondocumentoptions.allowduplicateproperties?view=net-10.0) and [serializer](https://learn.microsoft.com/en-us/dotnet/api/system.text.json.jsonserializeroptions.allowduplicateproperties?view=net-10.0) options. It also rejects unknown certificate properties. All certificate versions depend on the checker's deterministic circuit encoding. Regenerate proofs after changing that encoding.
+[EvidenceQueries](../src/Compilers/Proofs/Zephyr.ProofChecking/EvidenceQueries.cs) reads `zephyr.evidence/v2` for one program or `zephyr.evidence/v3` for a review, alongside a separate JSON certificate. The certificate has `schema`, `evidenceSha256` and `proofs`. Each entry corresponds to exactly one obligation, in method order and then obligation order. The checker rejects duplicate JSON properties with the .NET [document](https://learn.microsoft.com/en-us/dotnet/api/system.text.json.jsondocumentoptions.allowduplicateproperties?view=net-10.0) and [serializer](https://learn.microsoft.com/en-us/dotnet/api/system.text.json.jsonserializeroptions.allowduplicateproperties?view=net-10.0) options. It also rejects unknown certificate properties. All certificate versions depend on the checker's deterministic circuit encoding. Regenerate proofs after changing that encoding.
 
 * A `domain` query must be satisfiable. The [quantified case](#quantified-domains) uses a model and a proof. Otherwise `assignment` is a string of zeros and ones, one per Boolean variable in construction order, and `steps` is null. Every clause must have at least one true literal. This guards against proofs based on an impossible entry condition.
 * Every other query describes a potential failure and must be unsatisfiable. `assignment` is null and `steps` contains ordered proof lines. In `zephyr.rup/v1` these are arrays of integers. Each line contains the proposed literals, a zero separator and positive clause identifiers. Positive literals mean true. Negative literals mean false. Clause IDs start at one with the original circuit clauses and extend in proof order.

@@ -13,6 +13,8 @@ internal static class Help
         zephyr native FILE --exe -o NAME.elf  Emit a standalone Linux command with --target
         zephyr lock FILE... -o LOCK.json      Record reviewed signatures, effects and contracts
         zephyr replay FILE... --evidence E    Regenerate and replay recorded obligations
+        zephyr replay --compare BEFORE AFTER --evidence E
+        zephyr replay --refine BEFORE AFTER --evidence E
         zephyr watch FILE... [-o OUTPUT]      Recheck edits and optionally emit verified builds
         zephyr lsp                            Run the language server on stdio
         zephyr lower INPUT.zcs [-o OUT.cs]    Inspect generated C# without verifying
@@ -23,9 +25,10 @@ internal static class Help
         --json                       Shorthand for --format json
         --report FILE                Also save the full JSON report, including all obligations
         --lock FILE                  Require the reviewed surface (on BEFORE for refine)
+        -o NAME.dll                  With compare or refine, check and emit the candidate DLL
         --evidence FILE              Save solver inputs and input hashes on success
         --certificate FILE           Require a checked bit-vector proof for every query in --evidence
-        --binary FILE                Check a trusted build's CIL or a generated .o with --target
+        --binary FILE                Check a trusted build's CIL, a native file or the reviewed DLL on replay
         --il                         Also prove supported CIL agrees with C#
         --export                     Save library sources beside the DLL as .dll.zephyr.json
         --library FILE.dll           Recheck a dependency and import its contracts (repeatable)
