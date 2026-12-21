@@ -38,7 +38,6 @@ internal sealed partial class MethodVerifier
                 "Use a separate statement, local initializer, return or if condition for a mutating span operation.");
         }
 
-        _hasBulkWrite = true;
         Location location = call.Syntax.GetLocation();
         switch (call.TargetMethod.Name)
         {
@@ -59,6 +58,7 @@ internal sealed partial class MethodVerifier
 
     private void Fill(State state, BufferView destination, BitVecExpr value, Location location)
     {
+        _hasBulkWrite = true;
         RequireWritable(state, destination, location);
         MarkInitialized(state, destination);
         ReplaceRegion(state, destination, Z.MkConstArray(Z.MkBitVecSort(64), value));
@@ -66,6 +66,8 @@ internal sealed partial class MethodVerifier
 
     private Value Copy(State state, BufferView source, BufferView destination, bool allowFailure, Location location)
     {
+        // A refactor may first reveal the bulk operation in candidate CIL.
+        _hasBulkWrite = true;
         // Expose equal lengths separately. Modular addition can cancel
         // matching offsets in an equality even when a strict comparison
         // would also need to prove that no intermediate sum wrapped.

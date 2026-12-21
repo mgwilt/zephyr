@@ -14,8 +14,11 @@ internal sealed partial class MethodVerifier
         _hasSpanComparison |= !specification || _activeModels.Count != 0;
         BufferView? other = pattern.Buffer;
         BitVecExpr length = other?.Length ?? Z.MkBV(1, 32);
-        bool bulk = (input.Snapshot ?? state.Memory[input.Element]) is Lambda ||
-            other != null && (other.Snapshot ?? state.Memory[other.Element]) is Lambda;
+        // A single-element write or a loop cut can also create a lambda.
+        // Keep the same element coordinates as the induction hypothesis
+        // unless the body actually performed a bulk operation.
+        bool bulk = _hasBulkWrite && ((input.Snapshot ?? state.Memory[input.Element]) is Lambda ||
+            other != null && (other.Snapshot ?? state.Memory[other.Element]) is Lambda);
 
         // A failed length check reads nothing. An implementation can
         // inspect the whole matching window even if its first byte differs.

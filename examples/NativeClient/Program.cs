@@ -36,6 +36,7 @@ internal static class Program
 
         CheckReconnectedStream();
         CheckInbox();
+        CheckOutbox();
         CheckPlans();
         CheckTelemetry();
 
@@ -262,6 +263,32 @@ internal static class Program
         if (!condition)
         {
             throw new InvalidOperationException("The native kernel returned an unexpected result.");
+        }
+    }
+
+    private static void CheckOutbox()
+    {
+        byte[] queue = [2, 5, 2, 103, 104];
+        int used = AgentOutbox_Pending_Prepend(queue, 3, 5);
+        Check(used == 4 && queue.AsSpan().SequenceEqual(new byte[] { 5, 2, 5, 2, 104 }));
+        Check(AgentOutbox_Pending_Latest(queue.AsSpan(0, used), 5) == 2);
+        Check(AgentOutbox_Pending_Latest(queue.AsSpan(0, used), 104) == -1);
+        Reject(() => AgentOutbox_Pending_Prepend(queue, queue.Length, 0));
+        Reject(() => AgentOutbox_Pending_Retire(queue, -1));
+        Check(queue.AsSpan().SequenceEqual(new byte[] { 5, 2, 5, 2, 104 }));
+        AgentOutbox_Pending_Retire(queue, 2);
+        Check(queue.AsSpan().SequenceEqual(new byte[] { 5, 2, 0, 0, 0 }));
+        Check(AgentOutbox_Pending_Latest([], 0) == -1);
+        AgentOutbox_Pending_Retire([], 0);
+        Reject(() => AgentOutbox_Pending_Prepend([], 0, 1));
+
+        for (int worker = 0; worker <= byte.MaxValue; worker++)
+        {
+            byte[] one = new byte[1];
+            Check(AgentOutbox_Pending_Prepend(one, 0, (byte)worker) == 1);
+            Check(AgentOutbox_Pending_Latest(one, (byte)worker) == 0);
+            AgentOutbox_Pending_Retire(one, 0);
+            Check(one[0] == 0);
         }
     }
 

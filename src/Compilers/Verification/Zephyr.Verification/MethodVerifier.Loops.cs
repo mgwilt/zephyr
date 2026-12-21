@@ -75,11 +75,11 @@ internal sealed partial class MethodVerifier
         }
 
         Location location = guard.Syntax.GetLocation();
-        IBinaryOperation? counter = CountedLoop(loop, guard, out int initial);
+        LoopCounter? counter = CountedLoop(loop, guard, state);
         List<InferredInvariant> inferred = [];
-        // Traversal summaries cover a prefix starting at zero. A loop
-        // starting later proves its own relationship to the earlier items.
-        if (initial == 0 && statements.Length == markerCount + 1)
+        // Ascending traversals start at zero. Descending traversals cover
+        // the suffix between the current position and the original limit.
+        if (statements.Length == markerCount + 1 && counter is not { CoversZero: false })
         {
             if (counter != null)
             {
@@ -91,7 +91,8 @@ internal sealed partial class MethodVerifier
             }
 
             BufferView? traversed = element != null ? state.Enumeration!.View :
-                counter?.RightOperand is IPropertyReferenceOperation { Property.Name: "Length", Instance: { } instance } &&
+                counter is { Descending: false } &&
+                counter.Test.RightOperand is IPropertyReferenceOperation { Property.Name: "Length", Instance: { } instance } &&
                 ReferencedVariable(instance) is { } symbol && state.Bindings.TryGetValue(symbol, out Value value)
                     ? value.Buffer : null;
             if (invariants.Count == 0 && traversed != null &&
@@ -110,7 +111,7 @@ internal sealed partial class MethodVerifier
 
         if (invariants.Count != 0)
         {
-            inferred.RemoveAll(candidate => candidate.InitializedPrefix == null);
+            inferred.RemoveAll(candidate => candidate.InitializedRegion == null);
         }
 
         if (_method.Total && measure == null && counter == null && element == null)
@@ -136,24 +137,31 @@ internal sealed partial class MethodVerifier
 
             if (counter != null || element != null)
             {
-                Value index = counter != null ? Eval(counter.LeftOperand, at) : Value.Number(at.Enumeration!.Index, Word.Int32);
-                Value upper = counter != null ? Eval(counter.RightOperand, at) : Value.Number(at.Enumeration!.View.Length, Word.Int32);
-                BitVecExpr lower = Z.MkBV(initial, 32);
-                BoolExpr bound = element == null
-                    ? Z.MkOr(Z.MkEq(index.Bits, lower), Z.MkBVSLE(index.Bits, upper.Bits))
-                    : Z.MkOr(Z.MkEq(index.Bits, upper.Bits), Z.MkBVSLT(index.Bits, upper.Bits));
-                Apply(Z.MkAnd(Z.MkBVSGE(index.Bits, lower), bound), location);
+                BitVecExpr index = counter != null ? Eval(counter.Test.LeftOperand, at).Bits : at.Enumeration!.Index;
+                BitVecExpr lower = Z.MkBV(counter?.Floor ?? 0, 32);
+                BitVecExpr upper = counter == null ? at.Enumeration!.View.Length :
+                    counter.Start ?? Eval(counter.Test.RightOperand, at).Bits;
+                // A negative initial value may skip a countdown entirely.
+                // The first state remains legal even outside the interval.
+                BoolExpr bound = counter switch
+                {
+                    { Descending: true } => Z.MkOr(Z.MkEq(index, upper),
+                        Z.MkAnd(Z.MkBVSGE(index, lower), Z.MkBVSLE(index, upper))),
+                    null => Z.MkAnd(Z.MkBVSGE(index, lower), Z.MkOr(Z.MkEq(index, upper), Z.MkBVSLT(index, upper))),
+                    _ => Z.MkAnd(Z.MkBVSGE(index, lower), Z.MkOr(Z.MkEq(index, lower), Z.MkBVSLE(index, upper)))
+                };
+                Apply(bound, location);
                 foreach (InferredInvariant candidate in inferred)
                 {
-                    if (assume && candidate.InitializedPrefix is { } view)
+                    if (assume && candidate.InitializedRegion is { } initialized)
                     {
                         // Initialization is monotone. Extend the guaranteed
                         // entry bits at the arbitrary head only. Entry and
                         // back edges must prove coverage from actual stores.
-                        MarkInitialized(at, view with { Length = index.Bits });
+                        MarkInitialized(at, initialized(index));
                     }
 
-                    Apply(candidate.Property(at, index.Bits), location, candidate.Description);
+                    Apply(candidate.Property(at, index), location, candidate.Description);
                 }
             }
 
@@ -173,8 +181,15 @@ internal sealed partial class MethodVerifier
 
             if (counter != null && _method.Total)
             {
+                if (counter.Descending)
+                {
+                    // An inclusive countdown starting at Int32.MaxValue has
+                    // 2^31 iterations. The logical distance fits in UInt32.
+                    return Value.Number(counter.Remaining(Eval(counter.Test.LeftOperand, at).Bits), Word.UInt32);
+                }
+
                 return _numbers.Binary(at, BinaryOperatorKind.Subtract,
-                    Eval(counter.RightOperand, at), Eval(counter.LeftOperand, at), true, location);
+                    Eval(counter.Test.RightOperand, at), Eval(counter.Test.LeftOperand, at), true, location);
             }
 
             if (element != null && _method.Total)
@@ -192,7 +207,8 @@ internal sealed partial class MethodVerifier
         ForgetLoopWrites(loop, head);
         if (counter != null)
         {
-            _prover.TrackLoopIndex(Eval(counter.LeftOperand, head).Bits);
+            BitVecExpr index = Eval(counter.Test.LeftOperand, head).Bits;
+            _prover.TrackLoopIndex(counter.ExclusiveCountdown ? Z.MkBVSub(index, Z.MkBV(1, 32)) : index);
         }
         else if (element != null)
         {
@@ -273,33 +289,6 @@ internal sealed partial class MethodVerifier
 
         _enclosingLoop = sourceLoop?.Parent;
         return exits;
-    }
-
-    // Infer the common nonnegative counter invariant only for a tightly constrained
-    // syntax. It goes through the same entry and preservation proofs as a written one.
-    private static IBinaryOperation? CountedLoop(ILoopOperation loop, IOperation guard, out int initial)
-    {
-        initial = 0;
-        if (loop is IForLoopOperation { Before.Length: 1, AtLoopBottom.Length: 1 } counted &&
-            guard is IBinaryOperation
-            {
-                OperatorKind: BinaryOperatorKind.LessThan,
-                LeftOperand: ILocalReferenceOperation { Type.SpecialType: SpecialType.System_Int32 } left,
-                RightOperand: ILocalReferenceOperation or IParameterReferenceOperation or IPropertyReferenceOperation or ILiteralOperation
-            } comparison &&
-            counted.AtLoopBottom[0] is IExpressionStatementOperation
-            {
-                Operation: IIncrementOrDecrementOperation { Kind: OperationKind.Increment, Target: ILocalReferenceOperation inc }
-            } && SymbolEqualityComparer.Default.Equals(left.Local, inc.Local) &&
-            counted.Before[0].DescendantsAndSelf().OfType<IVariableDeclaratorOperation>().FirstOrDefault(v =>
-                SymbolEqualityComparer.Default.Equals(v.Symbol, left.Local))?.Initializer?.Value.ConstantValue
-                is { HasValue: true, Value: int start and >= 0 })
-        {
-            initial = start;
-            return comparison;
-        }
-
-        return null;
     }
 
     private void ForgetLoopWrites(ILoopOperation loop, State head)

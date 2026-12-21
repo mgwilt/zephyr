@@ -56,6 +56,22 @@ public sealed class ReviewEvidenceTests : CliFixture
     }
 
     [Fact]
+    public async Task ReplaysTheOutboxWithDifferentInductionStructures()
+    {
+        string original = Example("AgentOutbox/Policy");
+        string replacement = Example("AgentOutbox/Bulk");
+        string review = Example("AgentOutbox/contracts.lock.json");
+        string[] args = ["--all", "--checked", "--lock", review, "--evidence", Archive, "--certificate", Proof];
+        foreach ((string before, string after) in new[] { (original, replacement), (replacement, original) })
+        {
+            await Run(0, ["compare", before, after, .. args, "-o", Binary, "--jobs", "1"]);
+            await Run(0, ["replay", "--compare", before, after, .. args, "--binary", Binary, "--jobs", "4"]);
+            var standalone = Standalone(0, Archive, Proof, "--lock", review, "--binary", Binary);
+            Assert.Equal(6, standalone.GetProperty("domains").GetInt32());
+        }
+    }
+
+    [Fact]
     public async Task PinsBothSourcesEvenIfTheFormulasAreUnchanged()
     {
         string baseline = FilePath("before.zcs");

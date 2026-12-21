@@ -10,24 +10,52 @@ namespace Zephyr.Verification;
 internal sealed partial class MethodVerifier
 {
     private sealed record InferredInvariant(string Description, Func<State, BitVecExpr, BoolExpr> Property,
-        BufferView? InitializedPrefix = null);
+        Func<BitVecExpr, BufferView>? InitializedRegion = null);
 
     // Only propose formulas here. ExecuteLoop checks them by induction exactly as it
     // checks source annotations. The snapshot is from loop entry, after any setup.
-    private List<InferredInvariant> InferTraversal(IBinaryOperation counter, IOperation statement, State entry)
+    private List<InferredInvariant> InferTraversal(LoopCounter counter, IOperation statement, State entry)
     {
         var result = new List<InferredInvariant>();
         var requested = _method.OfKind("Ensures")
             .SelectMany(clause => clause.Expression.DescendantsAndSelf().OfType<IInvocationOperation>())
             .Where(call => MethodContract.IsMarker(call.TargetMethod))
             .Select(call => call.TargetMethod.Name).ToHashSet(StringComparer.Ordinal);
-        ISymbol index = ReferencedVariable(counter.LeftOperand)!;
+        ISymbol index = ReferencedVariable(counter.Test.LeftOperand)!;
         BitVecExpr zero = Z.MkBV(0, 32);
+        BitVecExpr? end = counter.Start == null ? null : counter.Remaining(counter.Start);
+        string part = end == null ? "prefix" : "suffix";
+        BitVecExpr Lower(BitVecExpr i) => end == null ? zero : counter.Remaining(i);
+        BitVecExpr Upper(BitVecExpr i) => end ?? i;
+        BoolExpr Fits(BufferView view, BitVecExpr i) => end == null ? Z.MkBVULE(i, view.Length) :
+            Z.MkAnd(Z.MkBVULE(Lower(i), end), Z.MkBVULE(end, view.Length));
+
+        BufferView Completed(BufferView view, BitVecExpr i) => end == null ? view with { Length = i } :
+            view with { Offset = view.Relative(Lower(i)), Length = Z.MkBVSub(end, Lower(i)) };
+
+        bool AtCursor(IOperation offset)
+        {
+            // In an exclusive countdown i is the number still to visit.
+            if (counter.ExclusiveCountdown)
+            {
+                if (offset is not IBinaryOperation
+                    {
+                        OperatorKind: BinaryOperatorKind.Subtract, OperatorMethod: null,
+                        RightOperand.ConstantValue: { HasValue: true, Value: 1 }
+                    } subtract)
+                {
+                    return false;
+                }
+
+                offset = subtract.LeftOperand;
+            }
+
+            return SymbolEqualityComparer.Default.Equals(ReferencedVariable(offset), index);
+        }
 
         BufferView? Indexed(IOperation operation)
         {
-            if (ElementParts(operation) is { } parts &&
-                SymbolEqualityComparer.Default.Equals(ReferencedVariable(parts.Offset), index) &&
+            if (ElementParts(operation) is { } parts && AtCursor(parts.Offset) &&
                 ReferencedVariable(parts.Receiver) is { } symbol && entry.Bindings.TryGetValue(symbol, out Value value))
             {
                 return value.Buffer;
@@ -52,35 +80,42 @@ internal sealed partial class MethodVerifier
         {
             if (destination.StackSlot is int slot)
             {
-                result.Add(new("inferred initialized prefix", (at, i) =>
-                    Z.MkAnd(Z.MkBVULE(i, destination.Length), EveryIndex(zero, i, j =>
-                        (BoolExpr)Z.MkSelect(at.StackInitialization[slot], destination.Relative(j)))), destination));
+                result.Add(new($"inferred initialized {part}", (at, i) =>
+                    Z.MkAnd(Fits(destination, i), EveryIndex(Lower(i), Upper(i), j =>
+                        (BoolExpr)Z.MkSelect(at.StackInitialization[slot], destination.Relative(j)))), i => Completed(destination, i)));
             }
 
             bool preserveSuffix = requested.Contains("UnchangedFrom");
             if ((requested.Contains("PrefixEquals") || requested.Contains("ForAll")) &&
                 Indexed(store.Value) is { } source && source.Element == destination.Element)
             {
-                result.Add(new("inferred copied prefix", (at, i) =>
+                result.Add(new($"inferred copied {part}", (at, i) =>
                 {
-                    BoolExpr copied = EveryIndex(zero, i,
+                    BoolExpr copied = EveryIndex(Lower(i), Upper(i),
                         j => Z.MkEq(Read(at, destination, j), Read(entry, source, j)));
                     _prover.TrackPredicate(copied, at,
                         [source with { Snapshot = source.Snapshot ?? entry.Memory[source.Element] }, destination]);
-                    return Z.MkAnd(Z.MkBVULE(i, destination.Length), Z.MkBVULE(i, source.Length), copied);
+                    return Z.MkAnd(Fits(destination, i), Fits(source, i), copied);
                 }));
+                if (counter.Descending)
+                {
+                    // A rightward move may overwrite the source cells already
+                    // read. Every cell still needed must retain its entry value.
+                    result.Add(new("inferred unchanged source prefix", (at, i) =>
+                        EveryIndex(zero, Lower(i), j => Z.MkEq(Read(at, source, j), Read(entry, source, j)))));
+                }
             }
             else if ((requested.Contains("AllEqual") || requested.Contains("ForAll")) &&
                 StableOperand(store.Value, destination.Element) is { } fill)
             {
-                result.Add(new("inferred uniform prefix", (at, i) =>
+                result.Add(new($"inferred uniform {part}", (at, i) =>
                 {
-                    BoolExpr uniform = AllEqual(at, destination with { Length = i }, fill);
-                    return Z.MkAnd(Z.MkBVULE(i, destination.Length), uniform);
+                    BoolExpr uniform = AllEqual(at, Completed(destination, i), fill);
+                    return Z.MkAnd(Fits(destination, i), uniform);
                 }));
             }
 
-            else if (requested.Contains("ForAll"))
+            else if (!counter.Descending && requested.Contains("ForAll"))
             {
                 // For an element-wise transform, try the actual postcondition
                 // over the completed prefix. The rest of the view still equals
@@ -100,11 +135,11 @@ internal sealed partial class MethodVerifier
             {
                 result.Add(new("inferred unchanged suffix", (at, i) =>
                 {
-                    BoolExpr unchanged = EveryIndex(i, destination.Length,
+                    BoolExpr unchanged = EveryIndex(Upper(i), destination.Length,
                         j => Z.MkEq(Read(at, destination, j), Read(entry, destination, j)));
                     _prover.TrackPredicate(unchanged, at, [destination,
                         destination with { Snapshot = destination.Snapshot ?? entry.Memory[destination.Element] }]);
-                    return Z.MkAnd(Z.MkBVULE(i, destination.Length), unchanged);
+                    return Z.MkAnd(Fits(destination, i), unchanged);
                 }));
             }
         }
@@ -132,9 +167,10 @@ internal sealed partial class MethodVerifier
 
             if (Indexed(Unpromote(item)) is { } items && StableOperand(Unpromote(key), items.Element) is { } value)
             {
-                result.Add(new("inferred absence of earlier matches", (at, i) =>
-                    Z.MkAnd(Z.MkBVULE(i, items.Length),
-                        EveryIndex(zero, i, j => Z.MkNot(Z.MkEq(Read(at, items, j), value))))));
+                string direction = counter.Descending ? "later" : "earlier";
+                result.Add(new($"inferred absence of {direction} matches", (at, i) =>
+                    Z.MkAnd(Fits(items, i), EveryIndex(Lower(i), Upper(i),
+                        j => Z.MkNot(Z.MkEq(Read(at, items, j), value))))));
             }
         }
     }

@@ -1,0 +1,37 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentOutbox;
+
+public static partial class Pending
+{
+    [Total, NoAlloc, CheckedEntryPoint]
+    private static verified int Prepend(Span<byte> queue, int used, byte worker)
+        requires used >= 0 && used < queue.Length;
+        modifies queue[..(used + 1)];
+        ensures result == used + 1 && queue[0] == worker;
+        ensures PrefixEquals(queue[1..], old(queue[..used]));
+        ensures UnchangedFrom(queue, result);
+    {
+        // Copy before writing the new first byte.
+        queue[..used].CopyTo(queue[1..]);
+        queue[0] = worker;
+        return used + 1;
+    }
+
+    [Total, Pure, NoAlloc]
+    public static verified int Latest(ReadOnlySpan<byte> pending, byte worker)
+        ensures result >= -1 && result < pending.Length;
+        ensures result == -1 || pending[result] == worker;
+        ensures ForAll(result + 1, pending.Length, pending, (i, items) => items[i] != worker);
+        => pending.LastIndexOf(worker);
+
+    [Total, NoAlloc, CheckedEntryPoint]
+    private static verified void Retire(Span<byte> queue, int used)
+        requires used >= 0 && used <= queue.Length;
+        modifies queue[used..];
+        ensures PrefixEquals(queue, old(queue[..used]));
+        ensures AllEqual(queue[used..], (byte)0);
+        => queue[used..].Clear();
+}

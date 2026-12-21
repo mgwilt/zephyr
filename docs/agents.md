@@ -69,6 +69,10 @@ The JSON field `methods[].reviewedChange` describes the proposed edit even when 
 
 For `ZPH2022`, inspect the view length and the signedness and order of the two endpoints. Restore the intended order or handle the reversed case before calling the search. Silently sorting the bounds can change which items the policy accepts. A [quantified guard](language.md#quantified-guards) can express an empty mathematical interval directly.
 
+## Review an overlapping copy
+
+Ask an agent to prepend one job to an [outbox](../examples/AgentOutbox) without allocating. When source and target overlap, prove that the completed suffix equals the old input and that no earlier write changed a pending read. Reversing the loop also changes the proof needed for a search. The last occurrence of a worker has no matching element **after** it. The example checks both the replacement and a rollback with `compare`, under the same checked-arithmetic lock.
+
 ## Review a result dependency
 
 In [AgentTelemetry](../examples/AgentTelemetry), a dashboard may use the tool category to choose a color. An edit assigns a different legal color to one private request ID. A check of each return's range still succeeds. `depends on Category(item);` requires equal colors for *every pair* of completions in the same category.

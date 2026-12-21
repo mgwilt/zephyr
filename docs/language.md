@@ -317,6 +317,19 @@ The checker proves initialization and preservation across the body, `continue` p
 
 For a canonical counted loop starting at zero with no written invariant and one statement, Zephyr can also infer content properties used in the postconditions. The [copy](../examples/Buffers/Copy.zcs) and [fill](../examples/Buffers/Redaction.zcs) examples establish what was written to the prefix and what stayed unchanged in the suffix. The [first-match search](../examples/Buffers/Lookup.cs) establishes that every earlier element failed the comparison. These facts refer to the state just before the loop. Earlier mutations still have to satisfy any method-entry guarantee. The JSON report records both proof phases under `ZPH2009`. For other traversal patterns, write the invariants at the start of the body.
 
+### Counting down
+
+The [counter recognizer](../src/Compilers/Verification/Zephyr.Verification/MethodVerifier.Counters.cs) captures the initial value of a local `int` once. It supports `--i`, `i--`, `i -= 1` and `i = i - 1`. It checks the lower and upper bounds at entry and on every back edge, including `continue`. Negative starts can skip the loop. An explicit `decreases` clause takes precedence.
+
+| Header | Element just visited in the body | Remaining iterations at a running loop head |
+| --- | --- | --- |
+| `for (int i = count - 1; i >= 0; --i)` | `items[i]` | `i + 1` |
+| `for (int i = count; i > 0; i--)` | `items[i - 1]` | `i` |
+
+The equivalent tests `i > -1` and `i >= 1` work too. An inclusive countdown can start at `int.MaxValue`, so the proof uses an unsigned 32-bit distance. Source expressions still use their own checked or unchecked arithmetic. Zephyr checks the distance after the actual body and increment. An assignment that restores the old counter can fail `ZPH2010`.
+
+A single store can suggest a uniform or copied suffix and the initialized region of a stack buffer. A search with an early return can suggest that no later element matched. In the [outbox](../examples/AgentOutbox/Policy/Pending.zcs), the verifier also checks that a backwards move preserves all unread source cells, even when source and destination overlap. These are proposed invariants. The verifier still proves their base case and induction step. Provide an explicit invariant when a different traversal requires one.
+
 ### Iterating over arrays and spans
 
 Use a by-value `foreach` over an integral array, `Span<T>` or `ReadOnlySpan<T>`, with `var` or the declared element type. The verifier captures the collection once, checks array presence and proves index bounds, initialization and termination. Each iteration reads the current store. An assignment through an alias can affect a later element.

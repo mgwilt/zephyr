@@ -1,0 +1,50 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentOutbox.Pending.Latest(System.ReadOnlySpan<byte>, byte)",
+      "signature": "public static int AgentOutbox.Pending.Latest(System.ReadOnlySpan<byte> pending, byte worker)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() >= -1 && global::Zephyr.Contract.Result<int>() < pending.Length)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == -1 || pending[global::Zephyr.Contract.Result<int>()] == worker)",
+        "global::Zephyr.Contract.Ensures(ForAll(global::Zephyr.Contract.Result<int>() + 1, pending.Length, pending, (i, items) => items[i] != worker))"
+      ],
+      "contractHash": "c26b7bb8bdd81a781ccd876372c7fa5c09e313960d71b3da73fc735b8f7c9b87"
+    },
+    {
+      "method": "AgentOutbox.Pending.Prepend(System.Span<byte>, int, byte)",
+      "signature": "private static int AgentOutbox.Pending.Prepend(System.Span<byte> queue, int used, byte worker)",
+      "contracts": [
+        "CheckedEntryPoint",
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(used >= 0 && used < queue.Length)",
+        "global::Zephyr.Contract.Modifies(queue[..(used + 1)])",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == used + 1 && queue[0] == worker)",
+        "global::Zephyr.Contract.Ensures(PrefixEquals(queue[1..], global::Zephyr.Contract.Old(queue[..used])))",
+        "global::Zephyr.Contract.Ensures(UnchangedFrom(queue, global::Zephyr.Contract.Result<int>()))"
+      ],
+      "contractHash": "0a081d9d3670e0cd92431af490ff948d02adfd248f25be91a3ac53ab05e2588b"
+    },
+    {
+      "method": "AgentOutbox.Pending.Retire(System.Span<byte>, int)",
+      "signature": "private static void AgentOutbox.Pending.Retire(System.Span<byte> queue, int used)",
+      "contracts": [
+        "CheckedEntryPoint",
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(used >= 0 && used <= queue.Length)",
+        "global::Zephyr.Contract.Modifies(queue[used..])",
+        "global::Zephyr.Contract.Ensures(PrefixEquals(queue, global::Zephyr.Contract.Old(queue[..used])))",
+        "global::Zephyr.Contract.Ensures(AllEqual(queue[used..], (byte)0))"
+      ],
+      "contractHash": "051a7907a00b9f3acda0c02c8deb4b92d34459f55ef3068b98dea457dccfb722"
+    }
+  ]
+}

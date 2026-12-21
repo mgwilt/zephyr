@@ -13,6 +13,7 @@ Run commands from the repository root after `./build.sh` or `build.cmd`. The exa
 | [AgentCommands](AgentCommands) | Catch a prefix bug in a command parser, follow the error into a caller and prove a repair equivalent | `./examples/AgentCommands/review.sh` |
 | [AgentInbox](AgentInbox) | Keep partial requests between reads. Verify the first and last terminators, classify without logging arguments and review a parser rewrite | `./examples/AgentInbox/review.sh` |
 | [AgentTelemetry](AgentTelemetry) | Declare which inputs can affect a dashboard. Inspect two executions that expose a private ID through an otherwise valid color | `./examples/AgentTelemetry/review.sh` |
+| [AgentOutbox](AgentOutbox) | Preserve pending jobs during an overlapping right shift, find the last duplicate worker and clear only unused slots | `./examples/AgentOutbox/review.sh` |
 | [AgentPlan](AgentPlan) | Replace a validation loop with a range search, catch widened approvals and certify the native binding's quantified guard | `./examples/AgentPlan/review.sh` |
 | [AgentUpgrade](AgentUpgrade) | Review a wider input domain while retaining previous budget guarantees | `./zephyr refine examples/AgentUpgrade/Reviewed.zcs examples/AgentUpgrade/Expanded.zcs --lock examples/AgentUpgrade/contracts.lock.json --il` |
 | [AgentEvents](AgentEvents) | Check byte framing, count completed lines, and [validate before rewriting](AgentEvents/Normalization.zcs) in two passes | `./zephyr verify examples/AgentEvents --all --target linux-x64` |

@@ -594,6 +594,44 @@ static void check_plans(uint8_t *page, size_t size)
     }
 }
 
+static void check_outbox(uint8_t *page, size_t size)
+{
+    assert(zephyr_AgentOutbox_Pending_Latest(NULL, 0, 0) == -1);
+    zephyr_AgentOutbox_Pending_Retire(NULL, 0, 0);
+    uint8_t expected[97];
+    for (int32_t count = 1; count <= (int32_t)sizeof expected; count++)
+    {
+        // Put the first or last byte directly against a guard page.
+        for (int side = 0; side < 2; side++)
+        {
+            uint8_t *data = side == 0 ? page : page + size - count;
+            for (int32_t used = 0; used < count; used++)
+            {
+                for (int32_t i = 0; i < count; i++)
+                {
+                    data[i] = (uint8_t)((i * 7 + used) % 11);
+                }
+                memcpy(expected, data, (size_t)count);
+                uint8_t worker = used % 3 == 0 ? UINT8_MAX : (uint8_t)(used % 11);
+                memmove(expected + 1, expected, (size_t)used);
+                expected[0] = worker;
+                assert(zephyr_AgentOutbox_Pending_Prepend(data, count, used, worker) == used + 1);
+                assert(memcmp(data, expected, (size_t)count) == 0);
+                int32_t latest = 0;
+                for (int32_t i = 1; i <= used; i++)
+                {
+                    if (expected[i] == worker) latest = i;
+                }
+                assert(zephyr_AgentOutbox_Pending_Latest(data, used + 1, worker) == latest);
+                assert(zephyr_AgentOutbox_Pending_Latest(data, used + 1, 127) == -1);
+                memset(expected + used + 1, 0, (size_t)(count - used - 1));
+                zephyr_AgentOutbox_Pending_Retire(data, count, used + 1);
+                assert(memcmp(data, expected, (size_t)count) == 0);
+            }
+        }
+    }
+}
+
 static void check_guard_pages(void)
 {
     // Give both buffers their own page, separated and surrounded by
@@ -608,6 +646,7 @@ static void check_guard_pages(void)
     assert(mprotect(base + 3 * page, page, PROT_READ | PROT_WRITE) == 0);
     check_commands(base + 4 * page);
     check_inbox(base + 3 * page, page);
+    check_outbox(base + 3 * page, page);
     check_plans(base + 3 * page, page);
     check_tool_names(base + 4 * page);
     memset(base + page, '\n', page);
