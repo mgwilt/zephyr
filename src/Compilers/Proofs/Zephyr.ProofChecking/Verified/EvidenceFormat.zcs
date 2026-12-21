@@ -1,0 +1,32 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Zephyr.ProofChecking;
+
+internal static class EvidenceFormat
+{
+    // Evidence uses exactly 32 bytes encoded as lowercase ASCII hex.
+    // The hash computation itself stays in the framework library.
+    [Total, Pure, NoAlloc]
+    internal static verified bool IsDigest(ReadOnlySpan<char> text)
+        ensures result == (text.Length == 64 &&
+            ForAll(text, c => ('0' <= c && c <= '9') || ('a' <= c && c <= 'f')));
+    {
+        if (text.Length != 64)
+        {
+            return false;
+        }
+
+        foreach (char value in text)
+        {
+            invariant ForAll(text[..iteration()], c => ('0' <= c && c <= '9') || ('a' <= c && c <= 'f'));
+            if (value is not (>= '0' and <= '9' or >= 'a' and <= 'f'))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}

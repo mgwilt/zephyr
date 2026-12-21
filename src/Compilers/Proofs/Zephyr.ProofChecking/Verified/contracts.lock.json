@@ -111,6 +111,18 @@
       "contractHash": "e3e2ad59dd1f0bb72b4fb3c89e4fde91bb352d5a49e9c3c7876fe2ebd97aa53f"
     },
     {
+      "method": "Zephyr.ProofChecking.EvidenceFormat.IsDigest(System.ReadOnlySpan<char>)",
+      "signature": "internal static bool Zephyr.ProofChecking.EvidenceFormat.IsDigest(System.ReadOnlySpan<char> text)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<bool>() == (text.Length == 64 && ForAll(text, c => ('0' <= c && c <= '9') || ('a' <= c && c <= 'f'))))"
+      ],
+      "contractHash": "185e26c8bc22f025c005a1578e3eb86db0fbfd964210168b4adb1f221a1d14ce"
+    },
+    {
       "method": "Zephyr.ProofChecking.GateEncoding.And(Zephyr.ProofChecking.GateInputs, System.Span<int>)",
       "signature": "internal static void Zephyr.ProofChecking.GateEncoding.And(Zephyr.ProofChecking.GateInputs wires, System.Span<int> literals)",
       "contracts": [
@@ -411,38 +423,6 @@
         "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<(uint Value, int Length)>().Length == 5 || (global::Zephyr.Contract.Result<(uint Value, int Length)>().Value >> (7 * global::Zephyr.Contract.Result<(uint Value, int Length)>().Length)) == 0)"
       ],
       "contractHash": "8c0f59f1e22fd373bd5fce9e60316b0bdabf9a8b2fdb1968bb09487c18ee36e8"
-    },
-    {
-      "method": "Zephyr.ProofChecking.WordBits.Concat(System.ReadOnlySpan<int>, System.ReadOnlySpan<int>, System.Span<int>)",
-      "signature": "internal static void Zephyr.ProofChecking.WordBits.Concat(System.ReadOnlySpan<int> high, System.ReadOnlySpan<int> low, System.Span<int> output)",
-      "contracts": [
-        "NoAlloc",
-        "Total",
-        "Verified",
-        "Exclusive(output)",
-        "global::Zephyr.Contract.Requires(low.Length <= output.Length && high.Length == output.Length - low.Length)",
-        "global::Zephyr.Contract.Requires(output.Length <= MaxWidth)",
-        "global::Zephyr.Contract.Modifies(output)",
-        "global::Zephyr.Contract.Ensures(PrefixEquals(output, global::Zephyr.Contract.Old(low)))",
-        "global::Zephyr.Contract.Ensures(PrefixEquals(output[low.Length..], global::Zephyr.Contract.Old(high)))"
-      ],
-      "contractHash": "29a4d19eb2f9f597b7fa10ce01bf3ad88154895ba4c964a93f9c8fafcbc00262"
-    },
-    {
-      "method": "Zephyr.ProofChecking.WordBits.Extend(System.ReadOnlySpan<int>, System.Span<int>, bool)",
-      "signature": "internal static void Zephyr.ProofChecking.WordBits.Extend(System.ReadOnlySpan<int> input, System.Span<int> output, bool signed)",
-      "contracts": [
-        "NoAlloc",
-        "Total",
-        "Verified",
-        "Exclusive(output)",
-        "global::Zephyr.Contract.Requires(input.Length > 0 && input.Length <= output.Length)",
-        "global::Zephyr.Contract.Requires(output.Length <= MaxWidth)",
-        "global::Zephyr.Contract.Modifies(output)",
-        "global::Zephyr.Contract.Ensures(PrefixEquals(output, global::Zephyr.Contract.Old(input)))",
-        "global::Zephyr.Contract.Ensures(AllEqual(output[input.Length..], signed ? global::Zephyr.Contract.Old(input[^1]) : -1))"
-      ],
-      "contractHash": "f64b402fb0e405b7de2558424afe6933658575395e76f23a901f0642795055d7"
     }
   ]
 }

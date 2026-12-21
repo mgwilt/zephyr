@@ -57,6 +57,103 @@ public sealed class WordBitsTests
         Assert.Equal(Literals(), input);
     }
 
+    [Fact]
+    public void RecognizesOnlyConcretePowersOfTwo()
+    {
+        Assert.Equal(1, BooleanCircuit.True);
+        Assert.Equal(-1, WordBits.PowerOfTwo([]));
+        int[] word = new int[BitVectors.MaxWidth];
+        for (int width = 1; width <= word.Length; width++)
+        {
+            Span<int> divisor = word.AsSpan(0, width);
+            divisor.Fill(BooleanCircuit.False);
+            Assert.Equal(-1, WordBits.PowerOfTwo(divisor));
+            for (int power = 0; power < width; power++)
+            {
+                divisor[power] = BooleanCircuit.True;
+                Assert.Equal(power, WordBits.PowerOfTwo(divisor));
+                if (width > 1)
+                {
+                    int other = (power + 1) % width;
+                    foreach (int bit in new[] { 1, 2, -2, 0, int.MaxValue, int.MinValue })
+                    {
+                        divisor[other] = bit;
+                        Assert.Equal(-1, WordBits.PowerOfTwo(divisor));
+                    }
+
+                    divisor[other] = BooleanCircuit.False;
+                }
+
+                divisor[power] = BooleanCircuit.False;
+            }
+        }
+    }
+
+    [Fact]
+    public void DivisionByAnyConstantPowerSelectsTheExactOriginalLiterals()
+    {
+        var circuit = new BooleanCircuit(default);
+        var vectors = new BitVectors(circuit);
+        for (int width = 1; width <= BitVectors.MaxWidth; width++)
+        {
+            int[] input = vectors.Input(width);
+            int[] divisor = BitVectors.Repeat(BooleanCircuit.False, width);
+            int variables = circuit.VariableCount;
+            for (int power = 0; power < width; power++)
+            {
+                divisor[power] = BooleanCircuit.True;
+                int[] quotient = vectors.Divide(input, divisor, signed: false, remainder: false);
+                int[] remainder = vectors.Divide(input, divisor, signed: false, remainder: true);
+                Assert.True(quotient.AsSpan(0, width - power).SequenceEqual(input.AsSpan(power)));
+                Assert.True(remainder.AsSpan(0, power).SequenceEqual(input.AsSpan(0, power)));
+                Assert.Equal(power, quotient.AsSpan(width - power).Count(BooleanCircuit.False));
+                Assert.Equal(width - power, remainder.AsSpan(power).Count(BooleanCircuit.False));
+                divisor[power] = BooleanCircuit.False;
+            }
+
+            Assert.Equal(variables, circuit.VariableCount);
+        }
+    }
+
+    [Fact]
+    public void ShiftStagesComposeForEveryDistanceThroughSaturation()
+    {
+        for (int width = 1; width <= BitVectors.MaxWidth; width++)
+        {
+            var vectors = new BitVectors(new BooleanCircuit(default));
+            int[] input = vectors.Input(width);
+            int[] amount = new int[width];
+            for (int distance = 0; distance <= width; distance++)
+            {
+                for (int bit = 0; bit < width; bit++)
+                {
+                    amount[bit] = bit < 8 && (distance & (1 << bit)) != 0 ? BooleanCircuit.True : BooleanCircuit.False;
+                }
+
+                CheckShift(vectors, input, amount, distance);
+            }
+
+            // The top distance bit alone always shifts the entire word out.
+            Array.Fill(amount, BooleanCircuit.False);
+            amount[^1] = BooleanCircuit.True;
+            CheckShift(vectors, input, amount, width);
+        }
+    }
+
+    private static void CheckShift(BitVectors vectors, int[] input, int[] amount, int distance)
+    {
+        int kept = input.Length - distance;
+        int[] left = vectors.Shift(input, amount, left: true, signed: false);
+        int[] right = vectors.Shift(input, amount, left: false, signed: false);
+        int[] arithmetic = vectors.Shift(input, amount, left: false, signed: true);
+        Assert.True(left.AsSpan(distance).SequenceEqual(input.AsSpan(0, kept)));
+        Assert.True(right.AsSpan(0, kept).SequenceEqual(input.AsSpan(distance)));
+        Assert.True(arithmetic.AsSpan(0, kept).SequenceEqual(input.AsSpan(distance)));
+        Assert.Equal(distance, left.AsSpan(0, distance).Count(BooleanCircuit.False));
+        Assert.Equal(distance, right.AsSpan(kept).Count(BooleanCircuit.False));
+        Assert.Equal(distance, arithmetic.AsSpan(kept).Count(input[^1]));
+    }
+
     private static int[] Literals()
     {
         var values = new int[BitVectors.MaxWidth];

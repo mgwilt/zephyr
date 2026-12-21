@@ -1,0 +1,99 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "Zephyr.ProofChecking.WordBits.Concat(System.ReadOnlySpan<int>, System.ReadOnlySpan<int>, System.Span<int>)",
+      "signature": "internal static void Zephyr.ProofChecking.WordBits.Concat(System.ReadOnlySpan<int> high, System.ReadOnlySpan<int> low, System.Span<int> output)",
+      "contracts": [
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "Exclusive(output)",
+        "global::Zephyr.Contract.Requires(low.Length <= output.Length && high.Length == output.Length - low.Length)",
+        "global::Zephyr.Contract.Requires(output.Length <= MaxWidth)",
+        "global::Zephyr.Contract.Modifies(output)",
+        "global::Zephyr.Contract.Ensures(PrefixEquals(output, global::Zephyr.Contract.Old(low)))",
+        "global::Zephyr.Contract.Ensures(PrefixEquals(output[low.Length..], global::Zephyr.Contract.Old(high)))"
+      ],
+      "contractHash": "29a4d19eb2f9f597b7fa10ce01bf3ad88154895ba4c964a93f9c8fafcbc00262"
+    },
+    {
+      "method": "Zephyr.ProofChecking.WordBits.DivideByPowerOfTwo(System.ReadOnlySpan<int>, int, bool, System.Span<int>)",
+      "signature": "internal static void Zephyr.ProofChecking.WordBits.DivideByPowerOfTwo(System.ReadOnlySpan<int> value, int power, bool remainder, System.Span<int> output)",
+      "contracts": [
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "Exclusive(output)",
+        "global::Zephyr.Contract.Requires(0 <= power && power < value.Length)",
+        "global::Zephyr.Contract.Requires(value.Length == output.Length && value.Length <= MaxWidth)",
+        "global::Zephyr.Contract.Modifies(output)",
+        "global::Zephyr.Contract.Ensures(remainder || PrefixEquals(output, global::Zephyr.Contract.Old(value[power..])))",
+        "global::Zephyr.Contract.Ensures(remainder || AllEqual(output[(output.Length - power)..], -1))",
+        "global::Zephyr.Contract.Ensures(!remainder || PrefixEquals(output, global::Zephyr.Contract.Old(value[..power])))",
+        "global::Zephyr.Contract.Ensures(!remainder || AllEqual(output[power..], -1))"
+      ],
+      "contractHash": "16dbeda5f9a100f47a46752c10b63a14f0361647397dd70266fed37523253e24"
+    },
+    {
+      "method": "Zephyr.ProofChecking.WordBits.Extend(System.ReadOnlySpan<int>, System.Span<int>, bool)",
+      "signature": "internal static void Zephyr.ProofChecking.WordBits.Extend(System.ReadOnlySpan<int> input, System.Span<int> output, bool signed)",
+      "contracts": [
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "Exclusive(output)",
+        "global::Zephyr.Contract.Requires(input.Length > 0 && input.Length <= output.Length)",
+        "global::Zephyr.Contract.Requires(output.Length <= MaxWidth)",
+        "global::Zephyr.Contract.Modifies(output)",
+        "global::Zephyr.Contract.Ensures(PrefixEquals(output, global::Zephyr.Contract.Old(input)))",
+        "global::Zephyr.Contract.Ensures(AllEqual(output[input.Length..], signed ? global::Zephyr.Contract.Old(input[^1]) : -1))"
+      ],
+      "contractHash": "f64b402fb0e405b7de2558424afe6933658575395e76f23a901f0642795055d7"
+    },
+    {
+      "method": "Zephyr.ProofChecking.WordBits.NextDistance(int, int)",
+      "signature": "internal static int Zephyr.ProofChecking.WordBits.NextDistance(int distance, int width)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(1 <= distance && distance <= width && width <= MaxWidth)",
+        "global::Zephyr.Contract.Ensures(1 <= global::Zephyr.Contract.Result<int>() && global::Zephyr.Contract.Result<int>() <= width)",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == (2 * distance > width ? width : 2 * distance))"
+      ],
+      "contractHash": "0335c5c5bb52e6457ba59aceba31f14c26b6aefd91c27a27378b00c76953a888"
+    },
+    {
+      "method": "Zephyr.ProofChecking.WordBits.PowerOfTwo(System.ReadOnlySpan<int>)",
+      "signature": "internal static int Zephyr.ProofChecking.WordBits.PowerOfTwo(System.ReadOnlySpan<int> word)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(word.Length <= MaxWidth)",
+        "global::Zephyr.Contract.Ensures(-1 <= global::Zephyr.Contract.Result<int>() && global::Zephyr.Contract.Result<int>() < word.Length)",
+        "global::Zephyr.Contract.Ensures((global::Zephyr.Contract.Result<int>() >= 0) == (CountOf(word, 1) == 1 && ForAll(word, bit => bit == 1 || bit == -1)))",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() < 0 || ForAll(word, (i, bit) => bit == (i == global::Zephyr.Contract.Result<int>() ? 1 : -1)))"
+      ],
+      "contractHash": "b168e6d25c77c7c359e458c4e7c9123e60267efeb84b3b41d120676d817eae7d"
+    },
+    {
+      "method": "Zephyr.ProofChecking.WordBits.ShiftedLiteral(System.ReadOnlySpan<int>, int, int, bool, bool)",
+      "signature": "internal static int Zephyr.ProofChecking.WordBits.ShiftedLiteral(System.ReadOnlySpan<int> word, int index, int distance, bool left, bool signed)",
+      "contracts": [
+        "NoAlloc",
+        "Pure",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(0 <= index && index < word.Length && word.Length <= MaxWidth)",
+        "global::Zephyr.Contract.Requires(0 <= distance && distance <= word.Length)",
+        "global::Zephyr.Contract.Ensures(!left || global::Zephyr.Contract.Result<int>() == (index < distance ? -1 : word[index - distance]))",
+        "global::Zephyr.Contract.Ensures(left || global::Zephyr.Contract.Result<int>() == (index < word.Length - distance ? word[index + distance] : signed ? word[^1] : -1))"
+      ],
+      "contractHash": "776808b0edf3970943acd772f1edc60ae4c348b8f76e39ef876c31e3620199cf"
+    }
+  ]
+}

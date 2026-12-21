@@ -43,9 +43,10 @@ if cmp -s "$original" "$patch"; then
     echo "The proposed rewrite did not change the encoder." >&2
     exit 1
 fi
-./zephyr compare "$source_dir" "$work/candidate" --lock "$lock" --all --report "$work/comparison.json"
-./zephyr build "$work/candidate" --all --il --lock "$lock" -o "$work/reviewed.dll" \
-    --evidence "$work/reviewed.proof.json" --certificate "$work/reviewed.rup.json"
+args=("$source_dir" "$work/candidate" --all --lock "$lock"
+      --evidence "$work/reviewed.proof.json" --certificate "$work/reviewed.rup.json")
+./zephyr compare "${args[@]}" --report "$work/comparison.json" -o "$work/reviewed.dll"
+./zephyr replay --compare "${args[@]}" --binary "$work/reviewed.dll"
 dotnet artifacts/bin/Zephyr.ProofChecker/release/zephyr-check.dll \
     "$work/reviewed.proof.json" "$work/reviewed.rup.json" --binary "$work/reviewed.dll" --lock "$lock"
 
@@ -86,9 +87,22 @@ sed 's/? 1 : -1;/? -1 : 1;/' "$source_dir/ModelRules.zcs" > "$work/checker/Model
 expect_failure ZPH2009 model-bit "$work/checker"
 cp "$source_dir/ModelRules.zcs" "$work/checker/"
 
-# Copying the first bit loses the sign whenever the low and high bits differ.
-sed 's/Fill(signed ? input\[\^1\]/Fill(signed ? input[0]/' "$source_dir/WordBits.zcs" > "$work/checker/WordBits.zcs"
-expect_failure ZPH2001 sign-bit "$work/checker"
+# An extra character in the accepted alphabet is outside the wire format.
+sed "s/or >= 'a' and <= 'f'/or >= 'a' and <= 'g'/" "$source_dir/EvidenceFormat.zcs" > "$work/checker/EvidenceFormat.zcs"
+expect_failure ZPH2009 digest "$work/checker"
+
+# The independent word proofs bind to the same checker assembly.
+source_dir=src/Compilers/Proofs/Zephyr.ProofChecking/Verified.Words
+lock="$source_dir/contracts.lock.json"
+mkdir "$work/words"
+original="$source_dir/WordBits.zcs"
+patch="$work/words/WordBits.zcs"
+sed 's/Fill(signed ? input\[\^1\]/Fill(signed ? input[0]/' "$original" > "$patch"
+expect_failure ZPH2001 sign-bit "$work/words"
+sed 's/ones++;/ones = 1;/' "$original" > "$patch"
+expect_failure ZPH2009 divisor "$work/words"
+sed 's/Math.Min(width, distance \* 2)/Math.Min(width, distance + 1)/' "$original" > "$patch"
+expect_failure ZPH2001 distance "$work/words"
 
 # A two-byte field must use the byte order specified by the file format.
 source_dir=src/Compilers/Verification/Zephyr.Verification/Verified

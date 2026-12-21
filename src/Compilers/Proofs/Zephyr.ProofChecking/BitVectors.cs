@@ -120,7 +120,6 @@ internal sealed class BitVectors(BooleanCircuit circuit)
 
     internal int[] Shift(int[] value, int[] amount, bool left, bool signed)
     {
-        int fill = signed ? value[^1] : False;
         int distance = 1;
         foreach (int control in amount)
         {
@@ -129,15 +128,14 @@ internal sealed class BitVectors(BooleanCircuit circuit)
                 int[] next = new int[value.Length];
                 for (int i = 0; i < value.Length; i++)
                 {
-                    int j = left ? i - distance : i + distance;
-                    int moved = j >= 0 && j < value.Length ? value[j] : fill;
+                    int moved = WordBits.ShiftedLiteral(value, i, distance, left, signed);
                     next[i] = circuit.Select(control, moved, value[i]);
                 }
 
                 value = next;
             }
 
-            distance = Math.Min(value.Length, distance * 2);
+            distance = WordBits.NextDistance(distance, value.Length);
         }
 
         return value;
@@ -147,12 +145,12 @@ internal sealed class BitVectors(BooleanCircuit circuit)
     {
         // Division by a constant power of two is just a slice. Include
         // one and the highest unsigned bit, and exclude the zero divisor.
-        int power = Array.IndexOf(b, True);
-        if (!signed && power >= 0 && !b.AsSpan(0, power).ContainsAnyExcept(False) &&
-            !b.AsSpan(power + 1).ContainsAnyExcept(False))
+        int power = signed ? -1 : WordBits.PowerOfTwo(b);
+        if (power >= 0)
         {
-            return remainder ? [.. a[..power], .. Repeat(False, a.Length - power)]
-                : [.. a[power..], .. Repeat(False, power)];
+            var output = new int[a.Length];
+            WordBits.DivideByPowerOfTwo(a, power, remainder, output);
+            return output;
         }
 
         int negativeDividend = signed ? a[^1] : False;

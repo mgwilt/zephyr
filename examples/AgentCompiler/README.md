@@ -15,9 +15,9 @@ Run the [review](review.sh) from the repository root. It works on copies of the 
 | Change the high bits from `0x14000000` to `0x1C000000` | `opcode.json` contains `ZPH2001` and a nonzero displacement | Reject. A valid request can produce the wrong instruction. |
 | Change the expected opcode from 5 to 7 too | The candidate builds in isolation. `contract.json` contains `ZPH3001` | Reject. The promise changed with the implementation. |
 | Submit the original source alongside that altered DLL | `binary.json` reports a failed postcondition in the CIL layer | Reject. The source on its own would pass. |
-| Replace OR with addition on the original masked fields | `comparison.json` checks the whole selected interface. `reviewed.proof.json` and `reviewed.rup.json` cover the candidate build. | The masked displacement occupies the low 26 bits. The opcode occupies the other six. The two forms agree for every input. |
+| Replace OR with addition on the original masked fields | `comparison.json` checks the whole selected interface. `reviewed.proof.json` and `reviewed.rup.json` cover both revisions and the comparison. | The masked displacement occupies the low 26 bits. The opcode occupies the other six. The two forms agree for every input. |
 
-The standalone checker checks the certificate against the candidate DLL and the original lock. The equivalence check and the certificate answer separate questions. The certificate covers the candidate's obligations. The comparison also guards behaviors that a contract may leave open. A reviewer must still decide whether a change is worth merging.
+The script issues a [two-revision certificate](../../docs/certificates.md#check-a-two-revision-review) for the successful edit. It replays the comparison against both sources and the exact candidate DLL. The standalone checker then checks the recorded obligations against that DLL and the original lock. This includes the comparison of behavior the contract leaves open. A reviewer still decides whether to merge the change.
 
 ## Change the code that checks proofs
 
@@ -35,9 +35,22 @@ The `packed-overflow.json` review changes the largest allowed fifth byte in [Pro
 
 The `model-bit.json` review reverses the two Boolean values in [ModelRules.Decode](../../src/Compilers/Proofs/Zephyr.ProofChecking/Verified/ModelRules.zcs). The checker pins literal 1 to true. Reading the character `0` must therefore yield literal `-1`. `ZPH2009` reports the first disagreement between a character and the decoded prefix. [AgentPlan](../AgentPlan) uses this decoder when checking an approval over the whole batch.
 
-The `sign-bit.json` review changes [WordBits.Extend](../../src/Compilers/Proofs/Zephyr.ProofChecking/Verified/WordBits.zcs) to repeat the first literal. Look at `signed` and the two ends of `input`. For the two-bit number `10` the reader stores the low bit first. Sign extension to three bits must produce `110`. Repeating the first bit would give `010` and change a negative operand into a positive one. `ZPH2001` rejects that edit.
+The `sign-bit.json` review changes [WordBits.Extend](../../src/Compilers/Proofs/Zephyr.ProofChecking/Verified.Words/WordBits.zcs) to repeat the first literal. Look at `signed` and the two ends of `input`. For the two-bit number `10` the reader stores the low bit first. Sign extension to three bits must produce `110`. Repeating the first bit would give `010` and change a negative operand into a positive one. `ZPH2001` rejects that edit.
 
-To reproduce the source checks without the simulated edits, run `./zephyr verify src/Compilers/Proofs/Zephyr.ProofChecking/Verified --all --il --lock src/Compilers/Proofs/Zephyr.ProofChecking/Verified/contracts.lock.json`.
+Three other edits exercise the same checker.
+
+* `digest.json` extends the hexadecimal alphabet through `g`. The prefix invariant in [EvidenceFormat](../../src/Compilers/Proofs/Zephyr.ProofChecking/Verified/EvidenceFormat.zcs) catches the first invalid character.
+* `divisor.json` sets the count to 1 on every true bit. The loop invariant rejects the second true bit with `ZPH2009`. Without that check, the edit would treat a word with several set bits as a power of two. The two-bit divisor `11` represents 3. Replacing division by 3 with a shift by one would give an incorrect quotient for 2.
+* `distance.json` advances a shift stage by one instead of doubling its distance. The first two stages agree. The third must select a shift by four.
+
+To check both groups without applying edits, run the following commands. Their [separate proof archives](../../docs/self-verification.md#bootstrap-and-trust) refer to the same product DLL.
+
+```sh
+p=src/Compilers/Proofs/Zephyr.ProofChecking
+for group in Verified Verified.Words; do
+  ./zephyr verify "$p/$group" --all --il --lock "$p/$group/contracts.lock.json"
+done
+```
 
 ## Check the compiler's interpretation of a lookup table
 

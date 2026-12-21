@@ -6,6 +6,10 @@
     <_ZephyrProduct Include="Zephyr.Native" Sources="src/Compilers/Native/Zephyr.Native/Verified" />
     <_ZephyrProduct Include="Zephyr.Verification" Sources="src/Compilers/Verification/Zephyr.Verification/Verified" />
     <_ZephyrProduct Include="Zephyr.ProofChecking" Sources="src/Compilers/Proofs/Zephyr.ProofChecking/Verified" />
+    <!-- The pinned checker reads plain certificates up to 32 MiB. Keep
+         independent proof groups bound to the same product assembly. -->
+    <_ZephyrProduct Include="Zephyr.ProofChecking.Words" Assembly="Zephyr.ProofChecking"
+                    Sources="src/Compilers/Proofs/Zephyr.ProofChecking/Verified.Words" />
     <_ZephyrProduct Include="zephyr" Sources="src/Compilers/CommandLine/Zephyr.CommandLine/Verified" />
   </ItemGroup>
 
@@ -24,7 +28,10 @@
     <MakeDir Directories="$(_SelfReports)" />
     <ItemGroup>
       <_ZephyrProduct Update="@(_ZephyrProduct)">
-        <Binary>--binary &quot;$(TargetDir)%(_ZephyrProduct.Identity).dll&quot; --lock &quot;%(_ZephyrProduct.Sources)/contracts.lock.json&quot;</Binary>
+        <Assembly Condition="'%(_ZephyrProduct.Assembly)' == ''">%(_ZephyrProduct.Identity)</Assembly>
+      </_ZephyrProduct>
+      <_ZephyrProduct Update="@(_ZephyrProduct)">
+        <Binary>--binary &quot;$(TargetDir)%(_ZephyrProduct.Assembly).dll&quot; --lock &quot;%(_ZephyrProduct.Sources)/contracts.lock.json&quot;</Binary>
         <Evidence Condition="'$(ZephyrCertifyCompiler)' == 'true'">--evidence &quot;$(_SelfReports)/%(_ZephyrProduct.Identity).proof.json&quot; --certificate &quot;$(_SelfReports)/%(_ZephyrProduct.Identity).rup.json&quot;</Evidence>
       </_ZephyrProduct>
     </ItemGroup>

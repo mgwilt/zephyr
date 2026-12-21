@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Keep the checker independent of search, Roslyn and Z3. -->
   <ItemGroup>
+    <_ZephyrKernel Include="Verified.Words/*.zcs" />
     <InternalsVisibleTo Include="zephyr" />
     <InternalsVisibleTo Include="zephyr-check" />
     <InternalsVisibleTo Include="Zephyr.Tests" />

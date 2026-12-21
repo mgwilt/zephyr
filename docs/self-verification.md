@@ -1,6 +1,6 @@
 # How Zephyr checks its own compiler
 
-The compiler uses Zephyr for selected production methods. Every ordinary build of the command-line compiler checks the contracts in the five directories below and validates the CIL in the DLLs it just built. The repository build adds a certificate for each set of obligations. The same code handles real editor requests, object generation, verification and certificate checking.
+The compiler uses Zephyr for selected production methods. Every ordinary build of the command-line compiler checks the contracts in six source groups across the five components below and validates the CIL in the DLLs it just built. The repository build adds a certificate for each set of obligations. The same code handles real editor requests, object generation, verification and certificate checking.
 
 | Component | What the specification requires |
 | --- | --- |
@@ -26,14 +26,20 @@ The [tests](../tests/Zephyr.Tests/DomainModelTests.cs) exercise every UTF-16 cod
 
 ## Bit-vector layout
 
-The [formula reader](../src/Compilers/Proofs/Zephyr.ProofChecking/FormulaReader.cs) stores the least significant bit first. Each slot contains a Boolean literal, which may represent an unknown bit. For a width of up to 128 bits, [WordBits](../src/Compilers/Proofs/Zephyr.ProofChecking/Verified/WordBits.zcs) proves the following properties.
+The [formula reader](../src/Compilers/Proofs/Zephyr.ProofChecking/FormulaReader.cs) stores the least significant bit first. Each slot contains a Boolean literal, which may represent an unknown bit. For a width of up to 128 bits, [WordBits](../src/Compilers/Proofs/Zephyr.ProofChecking/Verified.Words/WordBits.zcs) proves the following properties.
 
 * `Extend` leaves the low word intact. Every extra slot contains the original most significant literal for sign extension or the pinned false literal for zero extension.
 * `Concat(high, low, output)` writes the low operand followed by the high operand. Their input ranges can overlap. The exclusive destination must have exactly the combined width.
+* `ShiftedLiteral` selects the original bit at each stage of a variable shift. A left shift or logical right shift pads with the pinned false literal. An arithmetic right shift pads with the sign bit. `NextDistance` doubles the distance up to the width, so a high shift bit can never wrap back to a short shift.
+* `PowerOfTwo` returns an index exactly when a divisor contains a single true literal and every other bit is the false literal. A symbolic bit forces the general division circuit. For a constant unsigned divisor of `2^k`, `DivideByPowerOfTwo` removes the low `k` bits for a quotient or retains only those bits for a remainder. Both results have the original width.
 
-The reader checks the widths and allocates the output. When an extraction selects exactly the original low word, the reader can reuse its arithmetic expression. This preserves cancellation such as `(x - y) + y == x` after a register round trip. Other extractions still select the requested bits. The proof covers the two buffer operations. Parsing the operators and recognizing a projection remain part of the trusted checker.
+The reader checks the widths and allocates the output. When an extraction selects exactly the original low word, the reader can reuse its arithmetic expression. This preserves cancellation such as `(x - y) + y == x` after a register round trip. Other extractions still select the requested bits. Parsing the operators, generating the surrounding circuit and recognizing a projection remain part of the trusted checker.
 
-[Width tests](../tests/Zephyr.Tests/WordBitsTests.cs) exercise every supported extension and split. [Circuit tests](../tests/Zephyr.Tests/CircuitTests.cs) include extractions that shift, truncate or extend the original word.
+[Width tests](../tests/Zephyr.Tests/WordBitsTests.cs) exercise every supported extension, split, shift distance through saturation and constant divisor power. [Circuit tests](../tests/Zephyr.Tests/CircuitTests.cs) include extractions that shift, truncate or extend the original word.
+
+## Evidence identifiers
+
+[EvidenceFormat.IsDigest](../src/Compilers/Proofs/Zephyr.ProofChecking/Verified/EvidenceFormat.zcs) accepts exactly 64 lowercase hexadecimal characters. The loop invariant covers the entire prefix already consumed. [Tests](../tests/Zephyr.Tests/EvidenceFormatTests.cs) try every UTF-16 code unit and a malformed character at every position. This proof concerns the text format. Computing and authenticating digests still depend on the runtime and the review process.
 
 ## Proof integers
 
@@ -75,7 +81,7 @@ dotnet build "$project" -c Release -m:1 -p:RestoreLockedMode=true
 dotnet build "$project" -c Release -m:1 --no-restore -p:ZephyrCertifyCompiler=true
 ```
 
-`./build.sh` and `build.cmd` include certificate checking. Open `artifacts/reports/self/release/` or `artifacts/reports/self/debug/`. The report for each assembly includes every method, contract hash, source location, input-domain check, per-layer obligations and CIL digest. Debug and Release can have different obligation counts. A certifying build also writes `.proof.json` and `.rup.json`. For example, check the proof of the checker's own clause rules again in a separate process.
+`./build.sh` and `build.cmd` include certificate checking. Open `artifacts/reports/self/release/` or `artifacts/reports/self/debug/`. The report for each source group includes every method, contract hash, source location, input-domain check, per-layer obligations and CIL digest. Debug and Release can have different obligation counts. A certifying build also writes `.proof.json` and `.rup.json`. For example, check the proof of the checker's own clause rules again in a separate process.
 
 ```sh
 name=Zephyr.ProofChecking
@@ -84,6 +90,17 @@ dotnet artifacts/bin/Zephyr.ProofChecker/release/zephyr-check.dll \
   "$report.proof.json" "$report.rup.json" \
   --binary "artifacts/bin/Zephyr.CommandLine/release/$name.dll" \
   --lock "src/Compilers/Proofs/$name/Verified/contracts.lock.json"
+```
+
+The same DLL has a second proof group for [word operations](../src/Compilers/Proofs/Zephyr.ProofChecking/Verified.Words). Keeping the two archives separate lets the earlier checker verify every obligation in its plain certificate format within the original 32 MiB limit. Each archive has a distinct lock and the same assembly digest. The [integration tests](../tests/Zephyr.IntegrationTests/SelfVerificationTests.cs) match the method set in every report to its lock and reject duplicate coverage.
+
+```sh
+name=Zephyr.ProofChecking
+report=artifacts/reports/self/release/$name.Words
+dotnet artifacts/bin/Zephyr.ProofChecker/release/zephyr-check.dll \
+  "$report.proof.json" "$report.rup.json" \
+  --binary "artifacts/bin/Zephyr.CommandLine/release/$name.dll" \
+  --lock "src/Compilers/Proofs/$name/Verified.Words/contracts.lock.json"
 ```
 
 ## Bootstrap and trust

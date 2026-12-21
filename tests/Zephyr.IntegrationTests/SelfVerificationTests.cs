@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -15,14 +16,16 @@ public sealed class SelfVerificationTests : CliFixture
     {
         string configuration = typeof(Program).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration;
         string reports = Path.Combine(Root, "artifacts", "reports", "self", configuration.ToLowerInvariant());
-        string[] directories = Directory.GetDirectories(Path.Combine(Root, "src", "Compilers"), "Verified", SearchOption.AllDirectories);
+        string[] directories = Directory.GetDirectories(Path.Combine(Root, "src", "Compilers"), "Verified*", SearchOption.AllDirectories);
+        var covered = new HashSet<(string Assembly, string Method)>();
         Assert.Contains(directories, path => Path.GetFileName(Path.GetDirectoryName(path)) == "Zephyr.ProofChecking");
         foreach (string directory in directories)
         {
             string project = Directory.GetParent(directory)!.Name;
             string assembly = project == "Zephyr.CommandLine" ? "zephyr" : project;
+            string group = assembly + Path.GetFileName(directory)["Verified".Length..];
             JsonElement reviewed = JsonSerializer.Deserialize<JsonElement>(File.ReadAllBytes(Path.Combine(directory, "contracts.lock.json")));
-            JsonElement report = JsonSerializer.Deserialize<JsonElement>(File.ReadAllBytes(Path.Combine(reports, assembly + ".json")));
+            JsonElement report = JsonSerializer.Deserialize<JsonElement>(File.ReadAllBytes(Path.Combine(reports, group + ".json")));
             Assert.True(report.GetProperty("success").GetBoolean());
             Assert.Equal("csharp+cil", report.GetProperty("target").GetString());
             var contracts = reviewed.GetProperty("methods").EnumerateArray().ToDictionary(
@@ -30,7 +33,9 @@ public sealed class SelfVerificationTests : CliFixture
             Assert.NotEmpty(contracts);
             foreach (JsonElement method in report.GetProperty("methods").EnumerateArray())
             {
-                Assert.True(contracts.Remove(method.GetProperty("method").GetString()!, out string? contract));
+                string name = method.GetProperty("method").GetString()!;
+                Assert.True(covered.Add((assembly, name)), $"Duplicate proof group for {name} in {assembly}.");
+                Assert.True(contracts.Remove(name, out string? contract));
                 Assert.Equal(contract, method.GetProperty("contractHash").GetString());
                 Assert.True(method.GetProperty("verified").GetBoolean());
                 Assert.False(method.GetProperty("reused").GetBoolean());
@@ -45,9 +50,9 @@ public sealed class SelfVerificationTests : CliFixture
 
     private string CopyVerifierSources() => CopyCompilerSources("Verification", "Zephyr.Verification");
 
-    private string CopyCompilerSources(string area, string project)
+    private string CopyCompilerSources(string area, string project, string group = "Verified")
     {
-        string directory = Path.Combine(Root, "src", "Compilers", area, project, "Verified");
+        string directory = Path.Combine(Root, "src", "Compilers", area, project, group);
         foreach (string source in Directory.GetFiles(directory, "*.zcs"))
         {
             File.Copy(source, FilePath(Path.GetFileName(source)));
@@ -59,7 +64,7 @@ public sealed class SelfVerificationTests : CliFixture
     [Fact]
     public async Task RejectsExtensionFromTheLeastSignificantLiteral()
     {
-        string reviewed = CopyCompilerSources("Proofs", "Zephyr.ProofChecking");
+        string reviewed = CopyCompilerSources("Proofs", "Zephyr.ProofChecking", "Verified.Words");
         string candidate = FilePath("WordBits.zcs");
         File.WriteAllText(candidate, File.ReadAllText(candidate).Replace(
             "Fill(signed ? input[^1]", "Fill(signed ? input[0]", StringComparison.Ordinal));
@@ -68,6 +73,48 @@ public sealed class SelfVerificationTests : CliFixture
         Assert.Equal("ZPH2001", failure.GetProperty("code").GetString());
         Assert.Contains("WordBits.Extend", failure.GetProperty("method").GetString());
         Assert.Equal("true", failure.GetProperty("counterexample").GetProperty("signed").GetString());
+    }
+
+    [Fact]
+    public async Task RejectsIncorrectPowerAndShiftOptimizations()
+    {
+        string review = CopyCompilerSources("Proofs", "Zephyr.ProofChecking", "Verified.Words");
+        string path = FilePath("WordBits.zcs");
+        string edits = File.ReadAllText(path)
+            .Replace("ones++;", "ones = 1;", StringComparison.Ordinal)
+            .Replace("output[power..].Fill(-1);", "output[power..].Fill(1);", StringComparison.Ordinal)
+            .Replace("return !left && signed ? word[^1]", "return !left && signed ? word[0]", StringComparison.Ordinal)
+            .Replace("Math.Min(width, distance * 2)", "Math.Min(width, distance + 1)", StringComparison.Ordinal);
+        File.WriteAllText(path, edits);
+        var result = await Run(1, "verify", FilePath("."), "--all", "--il", "--lock", review, "--format", "agent");
+        var issues = result.Json.GetProperty("diagnostics").EnumerateArray().ToArray();
+        Assert.Equal(4, issues.Length);
+        Assert.All(issues, issue =>
+        {
+            string method = issue.GetProperty("method").GetString()!;
+            Assert.Equal(method.Contains(".PowerOfTwo(", StringComparison.Ordinal) ? "ZPH2009" : "ZPH2001",
+                issue.GetProperty("code").GetString());
+        });
+        JsonElement Witness(string name) => Assert.Single(issues,
+            issue => issue.GetProperty("method").GetString()!.Contains("." + name + "(", StringComparison.Ordinal))
+                .GetProperty("counterexample");
+        Assert.True(int.Parse(Witness("PowerOfTwo").GetProperty("word.Length").GetString()!) >= 2);
+        Assert.Equal("true", Witness("DivideByPowerOfTwo").GetProperty("remainder").GetString());
+        Assert.Equal("true", Witness("ShiftedLiteral").GetProperty("signed").GetString());
+        Assert.True(int.Parse(Witness("NextDistance").GetProperty("distance").GetString()!) >= 2);
+    }
+
+    [Fact]
+    public async Task RejectsRelaxedEvidenceAlphabet()
+    {
+        string review = CopyCompilerSources("Proofs", "Zephyr.ProofChecking");
+        string path = FilePath("EvidenceFormat.zcs");
+        File.WriteAllText(path, File.ReadAllText(path).Replace("or >= 'a' and <= 'f'", "or >= 'a' and <= 'g'",
+            StringComparison.Ordinal));
+        var result = await Run(1, "verify", FilePath("."), "--all", "--il", "--lock", review, "--format", "agent");
+        var issue = Assert.Single(result.Json.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ZPH2009", issue.GetProperty("code").GetString());
+        Assert.Contains("EvidenceFormat.IsDigest", issue.GetProperty("method").GetString());
     }
 
     [Fact]

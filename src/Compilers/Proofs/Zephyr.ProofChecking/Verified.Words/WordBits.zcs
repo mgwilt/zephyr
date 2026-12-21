@@ -1,0 +1,124 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace Zephyr.ProofChecking;
+
+// This proof group shares the product assembly with the circuit builder.
+internal static class WordBits
+{
+    internal const int MaxWidth = 128;
+
+    // The circuit stores bit zero first. Extension preserves all low
+    // literals and fills the suffix with false or the original sign bit.
+    [Total, NoAlloc]
+    internal static verified void Extend(ReadOnlySpan<int> input, exclusive Span<int> output, bool signed)
+        requires input.Length > 0 && input.Length <= output.Length;
+        requires output.Length <= MaxWidth;
+        modifies output;
+        ensures PrefixEquals(output, old(input));
+        ensures AllEqual(output[input.Length..], signed ? old(input[^1]) : -1);
+    {
+        input.CopyTo(output);
+        output[input.Length..].Fill(signed ? input[^1] : -1);
+    }
+
+    // SMT-LIB lists the high operand first. The low word starts at
+    // offset zero in this representation. The operands may alias.
+    [Total, NoAlloc]
+    internal static verified void Concat(ReadOnlySpan<int> high, ReadOnlySpan<int> low, exclusive Span<int> output)
+        requires low.Length <= output.Length && high.Length == output.Length - low.Length;
+        requires output.Length <= MaxWidth;
+        modifies output;
+        ensures PrefixEquals(output, old(low));
+        ensures PrefixEquals(output[low.Length..], old(high));
+    {
+        low.CopyTo(output);
+        high.CopyTo(output[low.Length..]);
+    }
+
+    // The circuit pins literal 1 to true. A power of two has a single 1
+    // and all remaining literals must be -1. A symbolic bit needs the
+    // general division circuit, even when its variable number is positive.
+    [Total, Pure, NoAlloc]
+    internal static verified int PowerOfTwo(ReadOnlySpan<int> word)
+        requires word.Length <= MaxWidth;
+        ensures -1 <= result && result < word.Length;
+        ensures (result >= 0) == (CountOf(word, 1) == 1 && ForAll(word, bit => bit == 1 || bit == -1));
+        ensures result < 0 || ForAll(word, (i, bit) => bit == (i == result ? 1 : -1));
+    {
+        int power = -1;
+        int ones = 0;
+        for (int i = 0; i < word.Length; i++)
+        {
+            invariant -1 <= power && power < i;
+            invariant ForAll(word[..i], bit => bit == 1 || bit == -1);
+            invariant 0 <= ones && ones <= i;
+            invariant ones == CountOf(word[..i], 1);
+            invariant ones != 0 || AllEqual(word[..i], -1);
+            invariant ones != 1 || power >= 0 && ForAll(word[..i], (j, bit) => bit == (j == power ? 1 : -1));
+
+            if (word[i] == 1)
+            {
+                power = i;
+                ones++;
+            }
+            else if (word[i] != -1)
+            {
+                return -1;
+            }
+        }
+
+        return ones == 1 ? power : -1;
+    }
+
+    // Each stage of the barrel shifter either keeps its input or moves
+    // every bit by this distance. A saturated shift fills the whole word.
+    [Total, Pure, NoAlloc]
+    internal static verified int ShiftedLiteral(ReadOnlySpan<int> word, int index, int distance, bool left, bool signed)
+        requires 0 <= index && index < word.Length && word.Length <= MaxWidth;
+        requires 0 <= distance && distance <= word.Length;
+        ensures !left || result == (index < distance ? -1 : word[index - distance]);
+        ensures left || result == (index < word.Length - distance ? word[index + distance] : signed ? word[^1] : -1);
+    {
+        int source = left ? index - distance : index + distance;
+        if (source >= 0 && source < word.Length)
+        {
+            return word[source];
+        }
+
+        return !left && signed ? word[^1] : -1;
+    }
+
+    [Total, Pure, NoAlloc]
+    internal static verified int NextDistance(int distance, int width)
+        requires 1 <= distance && distance <= width && width <= MaxWidth;
+        ensures 1 <= result && result <= width;
+        ensures result == (2 * distance > width ? width : 2 * distance);
+        => Math.Min(width, distance * 2);
+
+    // Unsigned quotient removes the low bits. Remainder keeps those
+    // bits alone. Both results retain the original width.
+    [Total, NoAlloc]
+    internal static verified void DivideByPowerOfTwo(ReadOnlySpan<int> value, int power, bool remainder,
+        exclusive Span<int> output)
+        requires 0 <= power && power < value.Length;
+        requires value.Length == output.Length && value.Length <= MaxWidth;
+        modifies output;
+        ensures remainder || PrefixEquals(output, old(value[power..]));
+        ensures remainder || AllEqual(output[(output.Length - power)..], -1);
+        ensures !remainder || PrefixEquals(output, old(value[..power]));
+        ensures !remainder || AllEqual(output[power..], -1);
+    {
+        if (remainder)
+        {
+            value[..power].CopyTo(output);
+            output[power..].Fill(-1);
+        }
+        else
+        {
+            value[power..].CopyTo(output);
+            output[(output.Length - power)..].Fill(-1);
+        }
+    }
+}

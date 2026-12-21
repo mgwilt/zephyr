@@ -127,7 +127,7 @@ internal sealed partial record EvidenceQueries(
     private static string ReadDigest(JsonElement owner, string property)
     {
         string value = Text(owner, property);
-        if (value.Length != 64 || value.AsSpan().ContainsAnyExcept("0123456789abcdef"))
+        if (!EvidenceFormat.IsDigest(value))
         {
             throw new CertificateException($"Invalid digest for '{property}'.");
         }
