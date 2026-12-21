@@ -214,11 +214,17 @@ internal sealed partial class Prover
     {
         if (_memoryComparisons.Count != 0 && _quantifiedViews.TryGetValue(predicate, out BufferView[]? views))
         {
-            foreach (BufferView view in views)
+            foreach (MemoryComparison comparison in _memoryComparisons)
             {
-                foreach (MemoryComparison comparison in _memoryComparisons)
+                // A copy invariant relates two views at one index. When
+                // the observation is based on its destination, one instance
+                // already relates the source cell to the observed write.
+                // Leave the complete quantified premise for the fallback.
+                bool anchored = comparison.Origin != null &&
+                    views.Any(v => v.Element == comparison.Word && v.Base.Equals(comparison.Origin));
+                foreach (BufferView view in views)
                 {
-                    if (comparison.Word == view.Element)
+                    if (comparison.Word == view.Element && (!anchored || view.Base.Equals(comparison.Origin)))
                     {
                         yield return Context.MkExtract(31, 0, Context.MkBVSub(comparison.Address, view.Address));
                     }

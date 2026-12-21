@@ -68,10 +68,11 @@ internal sealed partial class Prover : IDisposable
     public void RecordLemma(BoolExpr path, BoolExpr guarantee) =>
         _lemmaFacts.Add(Context.MkImplies(path, guarantee));
 
-    private sealed record MemoryComparison(BoolExpr Path, Word Word, BitVecExpr Address, Expr Expected, Expr Actual);
+    private sealed record MemoryComparison(BoolExpr Path, Word Word, BitVecExpr Address, Expr Expected, Expr Actual,
+        BitVecExpr? Origin);
 
-    public void TrackMemory(BoolExpr path, Word word, BitVecExpr address, Expr expected, Expr actual) =>
-        _memoryComparisons.Add(new MemoryComparison(path, word, address, expected, actual));
+    public void TrackMemory(BoolExpr path, Word word, BitVecExpr address, Expr expected, Expr actual, BitVecExpr? origin) =>
+        _memoryComparisons.Add(new MemoryComparison(path, word, address, expected, actual, origin));
 
     public void ClearMemoryComparisons() => _memoryComparisons.Clear();
 

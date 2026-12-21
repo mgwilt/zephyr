@@ -171,7 +171,43 @@ public sealed class LoopEliminationTests
                 }
             }
             """;
-        Equivalent(Loop, Signature + "=> input.CopyTo(output);");
+        VerificationResult result = new ZephyrVerifier().Compare(Compile(Loop),
+            Compile(Signature + "=> input.CopyTo(output);"), new() { IncludeQueries = true });
+        Assert.True(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
+        ProofObligation exit = Assert.Single(Assert.Single(result.Methods).Obligations,
+            o => o.Layer == "comparison" && o.Kind == "ZPH4002" && o.Description.Contains("exit", StringComparison.Ordinal));
+
+        // Independent re-parsing must still expose the linear relation
+        // between the observed write and its source at the same index.
+        using var context = new Microsoft.Z3.Context();
+        var goal = Assert.Single(context.ParseSMTLIB2String(exit.Query!));
+        var reduced = LinearArithmetic.Encode((Microsoft.Z3.BoolExpr)goal.Simplify());
+        Assert.NotNull(reduced);
+        using var solver = context.MkSolver();
+        solver.Assert(reduced);
+        Assert.Equal(Microsoft.Z3.Status.UNSATISFIABLE, solver.Check());
+    }
+
+    [Fact]
+    public void ComparingAtTheFirstOutputStillDetectsWritesToASeparateBuffer()
+    {
+        const string Signature = """
+            [Total] static verified void Commit(Span<byte> output, Span<byte> log, int steps, byte value)
+                requires steps >= 0 && log.Length > 0 && output.Length > 0;
+                requires Disjoint(log, output);
+                modifies output;
+                modifies log;
+            """;
+        const string Loop = Signature + """
+            {
+                for (int i = 0; i < steps; i++) { }
+                output[0] = value;
+                log[0] = value;
+            }
+            """;
+        var error = Rejected(Loop, Signature + "{ output[0] = value; log[0] = (byte)(value ^ 1); }");
+        Assert.Equal("log", error.Counterexample!["$buffer"]);
+        Assert.Equal("0", error.Counterexample["$index"]);
     }
 
     [Fact]

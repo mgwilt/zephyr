@@ -100,15 +100,17 @@ internal static class SolverReplay
         ProofObligation obligation = query.Obligation;
         BoolExpr[] assertions = context.ParseSMTLIB2String(obligation.Query!);
 
-        // A recursive aggregate lemma can require long bit-vector search
-        // after parsing the archived formula in a new context. Recompute
-        // the same arithmetic relaxation used during extraction. A model
-        // or an inconclusive result still needs the full solver.
-        if (obligation.Kind == "ZPH2001" && assertions is [BoolExpr assertion])
+        // Recreate the bounded arithmetic relaxation from the archived
+        // query. Invariant steps and exit comparisons need simplification
+        // to expose the array reads beneath a region update. Only UNSAT
+        // transfers. A model or an inconclusive result needs the full query.
+        bool region = obligation.Kind == "ZPH2009" ||
+            obligation is { Kind: "ZPH4002", Layer: "comparison" };
+        if ((region || obligation.Kind == "ZPH2001") && assertions is [BoolExpr assertion])
         {
             long start = Stopwatch.GetTimestamp();
             using var linear = new LinearSolver(context, timeout, token);
-            if (linear.Refute(assertion))
+            if (linear.Refute(region ? (BoolExpr)assertion.Simplify() : assertion))
             {
                 return null;
             }

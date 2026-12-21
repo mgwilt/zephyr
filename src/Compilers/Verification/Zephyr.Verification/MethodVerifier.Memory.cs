@@ -14,14 +14,21 @@ internal sealed partial class MethodVerifier
         var facts = new List<BoolExpr>();
         foreach (Word element in _entry.Memory.Keys)
         {
-            BitVecExpr address = Z.MkBVConst(FreshName("memory.address"), 64);
-            if (assumePath && _writes.FirstOrDefault(view => view.Element == element) is { } region)
+            BitVecExpr address;
+            BufferView? region = assumePath ? _writes.FirstOrDefault(view => view.Element == element) : null;
+            if (region != null)
             {
-                // Translation by any fixed base is a bijection on 64-bit
-                // addresses. This still includes every cell outside the
-                // write set, while exposing the relative index directly
-                // to a loop invariant and its replacement bulk operation.
-                address = Z.MkBVAdd(region.Base, address);
+                // Split an arbitrary 64-bit offset into two independent
+                // halves. The low half is already an element index for
+                // induction. The high half keeps the entire address space
+                // observable, including every cell outside the write set.
+                BitVecExpr high = Z.MkBVConst(FreshName("memory.high"), 32);
+                BitVecExpr low = Z.MkBVConst(FreshName("memory.low"), 32);
+                address = Z.MkBVAdd(region.Base, Z.MkConcat(high, low));
+            }
+            else
+            {
+                address = Z.MkBVConst(FreshName("memory.address"), 64);
             }
 
             Expr before = Z.MkSelect(expected.Memory[element], address);
@@ -30,7 +37,8 @@ internal sealed partial class MethodVerifier
                 ? Z.MkTrue() : Z.MkBVULT(address, Z.MkBV(1UL << 63, 64));
             // When checking a single source exit its path is already
             // asserted. A model may leave universal premises unevaluated.
-            _prover.TrackMemory(assumePath ? observable : Z.MkAnd(expected.Path, observable), element, address, before, after);
+            _prover.TrackMemory(assumePath ? observable : Z.MkAnd(expected.Path, observable),
+                element, address, before, after, region?.Base);
             facts.Add(Z.MkImplies(observable, Z.MkEq(after, before)));
         }
 

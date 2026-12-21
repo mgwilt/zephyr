@@ -24,8 +24,11 @@ public sealed class SolverReplayTests
     private static MethodVerification Method(string name, params ProofObligation[] checks) =>
         new(name, name, SourceLocation.None, "", [], [], [.. checks], true);
 
-    [Fact]
-    public void NeverAcceptsASpuriousArithmeticModelOrAnUnsatisfiableDomain()
+    [Theory]
+    [InlineData("ZPH2001", "source")]
+    [InlineData("ZPH2009", "reference")]
+    [InlineData("ZPH4002", "comparison")]
+    public void NeverAcceptsASpuriousArithmeticModelOrAnUnsatisfiableDomain(string kind, string layer)
     {
         // A variable mask stays opaque to the arithmetic relaxation. The
         // original bit-vector formula must still establish the identity.
@@ -34,7 +37,7 @@ public sealed class SolverReplayTests
             (declare-const y (_ BitVec 32))
             (assert (not (= (bvadd (bvand x y) (bvor x y)) (bvadd x y))))
             """;
-        ProofObligation valid = Guarantee() with { Query = Mask };
+        ProofObligation valid = Guarantee() with { Kind = kind, Layer = layer, Query = Mask };
         Assert.Null(SolverReplay.Run([Method("Mask", valid)], 1, Timeout, default));
         var invalid = valid with { Query = Mask.Replace("bvor", "bvxor", StringComparison.Ordinal) };
         Assert.Contains("SATISFIABLE", SolverReplay.Run([Method("Mask", invalid)], 1, Timeout, default));
