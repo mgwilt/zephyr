@@ -285,9 +285,10 @@ internal sealed partial class MethodVerifier
             throw VerificationFailure.Unsupported(range);
         }
 
-        Value count = Value.Number(Z.MkBVSub(end.Bits, first.Bits), Word.Int32);
-        RequirePresent(state, buffer, operation.Syntax.GetLocation());
-        Value view = Slice(buffer, [first, count], state, operation);
+        Location location = operation.Syntax.GetLocation();
+        RequirePresent(state, buffer, location);
+        Value count = RangeLength(first, end, buffer.Length, state, location);
+        Value view = SliceView(buffer, first.Bits, count.Bits);
         if (!buffer.IsArray)
         {
             return view;
@@ -334,8 +335,11 @@ internal sealed partial class MethodVerifier
         BoolExpr valid = Z.MkAnd(Z.MkBVULE(start, buffer.Length), Z.MkBVULE(length, remaining));
         _prover.Prove(state, valid, "ZPH2005", "The slice may exceed its backing storage.", location,
             "Check start against Length, then check count against Length - start.");
-        return Value.View(buffer with { Offset = buffer.Relative(start), Length = length, IsArray = false, Present = Z.MkTrue() });
+        return SliceView(buffer, start, length);
     }
+
+    private Value SliceView(BufferView buffer, BitVecExpr start, BitVecExpr length) =>
+        Value.View(buffer with { Offset = buffer.Relative(start), Length = length, IsArray = false, Present = Z.MkTrue() });
 
     private void RequireWritable(State state, BufferView region, Location location)
     {
@@ -498,6 +502,18 @@ internal sealed partial class MethodVerifier
 
         Expr value = Z.MkITE(inside, Z.MkSelect(replacement, i), Z.MkSelect(state.Memory[view.Element], i));
         state.Memory[view.Element] = Z.MkLambda([i], value);
+    }
+
+    private BoolExpr AllEqual(State state, BufferView region, BitVecExpr value)
+    {
+        // Every slice lies within its original allocation. Count positions
+        // from that base, so growing a suffix at its lower end preserves
+        // the index of every previously established element.
+        BufferView storage = region with { Offset = null, Length = region.Relative(region.Length) };
+        BoolExpr uniform = EveryIndex(region.Offset ?? Z.MkBV(0, 32), storage.Length,
+            i => Z.MkEq(Read(state, storage, i), value));
+        _prover.TrackPredicate(uniform, state, [storage]);
+        return uniform;
     }
 
     private BoolExpr EveryIndex(BitVecExpr start, BitVecExpr end, Func<BitVecExpr, BoolExpr> predicate)

@@ -112,10 +112,20 @@ internal sealed partial class MethodVerifier
     {
         Value start = IndexOffset(range.Start, length);
         Value end = IndexOffset(range.End!, length);
+        return (start, RangeLength(start, end, length, state, location));
+    }
+
+    private Value RangeLength(Value start, Value end, BitVecExpr length, State state, Location location)
+    {
+        if (start.Type != Word.Int32 || end.Type != Word.Int32)
+        {
+            throw new VerificationFailure("ZPH1002", "A range requires Int32 endpoints.", location);
+        }
+
         _prover.Prove(state, Z.MkAnd(Z.MkBVULE(end.Bits, length), Z.MkBVULE(start.Bits, end.Bits)),
             "ZPH2005", "The range may exceed the collection.", location,
             "Prove that the resolved endpoints satisfy 0 <= start <= end <= length.");
-        return (start, Value.Number(Z.MkBVSub(end.Bits, start.Bits), Word.Int32));
+        return Value.Number(Z.MkBVSub(end.Bits, start.Bits), Word.Int32);
     }
 
     private Value ArrayView(BufferView array, Value start, Value? count, State state, Location location)

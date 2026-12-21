@@ -30,7 +30,9 @@ public sealed partial class ZephyrVerifier
             return original;
         }
 
-        VerificationResult updated = Verify(candidate, options with { CheckIntermediateLanguage = true }, cancellationToken);
+        var replacements = new Dictionary<IMethodSymbol, MethodContract>(SymbolEqualityComparer.Default);
+        VerificationResult updated = VerifyCore(candidate, options with { CheckIntermediateLanguage = true },
+            [], cancellationToken, declarations: replacements);
         if (!updated.Success)
         {
             return updated;
@@ -47,14 +49,16 @@ public sealed partial class ZephyrVerifier
             return updated;
         }
 
-        VerificationResult comparison = VerifyImage(baseline, updated.VerifiedImage, options, cancellationToken);
+        var peer = options.NativeTarget == null ? new VerifiedCandidate(candidate, replacements) : null;
+        VerificationResult comparison = VerifyImageCore(baseline, updated.VerifiedImage, options, cancellationToken, peer);
         var targets = updated.Methods.ToDictionary(m => m.Method, StringComparer.Ordinal);
-        var reference = new ReferenceProofs(comparison);
+        var prior = original.Methods.ToDictionary(m => m.Method, StringComparer.Ordinal);
+        var reference = new ReferenceProofs(original);
         return comparison with
         {
             Methods = comparison.Methods.Where(m => !m.IsLemma).Select(m => targets[m.Method] with
             {
-                ReviewedDependencies = reference.DependenciesOf(m),
+                ReviewedDependencies = reference.DependenciesOf(prior[m.Method]),
                 Obligations = [.. targets[m.Method].Obligations, .. m.Obligations.Select(o =>
                     o with { Layer = o.Layer == "source" ? "reference" : "comparison" })],
                 Verified = m.Verified
@@ -66,7 +70,7 @@ public sealed partial class ZephyrVerifier
                         Message = error.Counterexample?.TryGetValue("$buffer", out string? buffer) == true
                             ? $"The candidate can leave a different value in '{buffer}' at index {error.Counterexample["$index"]}."
                             : "The candidate can differ from the reference implementation. " + error.Message,
-                        Hint = "Preserve results and writes for all reviewed inputs. For loop changes, check the reference invariants.",
+                        Hint = "Preserve results and writes for every reviewed input. Weak loop invariants on either side can admit unreachable states.",
                         Location = target.Location,
                         Related = error.Location
                     }
@@ -105,7 +109,11 @@ public sealed partial class ZephyrVerifier
 
     /// <summary>Check corresponding method bodies in a trusted build's PE image.</summary>
     public VerificationResult VerifyImage(ZephyrCompilation input, ImmutableArray<byte> image,
-        VerificationOptions? options = null, CancellationToken cancellationToken = default)
+        VerificationOptions? options = null, CancellationToken cancellationToken = default) =>
+        VerifyImageCore(input, image, options ?? new(), cancellationToken, peer: null);
+
+    private static VerificationResult VerifyImageCore(ZephyrCompilation input, ImmutableArray<byte> image,
+        VerificationOptions options, CancellationToken cancellationToken, VerifiedCandidate? peer)
     {
         if (image.IsDefaultOrEmpty)
         {
@@ -114,7 +122,7 @@ public sealed partial class ZephyrVerifier
 
         try
         {
-            return VerifyCore(input, (options ?? new()) with { CheckIntermediateLanguage = true }, image, cancellationToken);
+            return VerifyCore(input, options with { CheckIntermediateLanguage = true }, image, cancellationToken, peer: peer);
         }
         catch (BadImageFormatException)
         {
@@ -129,21 +137,21 @@ public sealed partial class ZephyrVerifier
     internal static VerificationResult VerifyCore(ZephyrCompilation input, VerificationOptions options,
         ImmutableArray<byte> image, CancellationToken cancellationToken,
         VerificationSession.Snapshot? snapshot = null, VerificationSession.Snapshot? previous = null,
-        Dictionary<IMethodSymbol, MethodContract>? declarations = null)
+        Dictionary<IMethodSymbol, MethodContract>? declarations = null, VerifiedCandidate? peer = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(options.TimeoutMilliseconds, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxPaths, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxDegreeOfParallelism, 1);
         return input.Libraries.IsEmpty
-            ? VerifyLocal(input, options, image, cancellationToken, snapshot, previous, declarations)
-            : VerifyGraph(input, options, image, cancellationToken, declarations);
+            ? VerifyLocal(input, options, image, cancellationToken, snapshot, previous, declarations, peer: peer)
+            : VerifyGraph(input, options, image, cancellationToken, declarations, peer);
     }
 
     private static VerificationResult VerifyLocal(ZephyrCompilation input, VerificationOptions options,
         ImmutableArray<byte> image, CancellationToken cancellationToken,
         VerificationSession.Snapshot? snapshot = null, VerificationSession.Snapshot? previous = null,
         Dictionary<IMethodSymbol, MethodContract>? declarations = null, string? scope = null,
-        Dictionary<IMethodSymbol, MethodContract>? imports = null)
+        Dictionary<IMethodSymbol, MethodContract>? imports = null, VerifiedCandidate? peer = null)
     {
         if (options.NativeExecutable)
         {
@@ -349,7 +357,7 @@ public sealed partial class ZephyrVerifier
         // diagnostics, exports, bindings and proof archives deterministic.
         MethodContract[] ordered = [.. contracts.Values];
         MethodCheck[] results = VerifyMethods(input, options, cil, ordered, contracts, resolved,
-            snapshot, reuse ? previous : null, cancellationToken);
+            snapshot, reuse ? previous : null, cancellationToken, peer);
         for (int i = 0; i < results.Length; i++)
         {
             MethodCheck check = results[i];

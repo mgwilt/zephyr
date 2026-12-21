@@ -123,19 +123,27 @@ foreach (string candidate in new[] { "Restricted", "Weakened", "Expanded" })
 // Another agent proposes a transcript masking optimization. The contract
 // leaves the marker unspecified. Compare with the reviewed implementation
 // before advancing any patch to a native build.
-object[] Transcript(string name) => [new { path = "Transcript.zcs", text = Read($"transcript/{name}.zcs") }];
-foreach (string candidate in new[] { "ChangedMarker", "SkipUnchanged", "Fill" })
+object[] Transcript(string text) => [new { path = "Transcript.zcs", text }];
+object[] baseline = Transcript(Read("transcript/Reference.zcs"));
+JsonElement maskLock = JsonSerializer.Deserialize<JsonElement>(Read("transcript/contracts.lock.json"));
+foreach (string candidate in new[] { "ChangedMarker", "SkipUnchanged", "Fill", "ReverseChangedMarker", "Reverse" })
 {
-    object[] proposal = Transcript(candidate);
+    // The faulty reverse scan updates its invariant along with the store.
+    // The proposal still passes the public contract on its own.
+    object[] proposal = Transcript(candidate == "ReverseChangedMarker"
+        ? Read("transcript/Reverse.zcs").Replace("'*'", "'#'", StringComparison.Ordinal)
+        : Read($"transcript/{candidate}.zcs"));
     JsonElement comparison = await Call("zephyr_compare", new()
     {
-        ["baseline"] = Transcript("Reference"),
-        ["candidate"] = proposal
+        ["baseline"] = baseline,
+        ["candidate"] = proposal,
+        ["contractLock"] = maskLock
     });
+    bool changed = candidate is "ChangedMarker" or "ReverseChangedMarker";
     if (!comparison.GetProperty("success").GetBoolean())
     {
         JsonElement failure = comparison.GetProperty("diagnostics")[0];
-        if (candidate != "ChangedMarker" || failure.GetProperty("code").GetString() != "ZPH4002" ||
+        if (!changed || failure.GetProperty("code").GetString() != "ZPH4002" ||
             !failure.TryGetProperty("counterexample", out JsonElement witness))
         {
             Console.Error.WriteLine(failure);
@@ -143,11 +151,12 @@ foreach (string candidate in new[] { "ChangedMarker", "SkipUnchanged", "Fill" })
         }
 
         Console.WriteLine($"{candidate} rejected at {witness.GetProperty("$buffer")}[{witness.GetProperty("$index")}]");
-        Console.WriteLine($"  Expected {witness.GetProperty("$sourceElement")}, got {witness.GetProperty("$cilElement")}.");
+        string actual = candidate == "ChangedMarker" ? "$cilElement" : "$candidateElement";
+        Console.WriteLine($"  Expected {witness.GetProperty("$sourceElement")}, got {witness.GetProperty(actual)}.");
         continue;
     }
 
-    if (candidate == "ChangedMarker")
+    if (changed)
     {
         Console.Error.WriteLine("A changed marker passed comparison.");
         return 1;
@@ -158,6 +167,7 @@ foreach (string candidate in new[] { "ChangedMarker", "SkipUnchanged", "Fill" })
         JsonElement build = await Call("zephyr_verify", new()
         {
             ["sources"] = proposal,
+            ["contractLock"] = maskLock,
             ["nativeTarget"] = target
         });
         if (!build.GetProperty("success").GetBoolean())

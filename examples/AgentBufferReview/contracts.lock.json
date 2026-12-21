@@ -1,0 +1,18 @@
+{
+  "schema": "zephyr.contracts/v1",
+  "methods": [
+    {
+      "method": "AgentBufferReview.Transcript.Mask(System.Span<byte>, int)",
+      "signature": "public static int AgentBufferReview.Transcript.Mask(System.Span<byte> message, int count)",
+      "contracts": [
+        "NoAlloc",
+        "Total",
+        "Verified",
+        "global::Zephyr.Contract.Requires(count >= 0 && count <= message.Length)",
+        "global::Zephyr.Contract.Modifies(message[..count])",
+        "global::Zephyr.Contract.Ensures(global::Zephyr.Contract.Result<int>() == count)"
+      ],
+      "contractHash": "b607d4f0c092f57050f17fcdb695319dc27a5d17cb53124f2ebdd45760025098"
+    }
+  ]
+}

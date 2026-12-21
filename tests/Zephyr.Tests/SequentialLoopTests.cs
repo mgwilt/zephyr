@@ -60,6 +60,52 @@ public sealed class SequentialLoopTests() : NativeVerificationTest(NativeTarget.
     }
 
     [Fact]
+    public void RelatesTheSecondCounterEvenWhenTheFirstIsStillInScope()
+    {
+        const string Method = """
+            [Zephyr.Total]
+            static verified int Consume(int n)
+                requires n >= 0;
+            {
+                int pending = n;
+                int charged = 0;
+                while (pending > 0)
+                {
+                    invariant pending >= 0 && charged == n - pending && charged >= 0;
+                    decreases pending;
+                    pending--;
+                    charged++;
+                }
+
+                int remaining = charged;
+                while (remaining > 0)
+                {
+                    invariant remaining >= 0;
+                    decreases remaining;
+                    remaining--;
+                }
+
+                return charged + remaining;
+            }
+            """;
+        var verifier = new ZephyrVerifier();
+        ZephyrCompilation source = Compile(Method);
+        var accepted = verifier.VerifyImage(source, Emit(Method));
+        Assert.True(accepted.Success, string.Join(Environment.NewLine, accepted.Diagnostics));
+        foreach (string changed in new[]
+        {
+            Method.Replace("remaining = charged", "remaining = pending", StringComparison.Ordinal),
+            Method.Replace("remaining--", "remaining -= 2", StringComparison.Ordinal),
+            Method.Replace("return charged + remaining", "return pending + remaining", StringComparison.Ordinal)
+        })
+        {
+            var result = verifier.VerifyImage(source, Emit(changed));
+            Assert.Empty(result.VerifiedImage);
+            Assert.Equal("ZPH4002", Assert.Single(result.Diagnostics).Code);
+        }
+    }
+
+    [Fact]
     public void RejectsAConditionalCycleWithoutAnInductiveSourceProof()
     {
         const string source = "static verified int Run(int n) => n;";

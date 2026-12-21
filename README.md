@@ -111,7 +111,7 @@ In [AgentLemmas](examples/AgentLemmas), an agent can introduce a private recursi
 | Check the emitted IL | `verify --il` or `build --il` | Source obligations plus CIL safety, postconditions, return values, buffer contents and [checked public entry points](docs/verification.md#checked-managed-entry-points) |
 | Share a policy [across projects](examples/AgentLibraries) | `build --export` and `verify --library Policy.dll` | Recheck dependency source and implementation, then prove the caller obeys the imported contract |
 | Preserve a reviewed interface | `verify --lock FILE` | Checked signatures, effects, contracts and their bound meanings |
-| Preserve behavior across a refactor | `compare BEFORE AFTER` | Candidate CIL compared with the original source, including [memory effects](examples/AgentBufferReview) |
+| Preserve behavior across a refactor | `compare BEFORE AFTER` | Verified candidate CIL and agreement on results and [memory effects across loop rewrites](examples/AgentBufferReview) |
 | Review a proposed contract upgrade | `refine BEFORE AFTER --lock FILE --il` | Prove the new API preserves existing callers' [rights and guarantees](examples/AgentUpgrade) |
 | Emit a [native leaf library](docs/native.md) | `native --target` with `osx-arm64`, `linux-arm64` or `linux-x64` | Source, CIL and independently decoded native instructions, including [span loops](examples/NativeBuffers) |
 | Call native code from [managed C#](examples/NativeClient) | `native --bindings Kernels.g.cs` or [SDK native mode](docs/build.md#native-projects) | [Validated binding source](docs/native.md#binding-validation), guard proofs and replayable digests |

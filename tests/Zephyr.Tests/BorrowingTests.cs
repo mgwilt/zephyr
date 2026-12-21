@@ -110,6 +110,25 @@ public sealed class BorrowingTests : VerificationTest
     }
 
     [Fact]
+    public void ChecksTheFullExtentOfABorrowedSuffixWithASymbolicStart()
+    {
+        const string Method = """
+            [Total]
+            static verified void Fill(Span<int> items, int start, int count)
+                requires start >= 0 && start <= items.Length;
+                requires count >= 0 && count <= items.Length - start;
+                modifies items[start..];
+                ensures AllEqual(items.Slice(start, count), 42);
+            {
+                Span<int> part = items.Slice(start, count);
+                for (int i = 0; i < part.Length; i++)
+                    part[i] = 42;
+            }
+            """;
+        Pass(Method, dialect: true, s_il);
+    }
+
+    [Fact]
     public void DetectsAnIncorrectReturnOffsetInTheAssembly()
     {
         static ZephyrCompilation Compile(string source) => ZephyrCompilation.Create([

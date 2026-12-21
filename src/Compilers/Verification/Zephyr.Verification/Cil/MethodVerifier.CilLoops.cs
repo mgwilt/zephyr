@@ -63,11 +63,12 @@ internal sealed partial class MethodVerifier
         }
 
         var result = new Dictionary<int, LoopMapping[]>();
+        var namedSlots = new Dictionary<ILocalSymbol, int>(SymbolEqualityComparer.Default);
         for (int i = 0; i < regions.Count; i++)
         {
             LoopRegion region = regions[i];
             LoopMapping[] mappings = groups[i].Select(source =>
-                MapLoopLocals(source, body, instructions, region.Start, region.Guard, region.End, slices)).ToArray();
+                MapLoopLocals(source, body, instructions, region, slices, namedSlots)).ToArray();
             result.Add(region.Guard, mappings);
             _observedLocals[region.Guard] = [.. Enumerable.Range(0, body.Locals.Length)
                 .Where(slot => mappings.Any(mapping => mapping.Locals[slot] != null))];
@@ -99,8 +100,10 @@ internal sealed partial class MethodVerifier
     // a hidden index from an earlier foreach even when the collection lives
     // in a later slot. Match the guard's hidden reads before named locals.
     private LoopMapping MapLoopLocals(SourceLoop source, CilBody body,
-        Dictionary<int, CilInstruction> instructions, int start, int guard, int end, bool slices)
+        Dictionary<int, CilInstruction> instructions, LoopRegion region, bool slices,
+        Dictionary<ILocalSymbol, int> namedSlots)
     {
+        var (start, guard, end) = region;
         List<LoopLocal> declared = DeclaredLocals(source);
         var locals = new LoopLocal?[body.Locals.Length];
         // Retain the enclosing loop's proposed mapping, including captures
@@ -134,6 +137,13 @@ internal sealed partial class MethodVerifier
             {
                 candidates = guardReads.Concat(candidates);
             }
+            else if (namedSlots.TryGetValue(local.Symbol, out int previous))
+            {
+                // A cursor from an earlier loop can still be in scope but
+                // no longer read. Keep its proposed slot ahead of a later
+                // loop's live counter. Each edge still proves the mapping.
+                candidates = candidates.Prepend(previous);
+            }
 
             int slot = candidates.FirstOrDefault(i => i < locals.Length && locals[i] == null &&
                 local.Type == body.Locals[i], -1);
@@ -154,6 +164,10 @@ internal sealed partial class MethodVerifier
             }
 
             locals[slot] = local;
+            if (local.Symbol != null)
+            {
+                namedSlots[local.Symbol] = slot;
+            }
         }
 
         // Native descriptors use an offset and a length. Preserve both slots

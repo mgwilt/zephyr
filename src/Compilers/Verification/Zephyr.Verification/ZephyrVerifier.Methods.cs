@@ -27,7 +27,7 @@ public sealed partial class ZephyrVerifier
         ZephyrCompilation input, VerificationOptions options, CilImage? cil,
         MethodContract[] ordered, IReadOnlyDictionary<IMethodSymbol, MethodContract> contracts,
         IReadOnlyDictionary<IMethodSymbol, MethodContract> resolved, VerificationSession.Snapshot? snapshot,
-        VerificationSession.Snapshot? previous, CancellationToken cancellationToken)
+        VerificationSession.Snapshot? previous, CancellationToken cancellationToken, VerifiedCandidate? peer)
     {
         var results = new MethodCheck[ordered.Length];
         var pending = new List<int>(ordered.Length);
@@ -99,7 +99,24 @@ public sealed partial class ZephyrVerifier
                 verifier.Verify();
                 if (cil != null && !contract.IsLemma)
                 {
-                    hash = verifier.VerifyCil(cil);
+                    try
+                    {
+                        hash = verifier.VerifyCil(cil);
+                    }
+                    catch (VerificationFailure failure) when (peer != null && peer.CanCompareExits(contract, failure))
+                    {
+                        MethodCheck exits = CompareExits(input, contract, resolved, peer, cil, local, cancellationToken);
+                        if (exits.Diagnostic?.Code == "ZPH4002" &&
+                            failure.Witness?.ContainsKey("$cilElement") == true)
+                        {
+                            // Prefer the observed byte of a particular store over
+                            // an arbitrary value allowed by a weak exit invariant.
+                            throw;
+                        }
+
+                        return exits;
+                    }
+
                     guardHash = verifier.VerifyGuard(cil);
                 }
 

@@ -522,6 +522,27 @@ public sealed class ExampleTests : CliFixture
     }
 
     [Fact]
+    public async Task IdentifiesAChangedMarkerInABackwardTraversal()
+    {
+        string baseline = Example("AgentBufferReview/Reference.zcs");
+        string review = Example("AgentBufferReview/contracts.lock.json");
+        string candidate = FilePath("Reverse.zcs");
+        string source = File.ReadAllText(Example("AgentBufferReview/Reverse.zcs"));
+        File.WriteAllText(candidate, source.Replace("'*'", "'#'", StringComparison.Ordinal));
+
+        string[] args = [candidate, "--all", "--checked", "--lock", review];
+        await Run(0, ["verify", .. args, "--il"]);
+        Execution run = await Run(1, ["compare", baseline, .. args, "--format", "agent"]);
+        JsonElement error = run.Json.GetProperty("diagnostics")[0];
+        Assert.Equal("ZPH4002", error.GetProperty("code").GetString());
+        JsonElement witness = error.GetProperty("counterexample");
+        Assert.Equal("message", witness.GetProperty("$buffer").GetString());
+        Assert.Equal("42", witness.GetProperty("$sourceElement").GetString());
+        Assert.Equal("35", witness.GetProperty("$candidateElement").GetString());
+        Assert.Equal(witness.GetProperty("$source").GetString(), witness.GetProperty("$candidate").GetString());
+    }
+
+    [Fact]
     public async Task AgentCanRepairWithoutChangingTheReviewedSpecification()
     {
         string baseline = Example("AgentWorkflow/contracts.lock.json");

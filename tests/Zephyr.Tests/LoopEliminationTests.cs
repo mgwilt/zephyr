@@ -226,11 +226,10 @@ public sealed class LoopEliminationTests
     }
 
     [Fact]
-    public void RequiresATerminationProofAndAnAcyclicReplacement()
+    public void RequiresATerminationProofToChangeTheLoopStructure()
     {
         const string Method = "static verified int Value(int n) ";
         Rejected(Method + "{ while (n > 0) { n--; } return 1; }", Method + "=> 1;", "ZPH4001");
-        Rejected("[Total] " + Method + "=> 1;",
-            "[Total] " + Method + "{ while (n > 0) { decreases n; n--; } return 1; }", "ZPH4001");
+        Rejected(Method + "=> 1;", Method + "{ while (n > 0) { n--; } return 1; }", "ZPH4001");
     }
 }

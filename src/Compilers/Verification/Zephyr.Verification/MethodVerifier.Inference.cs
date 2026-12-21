@@ -75,8 +75,7 @@ internal sealed partial class MethodVerifier
             {
                 result.Add(new("inferred uniform prefix", (at, i) =>
                 {
-                    BoolExpr uniform = EveryIndex(zero, i, j => Z.MkEq(Read(at, destination, j), fill));
-                    _prover.TrackPredicate(uniform, at, [destination]);
+                    BoolExpr uniform = AllEqual(at, destination with { Length = i }, fill);
                     return Z.MkAnd(Z.MkBVULE(i, destination.Length), uniform);
                 }));
             }

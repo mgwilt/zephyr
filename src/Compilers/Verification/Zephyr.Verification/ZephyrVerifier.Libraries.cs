@@ -22,7 +22,7 @@ public sealed partial class ZephyrVerifier
     // separately in each consuming compilation, including diamond dependencies.
     private static VerificationResult VerifyGraph(ZephyrCompilation input, VerificationOptions options,
         ImmutableArray<byte> image, CancellationToken cancellationToken,
-        Dictionary<IMethodSymbol, MethodContract>? declarations)
+        Dictionary<IMethodSymbol, MethodContract>? declarations, VerifiedCandidate? peer)
     {
         if (options.NativeTarget != null || options.NativeLibraryName != null || options.NativeExecutable)
         {
@@ -41,7 +41,8 @@ public sealed partial class ZephyrVerifier
                 return failure with { Methods = [.. reports, .. failure.Methods], VerifiedImage = [] };
             }
 
-            VerificationResult root = VerifyLocal(input, options, image, cancellationToken, declarations: declarations, imports: imports);
+            VerificationResult root = VerifyLocal(input, options, image, cancellationToken,
+                declarations: declarations, imports: imports, peer: peer);
             if (declarations != null)
             {
                 foreach (var (symbol, method) in imports)

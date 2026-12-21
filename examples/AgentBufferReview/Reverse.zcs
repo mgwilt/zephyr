@@ -1,0 +1,28 @@
+using System;
+using Zephyr;
+using static Zephyr.Contract;
+
+namespace AgentBufferReview;
+
+public static class Transcript
+{
+    [Total, NoAlloc]
+    public static verified int Mask(Span<byte> message, int count)
+        requires count >= 0 && count <= message.Length;
+        modifies message[..count];
+        ensures result == count;
+    {
+        // At each loop head the suffix [end, count) is already masked.
+        int end = count;
+        while (end > 0)
+        {
+            invariant end >= 0 && end <= count;
+            invariant AllEqual(message[end..count], (byte)'*');
+            decreases end;
+            end--;
+            message[end] = (byte)'*';
+        }
+
+        return count;
+    }
+}

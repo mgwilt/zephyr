@@ -348,7 +348,6 @@ internal sealed partial class MethodVerifier
     private Value BufferPredicate(IInvocationOperation call, Value[] args, State state, Frame frame)
     {
         BufferView first = GetBuffer(args[0], call);
-        BitVecExpr zero = Z.MkBV(0, 32);
         switch (call.TargetMethod.Name)
         {
             case "Disjoint":
@@ -357,9 +356,7 @@ internal sealed partial class MethodVerifier
                 return CompareSpan("StartsWith", first, args[1], state, call.Syntax.GetLocation(), specification: true);
             case "AllEqual":
                 RequireInitialized(state, first, call.Syntax.GetLocation());
-                BoolExpr uniform = EveryIndex(zero, first.Length, i => Z.MkEq(Read(state, first, i), args[1].Bits));
-                _prover.TrackPredicate(uniform, state, [first]);
-                return Value.Boolean(uniform);
+                return Value.Boolean(AllEqual(state, first, args[1].Bits));
             case "UnchangedFrom" when frame.AllowOld && !frame.InOld && frame.Entry.Memory.ContainsKey(first.Element) &&
                 (first.StackSlot == null || first.StackSlot.Value < frame.Entry.StackInitialization.Count):
                 RequireInitialized(state, first, call.Syntax.GetLocation());

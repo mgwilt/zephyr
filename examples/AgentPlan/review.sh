@@ -52,6 +52,15 @@ args=("$policy" "$search" --all --checked --lock "$lock"
 dotnet artifacts/bin/Zephyr.ProofChecker/release/zephyr-check.dll \
     "$out/range.proof.json" "$out/range.rup.json" --binary "$out/search.dll" --lock "$lock"
 
+# An agent rolling the search back to a loop must justify the new cycle.
+# Check the loop's own CIL and compare its exits with the reviewed search.
+args=("$search" "$policy" --all --checked --lock "$lock"
+      --evidence "$out/restore.proof.json" --certificate "$out/restore.rup.json")
+./zephyr compare "${args[@]}" -o "$out/restore.dll"
+./zephyr replay --compare "${args[@]}" --binary "$out/restore.dll"
+dotnet artifacts/bin/Zephyr.ProofChecker/release/zephyr-check.dll \
+    "$out/restore.proof.json" "$out/restore.rup.json" --binary "$out/restore.dll" --lock "$lock"
+
 # Validate the optimized object together with its managed caller. The
 # generated Approved guard must enforce the original quantified requirement.
 args=("$search" --all --checked --target linux-x64 --lock "$lock" --bindings "$out/plan.g.cs"

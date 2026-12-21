@@ -53,6 +53,15 @@ internal sealed partial class Prover : IDisposable
 
     public void TrackLoopIndex(BitVecExpr index) => _loopIndices.Add(index);
 
+    public void BeginCandidate()
+    {
+        // Cursors from the first execution need not occur in the second.
+        // Keep predicates and their views for comparing both exit paths.
+        _loopIndices.Clear();
+        _loopReads.Clear();
+        _positions.Clear();
+    }
+
     // The C# compiler removes each proof call. Let the implementation
     // checks use the same fact only under the exact path on which we
     // discharged its preconditions. Never strengthen the input domain.

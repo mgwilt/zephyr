@@ -16,6 +16,8 @@ public sealed class ReviewEvidenceTests : CliFixture
 
     [Theory]
     [InlineData("compare", "AgentWorkflow", "Baseline", "Repair", "equivalence")]
+    [InlineData("compare", "AgentBufferReview", "Reference", "Reverse", "equivalence")]
+    [InlineData("compare", "AgentBufferReview", "Fill", "Reference", "equivalence")]
     [InlineData("refine", "AgentUpgrade", "Reviewed", "Expanded", "refinement+cil")]
     public async Task ChecksBothRevisionsAndTheExactCandidate(string command, string folder,
         string oldName, string newName, string target)

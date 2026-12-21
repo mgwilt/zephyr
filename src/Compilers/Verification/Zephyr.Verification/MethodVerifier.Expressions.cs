@@ -239,7 +239,8 @@ internal sealed partial class MethodVerifier
             {
                 return Value.View(buffer with
                 {
-                    Length = (BitVecExpr)Z.MkITE(buffer.Present, buffer.Length, Z.MkBV(0, 32)),
+                    Length = buffer.Present.IsTrue ? buffer.Length :
+                        (BitVecExpr)Z.MkITE(buffer.Present, buffer.Length, Z.MkBV(0, 32)),
                     Present = Z.MkTrue(),
                     IsArray = false
                 });

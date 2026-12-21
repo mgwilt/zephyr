@@ -22,23 +22,31 @@ internal sealed partial class MethodVerifier
     // input. Loop invariants overapproximate the reachable exit states.
     // Agreement with one such state would be unsound. Require agreement
     // for every possible source exit on this candidate path.
-    private void CompareLoopExits(State state, Value? result, int offset)
+    private void CompareLoopExits(State state, Value? result, int? offset = null)
     {
+        string label = "$" + _prover.Layer;
         foreach (SourceReturn source in _sourceReturns)
         {
+            if (offset == null)
+            {
+                // Bound the product of the two sets of source exits.
+                CountPath(_method.Location);
+            }
+
             if (result is { Buffer: null } actual)
             {
                 _prover.Track("$source", source.Result!.Value);
-                _prover.Track("$cil", actual.WithNames(_method.Symbol.ReturnType));
+                _prover.Track(label, actual.WithNames(_method.Symbol.ReturnType));
             }
 
             BoolExpr same = Z.MkAnd(SameMemory(state, source.State, assumePath: true), SameResult(result, source));
             _prover.Prove(state.Fork(source.Path), same, "ZPH4002",
-                $"CIL at IL_{offset:x4} can differ from an exit of the source loop.", _method.Location,
+                offset == null ? "The two implementations can disagree at their exits." :
+                    $"CIL at IL_{offset:x4} can differ from an exit of the source loop.", _method.Location,
                 "Preserve the result and writes on every return. Strengthen the loop invariants if needed.",
                 preferLinear: _writes.Count != 0, compareExits: true);
             _prover.Untrack("$source");
-            _prover.Untrack("$cil");
+            _prover.Untrack(label);
             _prover.ClearMemoryComparisons();
         }
     }

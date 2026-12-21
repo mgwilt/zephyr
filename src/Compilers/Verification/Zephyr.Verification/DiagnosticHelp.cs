@@ -55,7 +55,7 @@ public static class DiagnosticHelp
         "ZPH3008" => "Check the archive and certificate together. Each query must fit the supported fragment and have a validated witness or refutation.",
         "ZPH3009" => "Keep the result dependency. Inputs indistinguishable under the reviewed observation must still be indistinguishable under the replacement observation.",
         "ZPH4001" => "The CIL model covers static scalar, tuple, record and buffer methods, supported calls and structured loops. Check the emitted instructions and live locals.",
-        "ZPH4002" => "The CIL state, result or memory can differ from the source. Check that the artifacts and exact source match.",
+        "ZPH4002" => "The implementations can differ in state, result or memory. Check the selected artifacts and both sets of loop invariants.",
         "ZPH4003" => "Regenerate the public wrapper. Reject exactly invalid calls with ArgumentException and forward the original arguments and result unchanged.",
         "ZPH5001" => "Native leaf functions support scalars, flat tuples and records, spans of one element type and structured loops. Use up to eight argument slots and a result of at most 16 bytes including alignment.",
         "ZPH5002" => "The emitted machine instructions can disagree with the source. Do not use this object.",
