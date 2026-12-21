@@ -20,9 +20,9 @@ public sealed class ReviewEvidenceTests : CliFixture
     public async Task ChecksBothRevisionsAndTheExactCandidate(string command, string folder,
         string oldName, string newName, string target)
     {
-        string baseline = Example($"{folder}/{oldName}.zcs");
-        string candidate = Example($"{folder}/{newName}.zcs");
-        string review = Example($"{folder}/contracts.lock.json");
+        string baseline = Example(Path.Combine(folder, oldName + ".zcs"));
+        string candidate = Example(Path.Combine(folder, newName + ".zcs"));
+        string review = Example(Path.Combine(folder, "contracts.lock.json"));
         string report = FilePath("report.json");
         string[] args = [baseline, candidate, "--all", "--evidence", Archive, "--lock", review];
         string[] replay = ["replay", "--" + command, .. args, "--binary", Binary];

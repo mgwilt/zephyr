@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Threading;
@@ -96,14 +97,32 @@ internal static class SolverReplay
         // order is independent of earlier queries and worker scheduling.
         using var context = new Context();
         using CancellationTokenRegistration registration = token.Register(context.Interrupt);
+        ProofObligation obligation = query.Obligation;
+        BoolExpr[] assertions = context.ParseSMTLIB2String(obligation.Query!);
+
+        // A recursive aggregate lemma can require long bit-vector search
+        // after parsing the archived formula in a new context. Recompute
+        // the same arithmetic relaxation used during extraction. A model
+        // or an inconclusive result still needs the full solver.
+        if (obligation.Kind == "ZPH2001" && assertions is [BoolExpr assertion])
+        {
+            long start = Stopwatch.GetTimestamp();
+            using var linear = new LinearSolver(context, timeout, token);
+            if (linear.Refute(assertion))
+            {
+                return null;
+            }
+
+            timeout = Math.Max(1, timeout - (int)Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        }
+
         using Params parameters = context.MkParams();
         parameters.Add("timeout", (uint)timeout);
         using Solver solver = context.MkSolver();
         solver.Parameters = parameters;
-        ProofObligation obligation = query.Obligation;
-        foreach (BoolExpr assertion in context.ParseSMTLIB2String(obligation.Query!))
+        foreach (BoolExpr fact in assertions)
         {
-            solver.Assert((BoolExpr)assertion.Simplify());
+            solver.Assert((BoolExpr)fact.Simplify());
         }
 
         Status expected = obligation.Kind == "domain" ? Status.SATISFIABLE : Status.UNSATISFIABLE;

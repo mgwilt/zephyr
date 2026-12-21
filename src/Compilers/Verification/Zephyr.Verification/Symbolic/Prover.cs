@@ -12,7 +12,7 @@ internal sealed partial class Prover : IDisposable
 {
     private readonly Solver _solver;
     private readonly Solver _bitVectors;
-    private Solver? _linear;
+    private readonly LinearSolver _linear;
     private readonly Solver? _printer;
     private readonly VerificationOptions _options;
     private readonly ZephyrCompilation _compilation;
@@ -36,6 +36,7 @@ internal sealed partial class Prover : IDisposable
         _reference = reference;
         _options = options;
         _cancellation = cancellation;
+        _linear = new LinearSolver(Context, options.TimeoutMilliseconds, cancellation);
         _solver = Context.MkSolver();
         using Tactic arithmetic = Context.MkTactic("qfbv");
         _bitVectors = Context.MkSolver(arithmetic);
@@ -191,7 +192,7 @@ internal sealed partial class Prover : IDisposable
             (kind == "ZPH2001" || kind is "ZPH2002" or "ZPH2003" && _aggregateFacts.Count == 0);
         bool managed = Layer is not ("arm64" or "x64" or "linux-entry");
         if ((preferLinear || managed && (indexed || bounds || scalar)) &&
-            ProveLinear(preferLinear || indexed || bounds ? simplified : assertion))
+            _linear.Refute(preferLinear || indexed || bounds ? simplified : assertion))
         {
             _discharged.Add(simplified);
             Obligations.Add(new ProofObligation(kind, message, Map(location), "unsat", query, Layer));
@@ -262,35 +263,6 @@ internal sealed partial class Prover : IDisposable
         }
     }
 
-    private bool ProveLinear(BoolExpr assertion)
-    {
-        if (LinearArithmetic.Encode(assertion) is not { } reduced)
-        {
-            return false;
-        }
-
-        if (_linear == null)
-        {
-            _linear = Context.MkSolver();
-            using Params parameters = Context.MkParams();
-            parameters.Add("timeout", (uint)Math.Min(100, _options.TimeoutMilliseconds));
-            _linear.Parameters = parameters;
-        }
-
-        _linear.Push();
-        try
-        {
-            _linear.Assert(reduced);
-            Status status = _linear.Check();
-            _cancellation.ThrowIfCancellationRequested();
-            return status == Status.UNSATISFIABLE;
-        }
-        finally
-        {
-            _linear.Pop();
-        }
-    }
-
     internal static bool IsBitVectorFormula(BoolExpr assertion)
     {
         var visited = new HashSet<Expr>();
@@ -323,7 +295,7 @@ internal sealed partial class Prover : IDisposable
     {
         _registration.Dispose();
         _printer?.Dispose();
-        _linear?.Dispose();
+        _linear.Dispose();
         _bitVectors.Dispose();
         _solver.Dispose();
         Context.Dispose();

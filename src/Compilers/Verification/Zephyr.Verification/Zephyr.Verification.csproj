@@ -4,6 +4,7 @@
     <ProjectReference Include="../../CSharp/Zephyr.CSharp/Zephyr.CSharp.csproj" />
     <ProjectReference Include="../../Native/Zephyr.Native/Zephyr.Native.csproj" />
     <PackageReference Include="Z3.Multiplatform" />
+    <InternalsVisibleTo Include="zephyr" />
     <InternalsVisibleTo Include="Zephyr.Tests" />
   </ItemGroup>
   <Import Project="$(ZephyrRoot)eng/Zephyr.Bootstrap.targets" />
