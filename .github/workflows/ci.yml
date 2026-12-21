@@ -7,6 +7,11 @@ on:
 permissions:
   contents: read
 
+# Give the SDK and long-running integration proofs the same per-obligation
+# budget as compiler self-verification on shared runners.
+env:
+  ZephyrTimeout: '30000'
+
 jobs:
   build:
     strategy:

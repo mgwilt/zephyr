@@ -25,6 +25,11 @@ public static class WorkQueue
             return batch[promote];
         }
 
-        return at == promote ? prior : batch[at];
+        if (at == promote)
+        {
+            return prior;
+        }
+
+        return batch[at];
     }
 }

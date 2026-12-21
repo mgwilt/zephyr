@@ -14,7 +14,7 @@ public sealed class NativeCliTests : CliFixture
         string binary = FilePath("queue.o");
         string[] options = [Example("Native/WorkQueue.zcs"), "--target", "linux-x64", "--checked", "--all",
             "--bindings", FilePath("Queue.g.cs"), "--evidence", FilePath("queue.json"),
-            "--certificate", FilePath("queue.cert.json")];
+            "--certificate", FilePath("queue.cert.json"), .. ProofTimeout];
         await Run(0, ["native", .. options, "-o", binary]);
         Assert.Contains("int32_t zephyr_Native_WorkQueue_Preview(", File.ReadAllText(FilePath("queue.h")));
         await Run(0, ["replay", .. options, "--binary", binary]);

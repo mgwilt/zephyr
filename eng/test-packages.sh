@@ -257,8 +257,12 @@ if [[ "$(uname -s)-$(uname -m)" == Darwin-arm64 ]]; then
 elif [[ "$(uname -s)-$(uname -m)" == Linux-x86_64 ]]; then
     target=linux-x64
 fi
-"$work/tool/zephyr" replay ./examples --checked --all --target "$target" --binary "$prefix.o" \
-    --bindings "$prefix.g.cs" --evidence native.proof.json
+replay=(./examples --checked --all --target "$target" --binary "$prefix.o"
+        --bindings "$prefix.g.cs" --evidence native.proof.json)
+if [[ -n "${ZephyrTimeout:-}" ]]; then
+    replay+=(--timeout "$ZephyrTimeout")
+fi
+"$work/tool/zephyr" replay "${replay[@]}"
 channels=examples/NativeClient/Channels.zcs
 sed 's/ensures result == next;/ensures result != next;/' "$channels" > Channels.tmp
 mv Channels.tmp "$channels"

@@ -18,6 +18,11 @@ public abstract class CliFixture : IDisposable
     protected string FilePath(string name) => Path.Combine(_directory.FullName, name);
     protected static string Example(string name) => Path.Combine(Root, "examples", name);
 
+    // Opt in only for expensive proofs. Leave the CLI defaults under test elsewhere.
+    protected static string[] ProofTimeout => Environment.GetEnvironmentVariable("ZephyrTimeout") is { Length: > 0 } value
+        ? ["--timeout", value]
+        : [];
+
     private static string FindRoot()
     {
         DirectoryInfo? root = new(AppContext.BaseDirectory);

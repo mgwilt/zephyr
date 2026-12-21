@@ -256,7 +256,7 @@ public sealed class ExampleTests : CliFixture
         File.WriteAllText(patch, original.Replace("ReadOnlySpan<byte> header =",
             "output[0] = 1; ReadOnlySpan<byte> header =", StringComparison.Ordinal));
         string[] options = [Example("AgentFrames/Policy"), Example("AgentFrames/Managed/Audit.zcs"), patch,
-            "--all", "--il", "--checked", "--lock", Example("AgentFrames/contracts.lock.json")];
+            "--all", "--il", "--checked", "--lock", Example("AgentFrames/contracts.lock.json"), .. ProofTimeout];
         Execution broken = await Run(1, ["verify", .. options, "--format", "agent"]);
         JsonElement issue = Assert.Single(broken.Json.GetProperty("diagnostics").EnumerateArray());
         Assert.Equal("ZPH2001", issue.GetProperty("code").GetString());

@@ -22,6 +22,9 @@ inputs=(examples/Native examples/AgentPolicies/ToolPolicy.zcs examples/AgentPoli
 for target in linux-arm64 osx-arm64 linux-x64; do
     folder="$output/$target"
     arguments=("${inputs[@]}" --all --target "$target" --bindings "$folder/policy.g.cs" --evidence "$folder/policy.json")
+    if [[ -n "${ZephyrTimeout:-}" ]]; then
+        arguments+=(--timeout "$ZephyrTimeout")
+    fi
     ./zephyr native "${arguments[@]}" -o "$folder/policy.o"
     ./zephyr replay "${arguments[@]}" --binary "$folder/policy.o"
     # Keep the independent C client in sync with every generated export.

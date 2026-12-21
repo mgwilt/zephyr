@@ -61,7 +61,8 @@ public sealed class ReviewEvidenceTests : CliFixture
         string original = Example("AgentOutbox/Policy");
         string replacement = Example("AgentOutbox/Bulk");
         string review = Example("AgentOutbox/contracts.lock.json");
-        string[] args = ["--all", "--checked", "--lock", review, "--evidence", Archive, "--certificate", Proof];
+        string[] args = ["--all", "--checked", "--lock", review, "--evidence", Archive, "--certificate", Proof,
+            .. ProofTimeout];
         foreach ((string before, string after) in new[] { (original, replacement), (replacement, original) })
         {
             await Run(0, ["compare", before, after, .. args, "-o", Binary, "--jobs", "1"]);
